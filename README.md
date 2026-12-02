@@ -83,7 +83,7 @@ let
 
 | 能力 | 状态 |
 |---|---|
-| 声明 `string` `int` `float` `bool` `file` `list[T]` | ✅ |
+| 声明 `string` `int` `float` `bool` `file` `list[T]` `map` | ✅ |
 | 下标赋值 `a[i] = v` | ✅ |
 | 表达式 `+ -- * / %`、比较、`and or not`、括号、索引、字段 | ✅ |
 | 内建函数 23 个 | ✅ |
@@ -131,6 +131,7 @@ put - lines path: "report.txt"
 `len` `count` `startswith` `endswith` `split` `join` `upper` `lower` `trim` `replace`
 `read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad`
 `sort` `reverse` `slice` `sum` `avg` `index` `input` `input_all` `split_ws`
+`has` `keys` `values`
 
 `count` 兼作存在判断 —— 布尔位置非 0 为真，所以不用写 `> 0`。
 
@@ -223,7 +224,7 @@ examples/
 
 ## 不做什么
 
-函数 / 宏 / 类、`while`、map / null / 泛型、网络 / 时间 / 随机 / 正则、并行执行、模块 / import、块注释。
+函数 / 宏 / 类、`while`、null / 泛型、网络 / 时间 / 随机 / 正则、并行执行、模块 / import、块注释。
 
 刻意排除，不是遗漏。
 

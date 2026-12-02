@@ -63,6 +63,14 @@ CASES = [
         "3\n"
     )),
     ("t10_sub.jol", "7\n6\n-5\n12\n1\n3\n5\n"),
+    ("t11_map.jol", (
+        "3\n"
+        "1 3\n"
+        "true false\n"
+        "{10: 1, 20: 2, \"x\": 3}\n"
+        "10\n20\nx\n"
+        "2\n"
+    )),
     ("examples/algo/bottles.jol", "3\n0\n", "5\n1 2 4 3 5\n2\n4\n7\n"),
     ("examples/algo/fizzbuzz.jol", (
         "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n"

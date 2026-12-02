@@ -1,0 +1,18 @@
+// map 类型：建表、查表、遍历
+map pos = {}
+pos[10] = 1
+pos[20] = 2
+pos["x"] = 3
+
+put - str(len(pos)) to screen
+put - str(pos[10]) + " " + str(pos["x"]) to screen
+put - str(has(pos, 20)) + " " + str(has(pos, 99)) to screen
+
+put - str(pos) to screen
+
+for k in pos {
+    put - str(k) to screen
+}
+
+map q = {"a": 1, "b": 2}
+put - str(q["b"]) to screen

@@ -200,8 +200,8 @@ def unquote(s):
     return s
 
 
-TYPES = {"string", "int", "float", "bool", "file", "list", "object"}
-LIST_INNER = {"string", "int", "float", "bool", "file", "object"}
+TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map"}
+LIST_INNER = {"string", "int", "float", "bool", "file", "object", "map"}
 
 
 class Parser:
@@ -574,7 +574,23 @@ class Parser:
                     items.append(self.expr())
             self.expect("]")
             return ("listlit", items)
+        if t.kind == TK_OP and t.val == "{":
+            self.next()
+            entries = []
+            if not self.at("}"):
+                entries.append(self.dict_entry())
+                while self.at(","):
+                    self.next()
+                    entries.append(self.dict_entry())
+            self.expect("}")
+            return ("dictlit", entries)
         raise JoltError("E0101", f"无法解析的表达式: {t.val!r}", t.line)
+
+    def dict_entry(self):
+        key = self.expr()
+        self.expect(":")
+        val = self.expr()
+        return (key, val)
 
 
 # ============================================================
@@ -625,6 +641,11 @@ def is_num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def is_key(v):
+    """map 的键：string 或 int。"""
+    return isinstance(v, str) or (isinstance(v, int) and not isinstance(v, bool))
+
+
 def typename(v):
     if isinstance(v, bool):
         return "bool"
@@ -636,6 +657,8 @@ def typename(v):
         return "string"
     if isinstance(v, list):
         return "list"
+    if isinstance(v, dict):
+        return "map"
     if isinstance(v, FileHandle):
         return "file"
     if isinstance(v, Range):
@@ -651,6 +674,8 @@ def truthy(v):
     if isinstance(v, str):
         return len(v) > 0
     if isinstance(v, list):
+        return len(v) > 0
+    if isinstance(v, dict):
         return len(v) > 0
     return True
 
@@ -674,6 +699,14 @@ def to_str(v):
         return str(v)
     if isinstance(v, list):
         return "\n".join(to_str(x) for x in v)
+    if isinstance(v, dict):
+        parts = []
+        for k, val in v.items():
+            ks = to_str(k)
+            if isinstance(k, str):
+                ks = '"' + ks + '"'
+            parts.append(ks + ": " + to_str(val))
+        return "{" + ", ".join(parts) + "}"
     if isinstance(v, FileHandle):
         return v.path
     raise JoltError("E0301", f"无法转换为字符串: {typename(v)}")
@@ -790,6 +823,11 @@ class Interp:
             for i in range(len(idxs) - 1):
                 cur = self.index_get(cur, self.eval(idxs[i], env), line)
             last = self.eval(idxs[-1], env)
+            if isinstance(cur, dict):
+                if not is_key(last):
+                    raise JoltError("E0301", "map 的键只能是 string 或 int", line)
+                cur[last] = self.eval(e, env)
+                return
             if not isinstance(cur, list):
                 raise JoltError("E0301", f"不能索引 {typename(cur)}", line)
             if not isinstance(last, int) or isinstance(last, bool):
@@ -927,6 +965,8 @@ class Interp:
             ok = isinstance(val, FileHandle)
         elif typ == "object":
             ok = True
+        elif typ == "map":
+            ok = isinstance(val, dict)
         if not ok:
             raise JoltError("E0301", f"{name} 需要 {typ}，实际 {typename(val)}", line)
 
@@ -996,6 +1036,14 @@ class Interp:
             return Range(a, b)
         if k == "listlit":
             return [self.eval(x, env) for x in e[1]]
+        if k == "dictlit":
+            d = {}
+            for ke, ve in e[1]:
+                key = self.eval(ke, env)
+                if not is_key(key):
+                    raise JoltError("E0301", "map 的键只能是 string 或 int", 0)
+                d[key] = self.eval(ve, env)
+            return d
         if k == "neg":
             v = self.eval(e[1], env)
             if not is_num(v):
@@ -1036,6 +1084,12 @@ class Interp:
         raise JoltError("E0101", f"未知表达式 {k}", 0)
 
     def index_get(self, base, idx, line):
+        if isinstance(base, dict):
+            if not is_key(idx):
+                raise JoltError("E0301", "map 的键只能是 string 或 int", line)
+            if idx not in base:
+                raise JoltError("E0305", f"map 里没有键 {to_str(idx)}", line)
+            return base[idx]
         if not isinstance(idx, int) or isinstance(idx, bool):
             raise JoltError("E0301", "索引必须是整数", line)
         if not isinstance(base, list):
@@ -1072,6 +1126,13 @@ class Interp:
             return a == b
         if type(a) is not type(b):
             return False
+        if isinstance(a, dict):
+            if len(a) != len(b):
+                return False
+            for k in a:
+                if k not in b or not self.eq(a[k], b[k]):
+                    return False
+            return True
         if isinstance(a, FileHandle):
             return a.path == b.path
         return a == b
@@ -1097,7 +1158,7 @@ class Interp:
         if name == "len":
             need(1)
             v = vals[0]
-            if isinstance(v, (str, list)):
+            if isinstance(v, (str, list, dict)):
                 return len(v)
             raise JoltError("E0301", f"len 不支持 {typename(v)}", line)
 
@@ -1310,6 +1371,29 @@ class Interp:
                     return i + 1
             return 0
 
+        if name == "has":
+            need(2)
+            v = vals[0]
+            if not isinstance(v, dict):
+                raise JoltError("E0301", f"has 需要 map，实际 {typename(v)}", line)
+            if not is_key(vals[1]):
+                raise JoltError("E0301", "map 的键只能是 string 或 int", line)
+            return vals[1] in v
+
+        if name == "keys":
+            need(1)
+            v = vals[0]
+            if not isinstance(v, dict):
+                raise JoltError("E0301", f"keys 需要 map，实际 {typename(v)}", line)
+            return list(v.keys())
+
+        if name == "values":
+            need(1)
+            v = vals[0]
+            if not isinstance(v, dict):
+                raise JoltError("E0301", f"values 需要 map，实际 {typename(v)}", line)
+            return list(v.values())
+
         if name == "str":
             need(1)
             return to_str(vals[0])
@@ -1342,6 +1426,8 @@ class Interp:
     def iter_values(self, seq, line):
         if isinstance(seq, Range):
             return list(range(seq.start, seq.end + 1))
+        if isinstance(seq, dict):
+            return list(seq.keys())
         if isinstance(seq, list):
             if seq and all(isinstance(x, list) for x in seq):
                 flat = []

@@ -34,6 +34,8 @@ list[string] items = ["a", "b"]
 list[int] nums = [5, 2, 9, 1]
 list[float] values = []
 list[file] files = []
+map spot = {}
+map conf = {"a": 1}
 file f = F[1][1]
 ```
 
@@ -107,6 +109,7 @@ trim(s)                replace(s, a, b)     read(path)         exists(path)
 num(s)                 str(x)               pad(s, n)          sort(list)
 reverse(list)          slice(list, a, b)    sum(list)          avg(list)
 index(list, v)         input()              input_all()        split_ws(s)
+has(map, k)            keys(map)            values(map)
 
 abs(x)                 round(x)             floor(x)           ceil(x)
 sqrt(x)                min(a, b)            max(a, b)

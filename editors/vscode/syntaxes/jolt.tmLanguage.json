@@ -59,7 +59,7 @@
     },
     "types": {
       "name": "storage.type.jolt",
-      "match": "\\b(string|int|float|bool|file|list|object)\\b"
+      "match": "\\b(string|int|float|bool|file|list|object|map)\\b"
     },
     "kinds": {
       "name": "constant.language.kind.jolt",
@@ -75,7 +75,7 @@
     },
     "builtins": {
       "name": "support.function.builtin.jolt",
-      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str|abs|round|floor|ceil|sqrt|min|max|pad|sort|reverse|slice|sum|avg|index|input|input_all|split_ws)\\b(?=\\s*\\()"
+      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str|abs|round|floor|ceil|sqrt|min|max|pad|sort|reverse|slice|sum|avg|index|input|input_all|split_ws|has|keys|values)\\b(?=\\s*\\()"
     },
     "fields": {
       "name": "variable.other.property.file.jolt",
