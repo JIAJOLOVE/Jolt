@@ -121,20 +121,24 @@ def main():
             return 1
     print("PASS subseq 40 random cases")
 
-    if mode != "perf":
-        print("(skip perf; run with: check_algo2.py perf <n>)")
+    if mode not in ("perf", "gems", "subseq"):
+        print("(skip perf; run with: check_algo2.py perf|gems|subseq <n>)")
         return 0
 
     # ---- 性能 ----
     n = big
-    a = [random.randint(0, 10 ** 9) for _ in range(n)]
-    inp = f"{n}\n{' '.join(map(str, a))}\n"
-    out, err, rc, secs = run(SUBSEQ, inp)
-    exp = f"{ref_subseq(a)}\n"
-    if out != exp or rc != 0:
-        print(f"FAIL subseq big: rc={rc} err={err[:120]!r}")
-        return 1
-    print(f"PASS subseq n={n} in {secs:.2f}s")
+    if mode != "gems":
+        a = [random.randint(0, 10 ** 9) for _ in range(n)]
+        inp = f"{n}\n{' '.join(map(str, a))}\n"
+        out, err, rc, secs = run(SUBSEQ, inp)
+        exp = f"{ref_subseq(a)}\n"
+        if out != exp or rc != 0:
+            print(f"FAIL subseq big: rc={rc} err={err[:120]!r}")
+            return 1
+        print(f"PASS subseq n={n} in {secs:.2f}s")
+
+    if mode == "subseq":
+        return 0
 
     cases = []
     total = 0
