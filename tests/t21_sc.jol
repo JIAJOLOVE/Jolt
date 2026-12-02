@@ -1,0 +1,16 @@
+// 离线 mock 模式：不配密钥也能跑通
+sc - "把标题改写得更简洁" "一个非常冗长且啰嗦的标题文本" -> string title
+put - "title = " + title to screen
+
+sc - "判断这段代码是否有内存泄漏风险" "int* p = malloc(100);" -> bool risky
+if risky {
+    put - "risky" to screen
+} else {
+    put - "ok" to screen
+}
+
+sc - "判断情感倾向" "这东西太差了" -> "positive"|"negative"|"neutral" sentiment
+put - "sentiment = " + sentiment to screen
+
+sc - "数一数有几个单词" "one two three" -> int n
+put - "n = " + str(n) to screen

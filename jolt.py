@@ -20,6 +20,10 @@ import re
 import math
 import fnmatch
 
+import jolt_ai
+
+PROVIDER = jolt_ai.Provider()
+
 VERSION = "0.1.0"
 
 # ============================================================
@@ -346,6 +350,50 @@ class Parser:
                  for (pname, ptype), a in zip(params, args)]
         return ("block", decls + list(body), line)
 
+    # --- sc ---
+    def sc_stmt(self):
+        line = self.expect("sc").line
+        if self.at("-"):
+            self.next()
+        desc = None
+        if self.peek().kind == TK_STR:
+            desc = self.next().val
+
+        mats = []
+        if self.peek().val != "->":
+            mats.append(self.postfix())
+            while self.at("+"):
+                self.next()
+                mats.append(self.postfix())
+        self.expect("->")
+        typ = self.output_type()
+
+        name = None
+        nxt = self.peek()
+        if nxt.kind == TK_NAME and nxt.line == line:
+            name = self.next().val
+        role = None
+        if self.at("@"):
+            self.next()
+            role = self.expect_name().val
+        return ("sc", desc, mats, typ, name, role, line)
+
+    def output_type(self):
+        t = self.peek()
+        if t.kind == TK_STR:
+            vals = [self.next().val]
+            while self.at("|"):
+                self.next()
+                s = self.next()
+                if s.kind != TK_STR:
+                    raise JoltError("E0102", "枚举取值必须是字符串", s.line)
+                vals.append(s.val)
+            return ("enum", vals)
+        if t.kind == TK_NAME and t.val in ("string", "int", "float", "bool"):
+            self.next()
+            return t.val
+        raise JoltError("E0102", f"不支持的输出类型: {t.val!r}", t.line)
+
     def statement(self):
         t = self.peek()
         v = t.val if t.kind in (TK_NAME, TK_OP) else None
@@ -409,9 +457,9 @@ class Parser:
             self.expect(")")
             return self.expand_macro(t.val, args, t.line)
         if v == "sc":
-            raise JoltError("E0901", "v0.1 不联网，尚未实现 sc", t.line)
+            return self.sc_stmt()
         if v == "scw":
-            raise JoltError("E0901", "v0.1 不联网，尚未实现 scw", t.line)
+            raise JoltError("E0901", "scw 暂未实现", t.line)
 
         if t.kind == TK_NAME and self.peek(1).val == "+=":
             name = self.next().val
@@ -872,6 +920,43 @@ def to_str(v):
 # 作用域
 # ============================================================
 
+KIND_BY_EXT = {
+    ".txt": "wenben", ".md": "wenben", ".rst": "wenben", ".log": "wenben",
+    ".c": "code", ".h": "code", ".cpp": "code", ".py": "code", ".js": "code",
+    ".ts": "code", ".java": "code", ".go": "code", ".rs": "code", ".sh": "code",
+    ".sql": "code", ".html": "code", ".css": "code", ".lua": "code",
+    ".json": "data", ".yaml": "data", ".yml": "data", ".toml": "data",
+    ".xml": "data", ".ini": "data", ".csv": "data", ".tsv": "data",
+    ".png": "image", ".jpg": "image", ".jpeg": "image", ".webp": "image",
+    ".gif": "image", ".bmp": "image",
+    ".pdf": "office", ".docx": "office", ".pptx": "office", ".xlsx": "office",
+}
+
+
+def material_of(v):
+    """把素材值转成 (种类, 文本)；文件句柄按扩展名判种类"""
+    if hasattr(v, "read") and hasattr(v, "ext"):
+        ext = (v.ext or "").lower()
+        return (KIND_BY_EXT.get(ext, "wenben"), v.read())
+    if isinstance(v, list):
+        return (None, "\n".join(str(x) for x in v))
+    return (None, str(v))
+
+
+def run_sc(desc, materials, typ, role, line):
+    prompt = jolt_ai.build_prompt(desc, materials, typ)
+    try:
+        raw = PROVIDER.complete(prompt, jolt_ai.type_hint(typ))
+    except RuntimeError as ex:
+        raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
+    if raw is None:
+        return jolt_ai.mock_value(typ, desc)
+    try:
+        return jolt_ai.parse_reply(raw, typ)
+    except Exception as ex:
+        raise JoltError("E0903", f"sc 输出不符合类型: {ex}", line) from None
+
+
 class Env:
     def __init__(self, parent=None):
         self.vars = {}
@@ -1165,6 +1250,19 @@ class Interp:
                 arr = me.do_mount(path, pattern, flags, line)
                 env.declare(target, arr, line)
             return _mount
+
+        if k == "sc":
+            _, desc, mats, typ, name, role, line = s
+            mat_fns = [self.compile_expr(m) for m in mats]
+
+            def _sc(env):
+                vals = [fn(env) for fn in mat_fns]
+                materials = [material_of(v) for v in vals]
+                res = run_sc(desc, materials, typ, role, line)
+                if name:
+                    t = "string" if isinstance(typ, tuple) else typ
+                    env.declare(name, res, line, typ=t)
+            return _sc
 
         raise JoltError("E0101", f"未知语句 {k}", 0)
 
