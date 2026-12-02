@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 Jolt v0.1.0 — 最小离线解释器
@@ -24,7 +24,7 @@ import jolt_ai
 
 PROVIDER = jolt_ai.Provider()
 
-VERSION = "0.1.0"
+VERSION = "0.0.1"
 
 # ============================================================
 # 错误

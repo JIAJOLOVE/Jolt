@@ -5,14 +5,15 @@ __pycache__/
 # 构建产物
 dist/
 
-# Jolt 运行缓存（v0.3 起）
+# Jolt 运行缓存
 .jol-cache/
 
-# 测试与示例的生成物
-tests/out_*.txt
+# 测试与示例生成的临时文件
+tests/_*.txt
+_fa.txt
+_fb.txt
 examples/report.txt
 
 # 本地草稿，不入库
 test.jol
 haha.jol
-新建文件夹/
