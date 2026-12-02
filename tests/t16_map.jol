@@ -1,0 +1,14 @@
+map m = {}
+m[10] = 1
+m[20] = 2
+m[30] = 3
+
+put - str(has(m, 10)) to screen
+put - str(has(m, 99)) to screen
+put - str(m[20]) to screen
+put - str(m[30]) to screen
+
+int k = 7
+m[k] = 42
+put - str(m[7]) to screen
+put - str(has(m, 7)) to screen

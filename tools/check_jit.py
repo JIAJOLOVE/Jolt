@@ -23,14 +23,17 @@ DEFAULT = [
     "tests/t13_strings.jol",
     "tests/t14_list.jol",
     "tests/t15_input.jol",
+    "tests/t16_map.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
+    "examples/algo/bottles.jol",
 ]
 
 STDIN = {
     "tests/t15_input.jol": "5 1 2 4 3 5\n2\n4\n",
     "examples/algo/gems.jol": "2\n8 3\n1 2 3 4 5 6 7 8\n4 3\n100 1 100 2\n",
     "examples/algo/subseq.jol": "3\n1 2 3\n",
+    "examples/algo/bottles.jol": "5\n1 2 4 3 5\n2\n4\n7\n",
 }
 
 

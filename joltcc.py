@@ -199,6 +199,9 @@ class Compiler:
         self.cmp_ref = [0]        # qsort 比较函数
         self.splitws_ref = [0]    # split_ws 运行时函数
         self.inputall_ref = [0]   # input_all 运行时函数
+        self.mapset_ref = [0]     # map 写入
+        self.maphas_ref = [0]     # map 查存在
+        self.mapget_ref = [0]     # map 取值
 
     # --- 槽位 ---
     def new_slot(self):
@@ -257,7 +260,155 @@ class Compiler:
 
         self.emit_split_ws(e)
         self.emit_input_all(e)
+        self.emit_map_set(e)
+        self.emit_map_has(e)
+        self.emit_map_get(e)
         return frame
+
+    # --- 运行时函数：map_set(map, key, val) ---
+    MAP_CAP = 1 << 20
+
+    def _map_prologue(self, e, frame):
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(frame)
+
+    def _map_epilogue(self, e, frame):
+        e.add_rsp(frame)
+        e.pop_rbp()
+        e.ret()
+
+    def _map_hash(self, e, map_slot, key_reg_slot):
+        """从 [rbp+key_slot] 算出槽位下标，放进 rcx"""
+        e.b(0x48, 0x8B, 0x85); e.i32(key_reg_slot)    # mov rax, [rbp+key]
+        e.add_rax_imm8(1)                              # k = key+1（0 表示空槽）
+        e.b(0x48, 0x89, 0x85); e.i32(-32)              # [rbp-32] = k
+        e.mov_rcx_rax()
+        e.b(0x48, 0xBA); e.i64(2654435761)             # mov rdx, 2654435761
+        e.b(0x48, 0x0F, 0xAF, 0xCA)                    # imul rcx, rdx
+        e.b(0x48, 0x8B, 0x85); e.i32(map_slot)         # mov rax, [rbp+map]
+        e.b(0x48, 0x8B, 0x10)                          # mov rdx, [rax]
+        e.b(0x48, 0x83, 0xEA, 0x01)                    # sub rdx, 1
+        e.b(0x48, 0x21, 0xD1)                          # and rcx, rdx
+        e.b(0x48, 0x89, 0x8D); e.i32(-40)              # [rbp-40] = idx
+
+    def emit_map_set(self, e):
+        self.mapset_ref[0] = e.pos()
+        self._map_prologue(e, 96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)               # map
+        e.b(0x48, 0x89, 0x95); e.i32(-16)              # key
+        e.b(0x4C, 0x89, 0x85); e.i32(-24)              # val
+        self._map_hash(e, -8, -16)
+
+        LOOP = e.pos()
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x40, 0x08)                    # rax = keys
+        e.b(0x48, 0x8B, 0x8D); e.i32(-40)              # rcx = idx
+        e.b(0x48, 0x8B, 0x14, 0xC8)                    # rdx = keys[idx]
+        e.b(0x48, 0x85, 0xD2)                          # test rdx, rdx
+        jz = e.jcc_ph("e")
+        e.b(0x48, 0x8B, 0x85); e.i32(-32)              # rax = k
+        e.b(0x48, 0x39, 0xC2)                          # cmp rdx, rax
+        je = e.jcc_ph("e")
+        e.b(0x48, 0xFF, 0xC1)                          # inc rcx
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x10)                          # rdx = cap
+        e.b(0x48, 0x83, 0xEA, 0x01)
+        e.b(0x48, 0x21, 0xD1)                          # and rcx, rdx
+        e.b(0x48, 0x89, 0x8D); e.i32(-40)
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+
+        INSERT = e.pos()
+        e.patch_jump(jz, INSERT)
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x40, 0x08)                    # rax = keys
+        e.b(0x48, 0x8B, 0x8D); e.i32(-40)
+        e.b(0x48, 0x8B, 0x95); e.i32(-32)
+        e.b(0x48, 0x89, 0x14, 0xC8)                    # keys[idx] = k
+
+        UPDATE = e.pos()
+        e.patch_jump(je, UPDATE)
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x40, 0x10)                    # rax = vals
+        e.b(0x48, 0x8B, 0x8D); e.i32(-40)
+        e.b(0x48, 0x8B, 0x95); e.i32(-24)
+        e.b(0x48, 0x89, 0x14, 0xC8)                    # vals[idx] = val
+        self._map_epilogue(e, 96)
+
+    def emit_map_has(self, e):
+        self.maphas_ref[0] = e.pos()
+        self._map_prologue(e, 96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)
+        e.b(0x48, 0x89, 0x95); e.i32(-16)
+        self._map_hash(e, -8, -16)
+
+        LOOP = e.pos()
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x40, 0x08)
+        e.b(0x48, 0x8B, 0x8D); e.i32(-40)
+        e.b(0x48, 0x8B, 0x14, 0xC8)
+        e.b(0x48, 0x85, 0xD2)
+        jz = e.jcc_ph("e")
+        e.b(0x48, 0x8B, 0x85); e.i32(-32)
+        e.b(0x48, 0x39, 0xC2)
+        je = e.jcc_ph("e")
+        e.b(0x48, 0xFF, 0xC1)
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x10)
+        e.b(0x48, 0x83, 0xEA, 0x01)
+        e.b(0x48, 0x21, 0xD1)
+        e.b(0x48, 0x89, 0x8D); e.i32(-40)
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+
+        FOUND = e.pos()
+        e.patch_jump(je, FOUND)
+        e.mov_rax_imm(1)
+        j2 = e.jmp_ph()
+        NOTFOUND = e.pos()
+        e.patch_jump(jz, NOTFOUND)
+        e.mov_rax_imm(0)
+        END = e.pos()
+        e.patch_jump(j2, END)
+        self._map_epilogue(e, 96)
+
+    def emit_map_get(self, e):
+        self.mapget_ref[0] = e.pos()
+        self._map_prologue(e, 96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)
+        e.b(0x48, 0x89, 0x95); e.i32(-16)
+        self._map_hash(e, -8, -16)
+
+        LOOP = e.pos()
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x40, 0x08)
+        e.b(0x48, 0x8B, 0x8D); e.i32(-40)
+        e.b(0x48, 0x8B, 0x14, 0xC8)
+        e.b(0x48, 0x85, 0xD2)
+        jz = e.jcc_ph("e")
+        e.b(0x48, 0x8B, 0x85); e.i32(-32)
+        e.b(0x48, 0x39, 0xC2)
+        je = e.jcc_ph("e")
+        e.b(0x48, 0xFF, 0xC1)
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x10)
+        e.b(0x48, 0x83, 0xEA, 0x01)
+        e.b(0x48, 0x21, 0xD1)
+        e.b(0x48, 0x89, 0x8D); e.i32(-40)
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+
+        FOUND = e.pos()
+        e.patch_jump(je, FOUND)
+        e.b(0x48, 0x8B, 0x85); e.i32(-8)
+        e.b(0x48, 0x8B, 0x40, 0x10)                    # rax = vals
+        e.b(0x48, 0x8B, 0x8D); e.i32(-40)
+        e.b(0x48, 0x8B, 0x04, 0xC8)                    # rax = vals[idx]
+        j2 = e.jmp_ph()
+        NOTFOUND = e.pos()
+        e.patch_jump(jz, NOTFOUND)
+        e.mov_rax_imm(0)
+        END = e.pos()
+        e.patch_jump(j2, END)
+        self._map_epilogue(e, 96)
 
     # --- 运行时函数：split_ws(char *s) -> list ---
     def emit_split_ws(self, e):
@@ -526,16 +677,28 @@ class Compiler:
             _, name, idxs, expr, line = s
             if len(idxs) != 1:
                 raise CodeGenError("暂不支持多维下标赋值")
-            tb = self.temp(0)
+            tm = self.temp(0)
             ti = self.temp(1)
             tv = self.temp(2)
+            if self.vartypes.get(name) == "map":
+                e.load_rax(self.slots[name])
+                e.store_rax(tm)
+                self.expr(idxs[0], 4)
+                e.store_rax(ti)
+                self.expr(expr, 4)
+                e.store_rax(tv)
+                e.load_rcx(tm)
+                e.load_rdx(ti)
+                e.load_r8(tv)
+                self.call_code(self.mapset_ref)
+                return
             e.load_rax(self.slots[name])
-            e.store_rax(tb)
-            self.expr(idxs[0], 3)
+            e.store_rax(tm)
+            self.expr(idxs[0], 4)
             e.store_rax(ti)
-            self.expr(expr, 3)
+            self.expr(expr, 4)
             e.store_rax(tv)
-            self.emit_index_store(tb, ti, tv)
+            self.emit_index_store(tm, ti, tv)
             return
 
         if k == "put_screen":
@@ -643,6 +806,8 @@ class Compiler:
             name = x[1]
             if name == "str":
                 return "string"
+            if name == "has":
+                return "bool"
             if name == "input_all":
                 return "string"
             if name == "split_ws":
@@ -655,8 +820,12 @@ class Compiler:
                 if self.expr_type(item) == "string":
                     return ("list", "string")
             return ("list", "int")
+        if k == "dictlit":
+            return "map"
         if k == "index":
             bt = self.expr_type(x[1])
+            if bt == "map":
+                return "int"
             if isinstance(bt, tuple):
                 return bt[1]
             return "int"
@@ -819,6 +988,41 @@ class Compiler:
 
         e.load_rax(tnew)
 
+    def emit_map_new(self, d):
+        e = self.e
+        tstruct = self.temp(d)
+        tkeys = self.temp(d + 1)
+        size = 8 * self.MAP_CAP
+
+        e.mov_rax_imm(24)
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.store_rax(tstruct)
+
+        e.mov_rax_imm(size)
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.store_rax(tkeys)
+
+        e.mov_rcx_rax()
+        e.b(0x48, 0x31, 0xD2)                  # xor rdx, rdx
+        e.mov_r8_imm(size)
+        self.call_rt("memset")
+
+        e.load_rbx(tstruct)
+        e.load_rax(tkeys)
+        e.st_rax_rbx(8)                        # keys
+
+        e.mov_rax_imm(size)
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.load_rbx(tstruct)
+        e.st_rax_rbx(16)                       # vals
+
+        e.mov_rax_imm(self.MAP_CAP)
+        e.st_rax_rbx(0)                        # cap
+        e.mov_rax_rbx()
+
     # --- 表达式 ---
     def expr(self, x, d=0):
         e = self.e
@@ -969,6 +1173,16 @@ class Compiler:
         if k == "index":
             tb = self.temp(d)
             ti = self.temp(d + 1)
+            bt = self.expr_type(x[1])
+            if bt == "map":
+                self.expr(x[1], d + 2)
+                e.store_rax(tb)
+                self.expr(x[2], d + 2)
+                e.store_rax(ti)
+                e.load_rcx(tb)
+                e.load_rdx(ti)
+                self.call_code(self.mapget_ref)
+                return
             self.expr(x[1], d + 2)
             e.store_rax(tb)
             self.expr(x[2], d + 2)
@@ -976,9 +1190,26 @@ class Compiler:
             self.emit_index(tb, ti)
             return
 
+        if k == "dictlit":
+            if x[1]:
+                raise CodeGenError("暂不支持非空 map 字面量")
+            self.emit_map_new(d)
+            return
+
         if k == "call":
             name = x[1]
             args = x[2]
+            if name == "has":
+                tm = self.temp(d)
+                tk = self.temp(d + 1)
+                self.expr(args[0], d + 2)
+                e.store_rax(tm)
+                self.expr(args[1], d + 2)
+                e.store_rax(tk)
+                e.load_rcx(tm)
+                e.load_rdx(tk)
+                self.call_code(self.maphas_ref)
+                return
             if name == "input_all":
                 self.call_code(self.inputall_ref)
                 return
@@ -1060,7 +1291,7 @@ ALIASES = {
 FUNCS = {}
 for _name in ("printf", "malloc", "free", "strlen", "strcmp",
               "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc",
-              "qsort", "_read"):
+              "qsort", "_read", "memset"):
     _cands = ALIASES.get(_name, (_name,))
     for _cand in _cands:
         try:
