@@ -20,6 +20,7 @@ DEFAULT = [
     "tests/t05_loops.jol",
     "tests/t10_sub.jol",
     "tests/t12_bit.jol",
+    "tests/t13_strings.jol",
 ]
 
 
