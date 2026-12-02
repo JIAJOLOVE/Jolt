@@ -63,6 +63,7 @@ CASES = [
         "3\n"
     )),
     ("t10_sub.jol", "7\n6\n-5\n12\n1\n3\n5\n"),
+    ("examples/algo/bottles.jol", "3\n0\n", "5\n1 2 4 3 5\n2\n4\n7\n"),
     ("examples/algo/fizzbuzz.jol", (
         "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n"
     )),
@@ -76,7 +77,7 @@ CASES = [
 ]
 
 
-def run_one(name, expected):
+def run_one(name, expected, stdin_text=None):
     path = os.path.join(HERE, name)
     if not os.path.exists(path):
         path = os.path.join(ROOT, name)
@@ -87,6 +88,7 @@ def run_one(name, expected):
         capture_output=True,
         cwd=ROOT,
         env=env,
+        input=(stdin_text or "").encode("utf-8"),
     )
     out = proc.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
     err = proc.stderr.decode("utf-8", "replace")
@@ -121,8 +123,10 @@ def main():
         return 2
 
     passed = 0
-    for name, expected in cases:
-        if run_one(name, expected):
+    for case in cases:
+        name, expected = case[0], case[1]
+        stdin_text = case[2] if len(case) > 2 else None
+        if run_one(name, expected, stdin_text):
             passed += 1
 
     print(f"\n{passed}/{len(cases)} passed")

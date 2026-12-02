@@ -106,7 +106,7 @@ split(s, sep)          join(list, sep)      upper(s)           lower(s)
 trim(s)                replace(s, a, b)     read(path)         exists(path)
 num(s)                 str(x)               pad(s, n)          sort(list)
 reverse(list)          slice(list, a, b)    sum(list)          avg(list)
-index(list, v)
+index(list, v)         input()              input_all()        split_ws(s)
 
 abs(x)                 round(x)             floor(x)           ceil(x)
 sqrt(x)                min(a, b)            max(a, b)

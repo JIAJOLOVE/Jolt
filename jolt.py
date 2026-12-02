@@ -1170,6 +1170,19 @@ class Interp:
             except ValueError:
                 return 0
 
+        if name == "input":
+            need(0)
+            line = sys.stdin.readline()
+            return line.lstrip("\ufeff").rstrip("\n").rstrip("\r")
+
+        if name == "input_all":
+            need(0)
+            return sys.stdin.read().lstrip("\ufeff")
+
+        if name == "split_ws":
+            need(1)
+            return s_at(0).split()
+
         if name == "abs":
             need(1)
             v = vals[0]
@@ -1408,6 +1421,7 @@ def main(argv):
     try:
         sys.stdout.reconfigure(encoding="utf-8", newline="\n")
         sys.stderr.reconfigure(encoding="utf-8", newline="\n")
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
 

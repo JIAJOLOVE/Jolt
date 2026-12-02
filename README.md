@@ -130,7 +130,7 @@ put - lines path: "report.txt"
 
 `len` `count` `startswith` `endswith` `split` `join` `upper` `lower` `trim` `replace`
 `read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad`
-`sort` `reverse` `slice` `sum` `avg` `index`
+`sort` `reverse` `slice` `sum` `avg` `index` `input` `input_all` `split_ws`
 
 `count` 兼作存在判断 —— 布尔位置非 0 为真，所以不用写 `> 0`。
 
@@ -194,7 +194,7 @@ examples/
   report.jol         端到端示例：扫描 + 统计 + 写报告
   99.jol             九九乘法表
   bubble.jol         冒泡排序（手写）
-  algo\              fizzbuzz / 素数筛 / 斐波那契 / 二分查找
+  algo\              fizzbuzz / 素数筛 / 斐波那契 / 二分查找 / 瓶子问题
 ```
 
 ---

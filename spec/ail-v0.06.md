@@ -165,6 +165,9 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 | `replace(s, a, b)` | string |
 | `read(path)` | string |
 | `exists(path)` | bool |
+| `input()` | string，读一行标准输入，EOF 返回 `""` |
+| `input_all()` | string，读完全部标准输入 |
+| `split_ws(s)` | list[string]，按任意空白切分，丢弃空串 |
 | `abs(x)` | int 或 float |
 | `round(x)` | int（四舍五入，远离零） |
 | `floor(x)` / `ceil(x)` | int |
