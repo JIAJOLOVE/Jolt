@@ -1,0 +1,9 @@
+string s = "TODO 一 TODO 二 TODO 三"
+
+put - str(count(s, "TODO")) to screen
+put - str(count(s, "zzz")) to screen
+put - str(startswith(s, "TODO")) to screen
+put - str(startswith(s, "todo")) to screen
+put - str(endswith(s, "三")) to screen
+put - str(endswith(s, "二")) to screen
+put - str(endswith("ab", "abcdef")) to screen

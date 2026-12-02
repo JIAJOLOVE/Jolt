@@ -223,6 +223,9 @@ class Compiler:
         self.mapget_ref = [0]     # map 取值
         self.readfile_ref = [0]   # 读文件
         self.writefile_ref = [0]  # 写文件
+        self.count_ref = [0]
+        self.starts_ref = [0]
+        self.ends_ref = [0]
         self.mode_rb = 0
         self.mode_wb = 0
         self.mode_ab = 0
@@ -294,7 +297,135 @@ class Compiler:
         self.emit_map_get(e)
         self.emit_read_file(e)
         self.emit_write_file(e)
+        self.emit_count(e)
+        self.emit_startswith(e)
+        self.emit_endswith(e)
         return frame
+
+    # --- 字符串运行时：count(haystack, needle) -> int ---
+    def emit_count(self, e):
+        self.count_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # s
+        e.b(0x48, 0x89, 0x95); e.i32(-16)         # sub
+        e.mov_rax_imm(0)
+        e.b(0x48, 0x89, 0x85); e.i32(-24)         # count
+
+        e.load_rcx(-16)
+        e.b(0x80, 0x39, 0x00)                     # cmp byte [rcx], 0
+        jempty = e.jcc_ph("e")
+
+        LOOP = e.pos()
+        e.load_rcx(-8)
+        e.load_rdx(-16)
+        callf("strstr")
+        e.b(0x48, 0x85, 0xC0)
+        jend = e.jcc_ph("e")
+        e.b(0x48, 0xFF, 0x85); e.i32(-24)         # count++
+        e.add_rax_imm8(1)
+        e.b(0x48, 0x89, 0x85); e.i32(-8)
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+
+        END = e.pos()
+        e.patch_jump(jend, END)
+        e.patch_jump(jempty, END)
+        e.load_rax(-24)
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
+
+    # --- startswith(s, prefix) -> bool ---
+    def emit_startswith(self, e):
+        self.starts_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # s
+        e.b(0x48, 0x89, 0x95); e.i32(-16)         # prefix
+
+        e.load_rcx(-16)
+        callf("strlen")
+        e.b(0x48, 0x89, 0x85); e.i32(-24)         # n
+
+        e.load_rcx(-8)
+        e.load_rdx(-16)
+        e.load_r8(-24)
+        callf("strncmp")
+        e.b(0x85, 0xC0)                           # test eax, eax
+        e.setcc_al("e")
+        e.movzx_eax_al()
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
+
+    # --- endswith(s, suffix) -> bool ---
+    def emit_endswith(self, e):
+        self.ends_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # s
+        e.b(0x48, 0x89, 0x95); e.i32(-16)         # suffix
+
+        e.load_rcx(-8)
+        callf("strlen")
+        e.b(0x48, 0x89, 0x85); e.i32(-24)         # l1
+        e.load_rcx(-16)
+        callf("strlen")
+        e.b(0x48, 0x89, 0x85); e.i32(-32)         # l2
+
+        e.load_rax(-32)                           # rax = l2
+        e.load_rbx(-24)                           # rbx = l1
+        e.cmp_rax_rbx()
+        jtoobig = e.jcc_ph("g")                   # l2 > l1 -> false
+
+        e.load_rax(-24)
+        e.load_rcx(-32)
+        e.b(0x48, 0x29, 0xC8)                     # rax = l1 - l2
+        e.load_rcx(-8)
+        e.b(0x48, 0x01, 0xC1)                     # rcx = s + (l1 - l2)
+        e.load_rdx(-16)                           # rdx = suffix
+        callf("strcmp")
+        e.b(0x85, 0xC0)
+        e.setcc_al("e")
+        e.movzx_eax_al()
+        jdone = e.jmp_ph()
+
+        FALSE = e.pos()
+        e.patch_jump(jtoobig, FALSE)
+        e.mov_rax_imm(0)
+
+        DONE = e.pos()
+        e.patch_jump(jdone, DONE)
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
 
     # --- 运行时函数：read_file(char *path) -> char* ---
     def emit_read_file(self, e):
@@ -1047,7 +1178,9 @@ class Compiler:
                 return "string"
             if name == "read":
                 return "string"
-            if name == "has":
+            if name == "count":
+                return "int"
+            if name in ("startswith", "endswith", "has"):
                 return "bool"
             if name == "input_all":
                 return "string"
@@ -1514,6 +1647,28 @@ class Compiler:
         if k == "call":
             name = x[1]
             args = x[2]
+            if name == "count":
+                ta = self.temp(d)
+                tb = self.temp(d + 1)
+                self.expr(args[0], d + 2)
+                e.store_rax(ta)
+                self.expr(args[1], d + 2)
+                e.store_rax(tb)
+                e.load_rcx(ta)
+                e.load_rdx(tb)
+                self.call_code(self.count_ref)
+                return
+            if name in ("startswith", "endswith"):
+                ta = self.temp(d)
+                tb = self.temp(d + 1)
+                self.expr(args[0], d + 2)
+                e.store_rax(ta)
+                self.expr(args[1], d + 2)
+                e.store_rax(tb)
+                e.load_rcx(ta)
+                e.load_rdx(tb)
+                self.call_code(self.starts_ref if name == "startswith" else self.ends_ref)
+                return
             if name == "read":
                 self.expr(args[0], d)
                 e.mov_rcx_rax()
@@ -1612,7 +1767,8 @@ FUNCS = {}
 for _name in ("printf", "malloc", "free", "strlen", "strcmp",
               "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc",
               "qsort", "_read", "memset",
-              "fopen", "fclose", "fseek", "ftell", "fread", "fwrite"):
+              "fopen", "fclose", "fseek", "ftell", "fread", "fwrite",
+              "strstr", "strncmp"):
     _cands = ALIASES.get(_name, (_name,))
     for _cand in _cands:
         try:

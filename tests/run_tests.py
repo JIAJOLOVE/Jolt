@@ -70,6 +70,7 @@ CASES = [
         "== section ==\n"
         "alpha\nbeta\ngamma\n"
     )),
+    ("t20_str.jol", "3\n0\ntrue\nfalse\ntrue\nfalse\nfalse\n"),
     ("t11_map.jol", (
         "3\n"
         "1 3\n"
