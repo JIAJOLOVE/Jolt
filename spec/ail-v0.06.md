@@ -143,9 +143,9 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 
 ### 4.2 保留字
 
-**语句**：`let` `sc` `put` `to` `screen` `if` `else` `for` `in` `where` `break` `continue` `mount_dir` `budget` `commit` `look`
+**语句**：`let` `sc` `look` `shoot` `act` `read` `put` `to` `screen` `if` `else` `for` `in` `where` `break` `continue` `mount_dir` `budget` `commit` `include` `macro`
 
-**视觉源**：`屏幕` `窗口` `point`
+**视觉源 / 动作**：`screen` `window` `point` `click` `type` `key` `wait` `image`
 
 **子句**：`path` `append` `new` `seq` `retry` `recursive` `order` `max` `encoding` `auto`
 
@@ -153,7 +153,7 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 
 **类型**：`string` `int` `bool` `file` `list` `object`
 
-**素材种类**：`wenben` `code` `data` `image` `doc` `bin`
+**素材种类**：`text` `code` `data` `image` `doc` `bin`
 
 **生成物**：`scw`
 
@@ -281,47 +281,126 @@ for f in F[*][*] {
 
 ## 9. `sc`
 
-### 9.0 三个「取内容」的动词，三种成本
+### 9.0 五个动词，三种成本
 
-| 动词 | 取什么 | 花多少 token | 谁执行 |
+| 动词 | 做什么 | 花多少 token | 谁执行 |
 |---|---|---|---|
-| `read` | 文本文件 | **0** | 宿主读盘 |
-| `look` | 图像（屏幕 / 窗口 / 图片） | 图像 token | 视觉模型 |
-| `sc` | 素材（文本 / 代码 / 数据） | 文本 token | 模型 |
+| `read` | 取文本文件 | **0** | 宿主读盘 |
+| `shoot` | 取图像（屏幕 / 窗口 / 图片） | **0** | 宿主截图 |
+| `sc` | 理解文本素材 | 文本 token | 模型 |
+| `look` | 理解图像 | 图像 token | 视觉模型 |
+| `put` | 写出（屏幕 / 文件） | **0** | 宿主 |
 
-**看和读是两个词，不能合并。** 它们的成本模型差一个量级：`read("a.c")` 只是把字节读进内存，一个 token 都不花；`look 屏幕` 要把整张图编码成视觉 token 发给模型。合用一个词，折叠行就没法标真实成本。
+**取永远免费，看永远计费。** 这条边界决定了四个动词不能合并：
 
-两个词各管一种模态，**硬边界**：
+- `read("a.c")` 只是把字节读进内存，模型还没看见 → 0 token，成本记在后面那句 `sc`
+- `shoot - screen -> image shot` 只是截一张图 → 0 token
+- `look - shot -> ...` 才把图编码成视觉 token 发出去
 
-- `read("a.png")` ⇒ 编译报错「图片请用 look」
-- `look - "a.c"` ⇒ 编译报错「文本请用 read」
+硬边界，交叉即编译错误：`read("a.png")` ⇒ 图片请用 `shoot`；`look - "a.c"` ⇒ 文本请用 `read`。
 
-### 9.0.1 `look` 语法
+### 9.0.1 `shoot` 与 `look`
 
 ```
-look - <视觉源> -> <类型> <变量>
+shoot - <视觉源> -> image <变量>
+look  - <视觉源或 image 变量> -> <类型> <变量>
 ```
 
-视觉源是封闭集合，只有三种：
+视觉源是封闭集合：
 
 | 写法 | 含义 |
 |---|---|
-| `屏幕` | 当前主屏截图 |
-| `窗口 "标题"` | 按标题找窗口并截图 |
+| `screen` | 当前主屏 |
+| `window "标题"` | 按标题找窗口 |
 | `"图片路径"` | 本地图片文件 |
 
 ```ail
-look - 屏幕 -> string 描述
-look - 窗口 "登录" -> object{账号: point, 密码: point} 界面
-look - "D:\shots\chart.png" -> object{数值: list[float], 单位: string} 数据
-look - "扫描件.png" -> string 文字
+shoot - screen -> image before
+shoot - screen -> image after
+look - before + after -> string diff      // 两张图一次调用
+
+look - window "Login" -> object{account: point, password: point, submit: point} ui
+look - "scan.png" -> string ocr_text
+look - "chart.png" -> object{values: list[float], unit: string} chart
 ```
 
-`look` 和 `sc` 一样遵守「类型即契约」：输出按 schema 校验，不符合就重试一次。
+`look` 遵守「类型即契约」：输出按 schema 校验，不符重试一次。
+`point` 是 `object{x: int, y: int}` 的语法糖。
 
-`point` 是 `object{x: int, y: int}` 的语法糖，视觉定位永远返回坐标。
+### 9.0.2 `act`：宿主执行，不是 AI
 
-**不做 `act`**：操作电脑要么是确定性的（`put` 写文件已覆盖），要么得让模型自主决定——后者违背「每一步写死在代码里」。GUI 自动化暂不进入语言。
+```ail
+act - click 320, 180
+act - click ui.submit
+act - type "admin"
+act - key "enter"
+act - wait 500
+```
+
+`act` 和 `put` 同级：**确定性宿主原语，0 token，不调模型**。
+
+行动链里 AI 只占两头：
+
+| 段 | 谁做 |
+|---|---|
+| 感知：屏幕上有什么、在哪 | `look` |
+| 决策：要不要点、点哪个 | 代码（`if` / `for`） |
+| 执行：点下去、打字 | `act` |
+| 校验：点完对不对 | `look` |
+
+**AI 不操作电脑，AI 只看屏幕。**
+
+### 9.0.3 头文件与宏：能力从库长出来
+
+核心语言保持极小，高级能力用头文件提供——就像 STL，排序能手写，但没人手写。
+
+```
+include "std/gui"
+```
+
+`macro` 是**语句级展开**：无返回值、无调用栈、无递归。适合「一串动作压成一个名字」。
+
+```ail
+// std/gui.jolh
+macro login(account: string, password: string) {
+    look - window "Login" -> object{account: point, password: point, submit: point} ui
+    act - click ui.account
+    act - type account
+    act - click ui.password
+    act - type password
+    act - click ui.submit
+}
+```
+
+```ail
+include "std/gui"
+
+login("admin", "123456")
+look - screen -> string result
+put - result to screen
+```
+
+**为什么是 macro 不是 function**：`login()` 只按顺序做五件事，没有返回值。macro 不会引入作用域、参数推断、栈溢出这些 AI 容易写错的东西；需要「算出值」的用内建函数。
+
+标准头文件随工具链发布，纯文本，用户可改可加：
+
+| 头文件 | 提供 |
+|---|---|
+| `std/gui.jolh` | `login` `click_text` `fill_field` `wait_window` |
+| `std/screen.jolh` | `find_button` `find_field` `read_table` |
+| `std/text.jolh` | `replace_all` `split_lines` `drop_blank` |
+| `std/file.jolh` | `backup` `group_by_ext` |
+
+### 9.0.4 命名规则
+
+所有关键字是英文字母，选择标准按优先级：
+
+1. **英文单词够短** → 用英文：`text` `image` `window` `screen` `chart`
+2. **每行都出现的动作** → 用缩写：`sc`（script）`put` `act` `look` `read`
+3. **拼音只在英文撞车时用**：目前没有这种情况
+4. **变量名一律 `[a-z][a-z0-9_]*`**，不许中文——示例里也必须写 ASCII
+
+`wenben` 已废弃，改用 `text`。文件句柄的 `.text` 字段名不受影响（`.text` 是字段访问，`text` 是种类标记，位置不同，不会歧义）。
 
 ### 9.1 语法
 
@@ -354,7 +433,7 @@ sc - "写一篇新能源文章" -> string article
 
 | 标记 | 含义 | 自动识别扩展名 | 送入模型前 |
 |---|---|---|---|
-| `wenben` | 自然语言文本 | `.txt` `.md` `.rst` `.log` | 原样 |
+| `text` | 自然语言文本 | `.txt` `.md` `.rst` `.log` | 原样 |
 | `code` | 源代码 | `.c` `.h` `.cpp` `.py` `.js` `.ts` `.java` `.go` `.rs` `.php` `.sh` `.sql` `.html` `.css` `.lua` | 加代码围栏 + 语言标注 |
 | `data` | 结构化数据 | `.json` `.yaml` `.yml` `.toml` `.xml` `.ini` `.csv` `.tsv` | 压缩空白 |
 | `image` | 图片 | `.png` `.jpg` `.jpeg` `.webp` `.gif` `.bmp` | 视觉输入 |
@@ -365,7 +444,7 @@ sc - "写一篇新能源文章" -> string article
 
 | 种类 | 可用格式 |
 |---|---|
-| `wenben` | `TXT` `MD` `RST` `HTML` `LOG` |
+| `text` | `TXT` `MD` `RST` `HTML` `LOG` |
 | `code` | `C` `CPP` `CS` `JAVA` `PY` `JS` `TS` `GO` `RS` `PHP` `SH` `SQL` `HTML` `CSS` `LUA` |
 | `data` | `JSON` `YAML` `TOML` `XML` `CSV` `TSV` `INI` |
 | `image` | `PNG` `JPG` `WEBP` `GIF` `BMP` |
@@ -378,7 +457,7 @@ sc - "写一篇新能源文章" -> string article
 | 情况 | 行为 |
 |---|---|
 | 文件句柄，种类省略 | 按扩展名判定 |
-| 字符串变量，种类省略 | 默认 `wenben` |
+| 字符串变量，种类省略 | 默认 `text` |
 | 种类与扩展名冲突 | `E0623` |
 | 格式省略但可推出 | 自动补全 |
 | 字符串素材 + `code` + 无格式 | `E0625` |
@@ -562,7 +641,7 @@ let
 
 ```ail
 string theme = "新能源城市夜景"
-sc - "配图:midjourney,冷色调" theme wenben in TXT -> string image_prompt
+sc - "配图:midjourney,冷色调" theme text in TXT -> string image_prompt
 put - image_prompt path: "D:\out\prompt.txt"
 ```
 
