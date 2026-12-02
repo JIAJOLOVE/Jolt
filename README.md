@@ -267,6 +267,7 @@ python tools\check_jit.py    # 编译器 vs 解释器逐字节对拍
 | 文档 | 内容 |
 |---|---|
 | [速查词典](docs/reference.md) | 一页纸查完类型、语句、动词、39 个函数、错误码 |
+| [项目结构](docs/project-layout.md) | 每个文件是干什么的、改什么该动哪个文件 |
 | [语言规范](spec/ail-v0.06.md) | 完整设计与语义 |
 | [playground.jol](playground.jol) | 47 行可运行示例 |
 | [发布说明](.github/release-v0.0.1.md) | v0.0.1 内容与已知限制 |

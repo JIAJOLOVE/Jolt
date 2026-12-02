@@ -12,7 +12,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Run Jolt test suite
+
+      - name: 解释器测试套件
         run: python tests/run_tests.py
-      - name: Smoke run an example
-        run: python jolt.py examples/99.jol
+
+      - name: 编译器 vs 解释器对拍
+        run: python tools/check_jit.py
+
+      - name: 冒烟：跑 playground
+        run: python jolt.py playground.jol
+
+      - name: 冒烟：离线模式跑 sc
+        run: python jolt.py examples/hello.jol
+        env:
+          JOLT_MOCK: "1"
