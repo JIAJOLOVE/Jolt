@@ -1,9 +1,0 @@
-list[string] lines = []
-for i in 1..9 {
-    list[string] cells = []
-    for j in 1..i {
-        cells += str(j) + "x" + str(i) + "=" + str(i * j)
-    }
-    lines += join(cells, "  ")
-}
-put - lines to screen
