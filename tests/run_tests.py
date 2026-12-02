@@ -63,6 +63,13 @@ CASES = [
         "3\n"
     )),
     ("t10_sub.jol", "7\n6\n-5\n12\n1\n3\n5\n"),
+    ("t19_macro.jol", (
+        "count: 42\n"
+        "name: jolt\n"
+        "alpha\nbeta\ngamma\n"
+        "== section ==\n"
+        "alpha\nbeta\ngamma\n"
+    )),
     ("t11_map.jol", (
         "3\n"
         "1 3\n"

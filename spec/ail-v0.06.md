@@ -388,8 +388,12 @@ put - result to screen
 |---|---|
 | `std/gui.jolh` | `login` `click_text` `fill_field` `wait_window` |
 | `std/screen.jolh` | `find_button` `find_field` `read_table` |
-| `std/text.jolh` | `replace_all` `split_lines` `drop_blank` |
+| `std/text.jolh` | `print_label` `print_lines` `print_block` |
 | `std/file.jolh` | `backup` `group_by_ext` |
+
+**查找规则**（按顺序，找到即用）：脚本目录 → `lib/` → 工具目录。名字可省略 `.jolh` 后缀。
+
+**展开语义**：宏调用在原地展开为一个块，参数先按声明类型绑定成该块内的变量，然后是宏体。所以参数不会泄漏到外层，也无法被宏体重新赋值成别的类型。
 
 ### 9.0.4 命名规则
 

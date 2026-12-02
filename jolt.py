@@ -205,11 +205,15 @@ LIST_INNER = {"string", "int", "float", "bool", "file", "object", "map"}
 
 
 class Parser:
-    def __init__(self, src):
+    def __init__(self, src, script_path=None):
         self.src = src
         self.lines = src.split("\n")
         self.toks = Lexer(src).tokens()
         self.p = 0
+        self.script_dir = os.path.dirname(os.path.abspath(script_path)) if script_path else "."
+        self.macros = {}
+        self.include_stack = []
+        self.expand_depth = 0
 
     # --- 基础 ---
     def peek(self, k=0):
@@ -258,6 +262,90 @@ class Parser:
         self.expect("}")
         return stmts
 
+    # --- 头文件与宏 ---
+    def parse_header(self):
+        while self.peek().kind != TK_EOF:
+            t = self.peek()
+            v = t.val if t.kind == TK_NAME else None
+            if v == "macro":
+                self.parse_macro()
+            elif v == "include":
+                self.next()
+                s = self.next()
+                if s.kind != TK_STR:
+                    raise JoltError("E0101", "include 后面必须跟字符串路径", s.line)
+                self.load_header(s.val, s.line)
+            else:
+                raise JoltError("E0112", f"头文件里只能写 macro / include，实际 {t.val!r}", t.line)
+
+    def parse_macro(self):
+        self.expect("macro")
+        name = self.expect_name().val
+        self.expect("(")
+        params = []
+        if not self.at(")"):
+            params.append(self.macro_param())
+            while self.at(","):
+                self.next()
+                params.append(self.macro_param())
+        self.expect(")")
+        body = self.block()
+        self.macros[name] = (params, body)
+
+    def macro_param(self):
+        n = self.expect_name().val
+        self.expect(":")
+        base = self.expect_name().val
+        if base == "list" and self.at("["):
+            self.next()
+            inner = self.expect_name().val
+            self.expect("]")
+            t = ("list", inner)
+        else:
+            t = base
+        return (n, t)
+
+    def resolve_header(self, rel):
+        here = os.path.dirname(os.path.abspath(__file__))
+        names = [rel] if rel.endswith(".jolh") else [rel + ".jolh", rel]
+        cands = []
+        for n in names:
+            cands.append(os.path.join(self.script_dir, n))
+            cands.append(os.path.join(here, "lib", n))
+            cands.append(os.path.join(here, n))
+        for c in cands:
+            if os.path.isfile(c):
+                return c
+        return None
+
+    def load_header(self, rel, line):
+        path = self.resolve_header(rel)
+        if path is None:
+            raise JoltError("E0111", f"找不到头文件: {rel}", line)
+        if path in self.include_stack:
+            return
+        self.include_stack.append(path)
+        try:
+            with open(path, "r", encoding="utf-8-sig") as fh:
+                src = fh.read()
+        except OSError as ex:
+            raise JoltError("E0111", f"读不了头文件 {rel}: {ex}", line)
+        sub = Parser(src, path)
+        sub.macros = self.macros
+        sub.include_stack = self.include_stack
+        sub.parse_header()
+
+    def expand_macro(self, name, args, line):
+        params, body = self.macros[name]
+        if len(args) != len(params):
+            raise JoltError(
+                "E0110", f"宏 {name} 需要 {len(params)} 个参数，实际 {len(args)}", line)
+        if self.expand_depth > 16:
+            raise JoltError("E0113", f"宏展开嵌套过深: {name}", line)
+        decls = [("decl", ptype, pname, a, line)
+                 for (pname, ptype), a in zip(params, args)]
+        return ("block", decls + list(body), line)
+
     def statement(self):
         t = self.peek()
         v = t.val if t.kind in (TK_NAME, TK_OP) else None
@@ -296,6 +384,30 @@ class Parser:
             return ("budget", num.val, t.line)
         if v == "mount_dir":
             return self.mount_stmt()
+        if v == "include":
+            self.next()
+            t = self.next()
+            if t.kind != TK_STR:
+                raise JoltError("E0101", "include 后面必须跟字符串路径", t.line)
+            self.load_header(t.val, t.line)
+            return ("block", [], t.line)
+        if v == "macro":
+            self.parse_macro()
+            return ("block", [], t.line)
+
+        # 宏调用：名字后面紧跟 (
+        if (t.kind == TK_NAME and self.peek(1).val == "("
+                and t.val in self.macros):
+            self.next()
+            self.next()
+            args = []
+            if not self.at(")"):
+                args.append(self.expr())
+                while self.at(","):
+                    self.next()
+                    args.append(self.expr())
+            self.expect(")")
+            return self.expand_macro(t.val, args, t.line)
         if v == "sc":
             raise JoltError("E0901", "v0.1 不联网，尚未实现 sc", t.line)
         if v == "scw":
@@ -1799,7 +1911,7 @@ def main(argv):
             src = fh.read()
 
     try:
-        parser = Parser(src)
+        parser = Parser(src, path)
         stmts = parser.program()
         it = Interp(path)
         it.run(stmts, Env())

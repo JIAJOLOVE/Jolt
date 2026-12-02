@@ -1,0 +1,19 @@
+// std/text —— 文本处理的常用动作组
+// 用法: include "std/text"
+
+macro print_label(label: string, value: string) {
+    put - label + ": " + value to screen
+}
+
+macro print_lines(lines: list[string]) {
+    for line in lines {
+        put - line to screen
+    }
+}
+
+macro print_block(title: string, lines: list[string]) {
+    put - "== " + title + " ==" to screen
+    for line in lines {
+        put - line to screen
+    }
+}

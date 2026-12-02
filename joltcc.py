@@ -961,6 +961,11 @@ class Compiler:
                 return
 
             # 遍历列表（含 mount_dir 挂载出来的文件数组）
+            et = self.expr_type(e1)
+            if isinstance(et, tuple):
+                self.vartypes[n1] = et[1]
+            else:
+                self.vartypes[n1] = "int"
             depth = len(self.loop_stack)
             tlist = self.temp(20 + depth * 2)
             tidx = self.temp(21 + depth * 2)
@@ -1623,7 +1628,7 @@ def compile_and_run(path, dump=False):
     with open(path, "r", encoding="utf-8-sig") as fh:
         src = fh.read()
 
-    ast = jolt.Parser(src).program()
+    ast = jolt.Parser(src, path).program()
     cg = Compiler()
     cg.script_dir = os.path.dirname(os.path.abspath(path))
     cg.compile(ast)

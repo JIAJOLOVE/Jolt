@@ -1,0 +1,8 @@
+include "std/text"
+
+print_label("count", "42")
+print_label("name", "jolt")
+
+list[string] items = ["alpha", "beta", "gamma"]
+print_lines(items)
+print_block("section", items)
