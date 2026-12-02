@@ -85,7 +85,7 @@ let
 |---|---|
 | 声明 `string` `int` `float` `bool` `file` `list[T]` `map` | ✅ |
 | 下标赋值 `a[i] = v` | ✅ |
-| 表达式 `+ -- * / %`、比较、`and or not`、括号、索引、字段 | ✅ |
+| 表达式 `+ -- * / %`、比较、`and or not`、`& \| ^ << >>`、括号、索引、字段 | ✅ |
 | 内建函数 23 个 | ✅ |
 | `if` / `else` | ✅ |
 | `for ... in`、`where`、并行、`1..n`、`break`、`continue` | ✅ |

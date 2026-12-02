@@ -60,8 +60,8 @@ class Tok:
         return f"{self.kind}({self.val!r})@{self.line}"
 
 
-OPS2 = ("+=", "==", "!=", ">=", "<=", "->", "..", "--")
-OPS1 = set("+-*/%><()[]{},.=:")
+OPS2 = ("+=", "==", "!=", ">=", "<=", "->", "..", "--", "<<", ">>")
+OPS1 = set("+-*/%><()[]{},.=:&|^")
 
 
 class Lexer:
@@ -480,11 +480,41 @@ class Parser:
         return self.cmp_expr()
 
     def cmp_expr(self):
-        e = self.add_expr()
+        e = self.bitor_expr()
         for op in ("==", "!=", ">=", "<=", ">", "<"):
             if self.at(op):
                 self.next()
-                return ("cmp", op, e, self.add_expr())
+                return ("cmp", op, e, self.bitor_expr())
+        return e
+
+    # 位运算的优先级放在比较之内、加减之外：
+    # 这样 `x & y != 0` 读作 `(x & y) != 0`，符合直觉
+    def bitor_expr(self):
+        e = self.bitxor_expr()
+        while self.at("|"):
+            self.next()
+            e = ("bin", "|", e, self.bitxor_expr())
+        return e
+
+    def bitxor_expr(self):
+        e = self.bitand_expr()
+        while self.at("^"):
+            self.next()
+            e = ("bin", "^", e, self.bitand_expr())
+        return e
+
+    def bitand_expr(self):
+        e = self.shift_expr()
+        while self.at("&"):
+            self.next()
+            e = ("bin", "&", e, self.shift_expr())
+        return e
+
+    def shift_expr(self):
+        e = self.add_expr()
+        while self.at("<<") or self.at(">>"):
+            op = self.next().val
+            e = ("bin", op, e, self.add_expr())
         return e
 
     def add_expr(self):
@@ -646,6 +676,23 @@ def is_key(v):
     return isinstance(v, str) or (isinstance(v, int) and not isinstance(v, bool))
 
 
+_BITOPS = {
+    "&": lambda x, y: x & y,
+    "|": lambda x, y: x | y,
+    "^": lambda x, y: x ^ y,
+    "<<": lambda x, y: x << y,
+    ">>": lambda x, y: x >> y,
+}
+
+
+def has_decl(stmts):
+    """块内是否有顶层声明。没有就不必为它新建作用域。"""
+    for s in stmts:
+        if s[0] in ("decl", "mount"):
+            return True
+    return False
+
+
 def typename(v):
     if isinstance(v, bool):
         return "bool"
@@ -667,15 +714,12 @@ def typename(v):
 
 
 def truthy(v):
-    if isinstance(v, bool):
+    t = type(v)
+    if t is bool:
         return v
-    if isinstance(v, (int, float)):
+    if t is int or t is float:
         return v != 0
-    if isinstance(v, str):
-        return len(v) > 0
-    if isinstance(v, list):
-        return len(v) > 0
-    if isinstance(v, dict):
+    if t is str or t is list or t is dict:
         return len(v) > 0
     return True
 
@@ -821,11 +865,16 @@ class Interp:
         if k == "assign":
             _, name, e, line = s
             ev = self.compile_expr(e)
+            # 变量禁止 shadow，所以一个名字的类型全局唯一，首次解析后缓存即可
+            cache = [None, False]
 
             def _assign(env):
-                typ = env.get_type(name, line)
+                if not cache[1]:
+                    cache[0] = env.get_type(name, line)
+                    cache[1] = True
+                typ = cache[0]
                 val = ev(env)
-                if typ == "float" and isinstance(val, int) and not isinstance(val, bool):
+                if typ == "float" and type(val) is int:
                     val = float(val)
                 if typ is not None:
                     me.check_type(typ, val, name, line)
@@ -863,7 +912,13 @@ class Interp:
             def _aug(env):
                 old = env.get(name, line)
                 typ = env.get_type(name, line)
-                new = me.op_aug(old, ev(env), line)
+                val = ev(env)
+                # 列表追加只校验新元素，不能重扫整个列表（否则 += 退化成 O(n²)）
+                if isinstance(typ, tuple) and isinstance(old, list):
+                    me.check_scalar(typ[1], val, name, line)
+                    old.append(val)
+                    return
+                new = me.op_aug(old, val, line)
                 if typ is not None:
                     me.check_type(typ, new, name, line)
                 env.assign_aug(name, new, line)
@@ -909,13 +964,16 @@ class Interp:
             b = self.compile_program(body)
             o = self.compile_program(orelse) if orelse is not None else None
 
+            bdecl = has_decl(body)
+            odecl = has_decl(orelse) if orelse is not None else False
+
             def _if(env):
                 if truthy(c(env)):
-                    inner = Env(env)
+                    inner = Env(env) if bdecl else env
                     for f in b:
                         f(inner)
                 elif o is not None:
-                    inner = Env(env)
+                    inner = Env(env) if odecl else env
                     for f in o:
                         f(inner)
             return _if
@@ -927,30 +985,43 @@ class Interp:
             ew = self.compile_expr(where) if where is not None else None
             b = self.compile_program(body)
 
+            bdecl = has_decl(body)
+
             def _for(env):
                 items1 = me.iter_values(ev1(env), line)
+                scope = Env(env)
+                scope.types[n1] = None
                 if n2 is not None:
                     items2 = me.iter_values(ev2(env), line)
                     if len(items1) != len(items2):
                         raise JoltError("E0422", f"并行集合长度不等: {len(items1)} vs {len(items2)}", line)
-                    pairs = list(zip(items1, items2))
+                    scope.types[n2] = None
+                    for va, vb in zip(items1, items2):
+                        scope.vars[n1] = va
+                        scope.vars[n2] = vb
+                        if ew is not None and not truthy(ew(scope)):
+                            continue
+                        inner = Env(scope) if bdecl else scope
+                        try:
+                            for f in b:
+                                f(inner)
+                        except ContinueSig:
+                            continue
+                        except BreakSig:
+                            break
                 else:
-                    pairs = [(x,) for x in items1]
-                for row in pairs:
-                    scope = Env(env)
-                    scope.declare(n1, row[0], line)
-                    if n2 is not None:
-                        scope.declare(n2, row[1], line)
-                    if ew is not None and not truthy(ew(scope)):
-                        continue
-                    inner = Env(scope)
-                    try:
-                        for f in b:
-                            f(inner)
-                    except ContinueSig:
-                        continue
-                    except BreakSig:
-                        break
+                    for item in items1:
+                        scope.vars[n1] = item
+                        if ew is not None and not truthy(ew(scope)):
+                            continue
+                        inner = Env(scope) if bdecl else scope
+                        try:
+                            for f in b:
+                                f(inner)
+                        except ContinueSig:
+                            continue
+                        except BreakSig:
+                            break
             return _for
 
         if k == "break":
@@ -997,31 +1068,41 @@ class Interp:
         self.check_scalar(typ, val, name, line)
 
     def check_scalar(self, typ, val, name, line):
-        ok = True
-        if typ == "string":
-            ok = isinstance(val, str)
-        elif typ == "int":
-            ok = isinstance(val, int) and not isinstance(val, bool)
-        elif typ == "float":
-            ok = is_num(val)
-        elif typ == "bool":
-            ok = isinstance(val, bool) or isinstance(val, int) or isinstance(val, str)
-            if ok and not isinstance(val, bool):
+        t = type(val)
+        if typ == "int":
+            if t is int:
                 return
+        elif typ == "string":
+            if t is str:
+                return
+        elif typ == "float":
+            if t is float or t is int:
+                return
+        elif typ == "bool" or typ == "object":
+            return
         elif typ == "file":
-            ok = isinstance(val, FileHandle)
-        elif typ == "object":
-            ok = True
+            if t is FileHandle:
+                return
         elif typ == "map":
-            ok = isinstance(val, dict)
-        if not ok:
-            raise JoltError("E0301", f"{name} 需要 {typ}，实际 {typename(val)}", line)
+            if t is dict:
+                return
+        else:
+            return
+        raise JoltError("E0301", f"{name} 需要 {typ}，实际 {typename(val)}", line)
 
     # --- 运算 ---
+    def op_bit(self, op, a, b, line):
+        if not (isinstance(a, int) and isinstance(b, int)) or isinstance(a, bool) or isinstance(b, bool):
+            raise JoltError("E0301", f"位运算需要整数: {typename(a)} {op} {typename(b)}", line)
+        if op in ("<<", ">>") and b < 0:
+            raise JoltError("E0301", "移位位数不能为负", line)
+        return _BITOPS[op](a, b)
+
     def op_aug(self, old, val, line):
-        # 列表追加放在最前面：任何值都能进列表，包括 bool
+        # 列表追加必须原地做；old + [val] 会复制整个列表，退化成 O(n²)
         if isinstance(old, list):
-            return old + [val]
+            old.append(val)
+            return old
         if isinstance(old, bool) or isinstance(val, bool):
             raise JoltError("E0301", "bool 不支持 +=", line)
         if is_num(old) and is_num(val):
@@ -1175,6 +1256,16 @@ class Interp:
                         return x * y
                     return me.op_bin("*", x, y, 0)
                 return _mul
+            if op in ("&", "|", "^", "<<", ">>"):
+                fn = _BITOPS[op]
+
+                def _bit(env):
+                    x = a(env)
+                    y = b(env)
+                    if type(x) is int and type(y) is int:
+                        return fn(x, y)
+                    return me.op_bit(op, x, y, 0)
+                return _bit
             return lambda env: me.op_bin(op, a(env), b(env), 0)
         if k == "wild":
             return self.compile_expr(e[1])
@@ -1305,22 +1396,15 @@ class Interp:
         raise JoltError("E0101", f"未知比较符 {op}", 0)
 
     def eq(self, a, b):
-        if isinstance(a, bool) or isinstance(b, bool):
-            return a is b
-        if is_num(a) and is_num(b):
+        ta = type(a)
+        tb = type(b)
+        if ta is tb:
+            if ta is FileHandle:
+                return a.path == b.path
             return a == b
-        if type(a) is not type(b):
-            return False
-        if isinstance(a, dict):
-            if len(a) != len(b):
-                return False
-            for k in a:
-                if k not in b or not self.eq(a[k], b[k]):
-                    return False
-            return True
-        if isinstance(a, FileHandle):
-            return a.path == b.path
-        return a == b
+        if (ta is int and tb is float) or (ta is float and tb is int):
+            return a == b
+        return False
 
     # --- 内建函数 ---
     def apply_builtin(self, name, vals, line):

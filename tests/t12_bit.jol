@@ -1,0 +1,14 @@
+int a = 12
+int b = 10
+
+put - str(a & b) + " " + str(a | b) + " " + str(a ^ b) to screen
+put - str(1 << 10) to screen
+put - str(1024 >> 3) to screen
+
+int x = 6
+if x & 1 == 0 {
+    put - "偶数" to screen
+}
+
+put - str((6 & 2) != 0) to screen
+put - str(7 & 1) to screen

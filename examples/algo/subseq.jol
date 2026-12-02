@@ -1,0 +1,56 @@
+// 位与子序列
+//   求最长子序列，使相邻两项按位与不为 0。
+//   dp[i] = 1 + max(dp[j]) ，j < i 且 a[j] & a[i] != 0。
+//   按位维护 best[b] = 「第 b 位为 1 的元素里最大的 dp」，则 O(30n)。
+//   注意一个元素的所有位要用「本元素之前」的 best，所以分两趟：先算 dp，再更新。
+
+list[string] parts = split_ws(input_all())
+int n = num(parts[1])
+
+list[int] a = []
+for i in 1..n {
+    a += num(parts[1 + i])
+}
+
+list[int] best = []
+for b in 1..30 {
+    best += 0
+}
+
+int ans = 0
+
+for i in 1..n {
+    int x = a[i]
+
+    // 第一趟：只看旧值，算出以 a[i] 结尾的最长长度
+    int mx = 0
+    int y = x
+    for b in 0..29 {
+        if y == 0 { break }
+        if y & 1 == 1 {
+            if best[b + 1] > mx {
+                mx = best[b + 1]
+            }
+        }
+        y = y >> 1
+    }
+    int cur = mx + 1
+
+    // 第二趟：把 cur 写回这个元素拥有的每一位
+    y = x
+    for b in 0..29 {
+        if y == 0 { break }
+        if y & 1 == 1 {
+            if cur > best[b + 1] {
+                best[b + 1] = cur
+            }
+        }
+        y = y >> 1
+    }
+
+    if cur > ans {
+        ans = cur
+    }
+}
+
+put - str(ans) to screen

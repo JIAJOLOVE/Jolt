@@ -1,0 +1,41 @@
+// 能量宝石
+//   操作：把当前最小值变成当前最大值，或反过来。k 次以内。
+//   等价于：从有序数组两端各丢掉若干元素，丢掉的总数 <= k。
+//   剩下的极差 = s[n-(k-j)] - s[j+1]，枚举 j 取最小。
+
+list[string] parts = split_ws(input_all())
+int p = 1
+
+int T = num(parts[p])
+p += 1
+
+for t in 1..T {
+    int n = num(parts[p])
+    p += 1
+    int k = num(parts[p])
+    p += 1
+
+    list[int] a = []
+    for i in 1..n {
+        a += num(parts[p])
+        p += 1
+    }
+
+    list[int] s = sort(a)
+    int ans = s[n] -- s[1]
+
+    if k >= n -- 1 {
+        ans = 0
+    } else {
+        for j in 0..k {
+            int hi = n -- (k -- j)
+            int lo = j + 1
+            int d = s[hi] -- s[lo]
+            if d < ans {
+                ans = d
+            }
+        }
+    }
+
+    put - str(ans) to screen
+}

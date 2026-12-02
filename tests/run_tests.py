@@ -71,6 +71,7 @@ CASES = [
         "10\n20\nx\n"
         "2\n"
     )),
+    ("t12_bit.jol", "8 14 6\n1024\n128\n\u5076\u6570\ntrue\n1\n"),
     ("examples/algo/bottles.jol", "3\n0\n", "5\n1 2 4 3 5\n2\n4\n7\n"),
     ("examples/algo/fizzbuzz.jol", (
         "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n"
