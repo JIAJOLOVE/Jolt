@@ -90,6 +90,13 @@ def main():
 
     size = os.path.getsize(out)
     print(f"built {out}  ({size} bytes)")
+
+    # GitHub 的 Release 附件不接受 .vsix，再套一层 zip
+    zip_out = out + ".zip"
+    with zipfile.ZipFile(zip_out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.write(out, os.path.basename(out))
+    print(f"packed {zip_out}  ({os.path.getsize(zip_out)} bytes)  <- 上传这个")
+
     with zipfile.ZipFile(out) as zf:
         for n in sorted(zf.namelist()):
             print("  ", n)

@@ -236,11 +236,13 @@ python tools\build_vsix.py
 code --install-extension dist\jolt-0.0.1.vsix
 ```
 
-**方式二：从 Releases 下载** `jolt-0.0.1.vsix`，然后
+**方式二：从 Releases 下载** `jolt-0.0.1.vsix.zip`，解压出 `jolt-0.0.1.vsix`，然后
 
 ```powershell
 code --install-extension jolt-0.0.1.vsix
 ```
+
+> GitHub 不接受直接上传 `.vsix`，所以打了一层 zip。解压出来就是扩展本身。
 
 ### 有什么
 

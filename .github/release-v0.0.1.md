@@ -18,7 +18,17 @@ sc - "翻译:zh>en" "今天天气很好" -> string english
 - **数据结构**：`list` / `map` / `sort` / `count` / `startswith`
 - **头文件机制**：`include` + `macro`，能力从库长出来
 - **原生编译器**：`joltcc.py` 直接生成 x86-64 机器码（算法子集）
-- **VS Code 扩展**：语法高亮、片段、右键运行
+- **VS Code 扩展**：语法高亮、21 个代码片段、右键运行
+
+## 附件说明
+
+`jolt-0.0.1.vsix.zip` —— 解压得到 `jolt-0.0.1.vsix`，然后：
+
+```powershell
+code --install-extension jolt-0.0.1.vsix
+```
+
+GitHub 不接受直接上传 `.vsix`，所以打了一层 zip。
 
 ## 快速开始
 
