@@ -62,6 +62,7 @@ CASES = [
         "alice bob charlie\n"
         "3\n"
     )),
+    ("t10_sub.jol", "7\n6\n-5\n12\n1\n3\n5\n"),
     ("examples/algo/fizzbuzz.jol", (
         "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n"
     )),

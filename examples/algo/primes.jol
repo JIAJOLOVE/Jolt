@@ -21,4 +21,4 @@ for i in 2..30 {
     }
 }
 
-put -- join(out, " ") to screen
+put - join(out, " ") to screen

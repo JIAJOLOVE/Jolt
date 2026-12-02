@@ -1,15 +1,15 @@
 // 列表字面量 + sort 内置函数
 list[int] raw = [5, 2, 9, 1, 7, 3]
-put -- join(raw, ", ") to screen
+put - join(raw, ", ") to screen
 
 // sort 返回新列表，原列表不变
 list[int] ordered = sort(raw)
-put -- join(ordered, ", ") to screen
-put -- join(raw, ", ") to screen
+put - join(ordered, ", ") to screen
+put - join(raw, ", ") to screen
 
 // 字符串列表也能排
 list[string] names = ["charlie", "alice", "bob"]
-put -- join(sort(names), " ") to screen
+put - join(sort(names), " ") to screen
 
 // 就地取长度
-put -- str(len(sort([3, 1, 2]))) to screen
+put - str(len(sort([3, 1, 2]))) to screen

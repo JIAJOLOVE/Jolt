@@ -183,10 +183,10 @@ def split_mount_args(s):
             buf.append(c)
             i += 1
             continue
-        if not inq and s.startswith(" -- ", i):
+        if not inq and s.startswith(" - ", i):
             parts.append("".join(buf).strip())
             buf = []
-            i += 4
+            i += 3
             continue
         buf.append(c)
         i += 1
@@ -348,10 +348,10 @@ class Parser:
     def put_stmt(self):
         line = self.next().line
         t = self.peek()
-        if t.val != "--":
+        if t.val != "-":
             raise JoltError(
                 "E0102",
-                "put 后面必须有 -- ，例如: put -- x to screen",
+                "put 后面必须有 - ，例如: put - x to screen",
                 t.line,
             )
         self.next()
@@ -431,9 +431,7 @@ class Parser:
         target = m.group(1)
 
         lhs = lhs.strip()
-        if lhs.startswith("--"):
-            lhs = lhs[2:].strip()
-        elif lhs.startswith("-"):
+        if lhs.startswith("-"):
             lhs = lhs[1:].strip()
 
         args = split_mount_args(lhs) if lhs else []
@@ -491,9 +489,13 @@ class Parser:
 
     def add_expr(self):
         e = self.mul_expr()
-        while self.at("+") or self.at("-"):
+        while self.at("+") or self.at("--"):
             op = self.next().val
-            e = ("bin", op, e, self.mul_expr())
+            e = ("bin", "+" if op == "+" else "-", e, self.mul_expr())
+        if self.at("-"):
+            raise JoltError(
+                "E0103", "减法请用 --（单横线 - 是参数分隔符）", self.peek().line
+            )
         return e
 
     def mul_expr(self):

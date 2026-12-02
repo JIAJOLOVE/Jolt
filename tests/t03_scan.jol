@@ -1,4 +1,4 @@
-mount_dir -- fixture -- * -- recursive -- order -> array F
+mount_dir - fixture - * - recursive - order -> array F
 
 let
 {
@@ -7,7 +7,7 @@ let
         int n = count(f.text, "TODO")
         if not n { continue }
         total += n
-        put -- f.name + "    " + str(n) + " 处" to screen
+        put - f.name + "    " + str(n) + " 处" to screen
     }
-    put -- "合计 " + str(total) + " 处" to screen
+    put - "合计 " + str(total) + " 处" to screen
 }

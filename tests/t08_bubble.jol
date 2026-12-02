@@ -8,10 +8,10 @@ a += 7
 a += 3
 
 int n = len(a)
-put -- "排序前： " + join(a, ", ") to screen
+put - "排序前： " + join(a, ", ") to screen
 
 for i in 1..n {
-    int limit = n - i
+    int limit = n -- i
     for j in 1..limit {
         if a[j] > a[j + 1] {
             int tmp = a[j]
@@ -21,4 +21,4 @@ for i in 1..n {
     }
 }
 
-put -- "排序后： " + join(a, ", ") to screen
+put - "排序后： " + join(a, ", ") to screen

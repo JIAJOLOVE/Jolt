@@ -1,6 +1,6 @@
 // 二分查找 —— 变量重新赋值 + break
 list[int] data = sort([42, 7, 19, 3, 88, 56, 11])
-put -- "已排序： " + join(data, ", ") to screen
+put - "已排序： " + join(data, ", ") to screen
 
 int lo = 1
 int hi = len(data)
@@ -16,10 +16,10 @@ for step in 1..10 {
     if data[mid] < 19 {
         lo = mid + 1
     } else {
-        hi = mid - 1
+        hi = mid -- 1
     }
 }
-put -- "查 19： 位置 " + str(found) to screen
+put - "查 19： 位置 " + str(found) to screen
 
 // 再查一个不存在的
 lo = 1
@@ -36,7 +36,7 @@ for step in 1..10 {
     if data[mid] < 50 {
         lo = mid + 1
     } else {
-        hi = mid - 1
+        hi = mid -- 1
     }
 }
-put -- "查 50： 位置 " + str(found) to screen
+put - "查 50： 位置 " + str(found) to screen

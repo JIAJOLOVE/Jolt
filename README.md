@@ -73,7 +73,7 @@ Copy-Item editors\vscode "$env:USERPROFILE\.vscode\extensions\jiajolove.jolt-0.1
 ```ail
 let
 {
-    put -- "Hello World" to screen
+    put - "Hello World" to screen
 }
 ```
 
@@ -85,11 +85,11 @@ let
 |---|---|
 | 声明 `string` `int` `float` `bool` `file` `list[T]` | ✅ |
 | 下标赋值 `a[i] = v` | ✅ |
-| 表达式 `+ - * / %`、比较、`and or not`、括号、索引、字段 | ✅ |
+| 表达式 `+ -- * / %`、比较、`and or not`、括号、索引、字段 | ✅ |
 | 内建函数 23 个 | ✅ |
 | `if` / `else` | ✅ |
 | `for ... in`、`where`、并行、`1..n`、`break`、`continue` | ✅ |
-| `mount_dir`（` -- ` 分隔、`recursive`、`order`） | ✅ |
+| `mount_dir`（` - ` 分隔、`recursive`、`order`） | ✅ |
 | `put ... to screen` / `put ... path:` / `commit` | ✅ |
 | 字符串插值 `{var}` | ✅ |
 | `sc`（AI 调用）、`scw` | ❌ v0.2 |
@@ -105,8 +105,8 @@ int total = 0
 string name = "Jolt"
 list[string] lines = []
 
-// 挂载：参数用 -- 分隔
-mount_dir -- fixture -- *.c -- recursive -- order -> array F
+// 挂载：参数用 - 分隔
+mount_dir - fixture - *.c - recursive - order -> array F
 
 // 遍历
 for f in F[*][*] where endswith(f.name, ".c") {
@@ -122,8 +122,8 @@ for f, t in F[*][*], tags { ... }
 for i in 1..10 { ... }
 
 // 输出
-put -- "Hello World" to screen
-put -- lines path: "report.txt"
+put - "Hello World" to screen
+put - lines path: "report.txt"
 ```
 
 ### 内建函数
@@ -153,9 +153,9 @@ str(min(nums)) + " " + str(max(nums))   // 1 9
 int n = 7
 float x = 2.0
 
-put -- str(n / 2) to screen      // 3    两个整数 = 整除，向零截断
-put -- str(n / x) to screen      // 3.5  有 float = 真除法
-put -- str(sqrt(9.0)) to screen  // 3.0
+put - str(n / 2) to screen      // 3    两个整数 = 整除，向零截断
+put - str(n / x) to screen      // 3.5  有 float = 真除法
+put - str(sqrt(9.0)) to screen  // 3.0
 ```
 
 ---
