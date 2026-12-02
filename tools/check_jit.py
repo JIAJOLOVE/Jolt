@@ -25,6 +25,7 @@ DEFAULT = [
     "tests/t15_input.jol",
     "tests/t16_map.jol",
     "tests/t17_file.jol",
+    "tests/t18_mount.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",

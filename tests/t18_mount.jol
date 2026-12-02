@@ -1,0 +1,5 @@
+mount_dir - fixture - * - order -> array F
+
+for f in F[*][*] {
+    put - f.name + "  " + str(f.size) + " 字节" to screen
+}

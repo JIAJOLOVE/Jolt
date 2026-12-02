@@ -23,10 +23,13 @@ Jolt 原生编译器
 """
 
 import ctypes
+import fnmatch
 import os
 import sys
 
 import jolt
+
+FIELD_OFF = {"path": 0, "name": 8, "ext": 16, "size": 24, "text": 32, "idx": 40}
 
 # ============================================================
 # 机器码发射器
@@ -36,7 +39,8 @@ class Emitter:
     def __init__(self):
         self.code = bytearray()
         self.data = bytearray()
-        self.patches = []          # (位置, 种类, 附加信息)
+        self.patches = []          # (代码位置, 种类, 附加信息)
+        self.data_patches = []     # (数据位置, 目标数据偏移)
 
     def b(self, *vals):
         for v in vals:
@@ -169,6 +173,18 @@ class Emitter:
         self.data += raw
         return off
 
+    def add_qword(self, value):
+        off = len(self.data)
+        self.data += int(value & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")
+        return off
+
+    def add_qword_ref(self, target_off):
+        """占位 8 字节，运行时填写成指向 target_off 的绝对地址"""
+        off = len(self.data)
+        self.data += b"\x00" * 8
+        self.data_patches.append((off, target_off))
+        return off
+
     def data_cstr(self, text):
         return self.add_data(text.encode("utf-8") + b"\x00")
 
@@ -187,6 +203,7 @@ CMP_CC = {"==": "e", "!=": "ne", "<": "l", ">": "g", "<=": "le", ">=": "ge"}
 class Compiler:
     def __init__(self):
         self.e = Emitter()
+        self.script_dir = "."
         self.slots = {}
         self.vartypes = {}
         self.nslots = 0
@@ -229,7 +246,7 @@ class Compiler:
         e = self.e
         self.collect(stmts)
 
-        ntemp = 16
+        ntemp = 24
         frame = 32 + 8 * (self.nslots + ntemp)
         if frame % 16:
             frame += 16 - frame % 16
@@ -752,6 +769,10 @@ class Compiler:
                     self.slot(s[2])
                 self.for_ub[id(s)] = self.new_slot()
                 self.collect(s[6])
+            elif k == "mount":
+                _, path, pattern, flags, target, line = s
+                self.slot(target)
+                self.vartypes[target] = ("list", "file")
 
     # --- 调用运行时 ---
     def call_rt(self, name):
@@ -860,6 +881,13 @@ class Compiler:
             self.call_rt("printf")
             return
 
+        if k == "mount":
+            _, path, pattern, flags, target, line = s
+            st = self.build_mount(path, pattern, flags, line)
+            e.mov_rax_imm_patch("data", st)
+            e.store_rax(self.slots[target])
+            return
+
         if k == "put_file":
             _, expr, target_e, mode, line = s
             tp = self.temp(0)
@@ -896,19 +924,62 @@ class Compiler:
         if k == "for":
             _, n1, n2, e1, e2, where, body, line = s
             if e2 is not None:
-                raise CodeGenError("目前只支持 for i in a..b")
-            a, b = e1[1], e1[2]
-            self.expr(a)
-            e.store_rax(self.slots[n1])
-            self.expr(b)
-            ub = self.for_ub[id(s)]
-            e.store_rax(ub)
+                raise CodeGenError("暂不支持并行 for")
+
+            if e1[0] == "range":
+                a, b = e1[1], e1[2]
+                self.expr(a)
+                e.store_rax(self.slots[n1])
+                self.expr(b)
+                ub = self.for_ub[id(s)]
+                e.store_rax(ub)
+
+                top = e.pos()
+                e.load_rax(self.slots[n1])
+                e.load_rbx(ub)
+                e.cmp_rax_rbx()
+                jend = e.jcc_ph("g")
+
+                self.loop_stack.append({"conts": [], "breaks": []})
+                self.stmt(("block", body, line))
+                frame = self.loop_stack.pop()
+
+                cont_pos = e.pos()
+                for at in frame["conts"]:
+                    e.patch_jump(at, cont_pos)
+
+                e.load_rax(self.slots[n1])
+                e.inc_rax()
+                e.store_rax(self.slots[n1])
+                j = e.jmp_ph()
+                e.patch_jump(j, top)
+
+                end_pos = e.pos()
+                e.patch_jump(jend, end_pos)
+                for at in frame["breaks"]:
+                    e.patch_jump(at, end_pos)
+                return
+
+            # 遍历列表（含 mount_dir 挂载出来的文件数组）
+            depth = len(self.loop_stack)
+            tlist = self.temp(20 + depth * 2)
+            tidx = self.temp(21 + depth * 2)
+            self.expr(e1, 0)
+            e.store_rax(tlist)
+            e.mov_rax_imm(0)
+            e.store_rax(tidx)
 
             top = e.pos()
-            e.load_rax(self.slots[n1])
-            e.load_rbx(ub)
+            e.load_rbx(tlist)
+            e.ld_rax_rbx(0)                          # len
+            e.load_rbx(tidx)
             e.cmp_rax_rbx()
-            jend = e.jcc_ph("g")
+            jend = e.jcc_ph("le")                    # len <= idx -> 结束
+            e.load_rbx(tlist)
+            e.ld_rcx_rbx(16)                         # data
+            e.load_rdx(tidx)
+            e.ld_rax_rcx_rdx8()                      # 元素
+            e.store_rax(self.slots[n1])
 
             self.loop_stack.append({"conts": [], "breaks": []})
             self.stmt(("block", body, line))
@@ -918,9 +989,9 @@ class Compiler:
             for at in frame["conts"]:
                 e.patch_jump(at, cont_pos)
 
-            e.load_rax(self.slots[n1])
+            e.load_rax(tidx)
             e.inc_rax()
-            e.store_rax(self.slots[n1])
+            e.store_rax(tidx)
             j = e.jmp_ph()
             e.patch_jump(j, top)
 
@@ -987,6 +1058,10 @@ class Compiler:
             return ("list", "int")
         if k == "dictlit":
             return "map"
+        if k == "wild":
+            return self.expr_type(x[1])
+        if k == "field":
+            return "int" if x[2] in ("size", "idx") else "string"
         if k == "index":
             bt = self.expr_type(x[1])
             if bt == "map":
@@ -1188,6 +1263,65 @@ class Compiler:
         e.st_rax_rbx(0)                        # cap
         e.mov_rax_rbx()
 
+    # --- 挂载：编译期扫描目录，把文件表和内容嵌进数据段 ---
+    def build_mount(self, path, pattern, flags, line):
+        e = self.e
+        base = self.script_dir
+        p = path if os.path.isabs(path) else os.path.join(base, path)
+        if not os.path.isdir(p):
+            raise CodeGenError(f"目录不存在: {path}")
+
+        recursive = "recursive" in flags
+        files = []
+        if recursive:
+            for root, dirs, names in os.walk(p):
+                dirs.sort()
+                for nm in names:
+                    if fnmatch.fnmatch(nm, pattern):
+                        files.append(os.path.join(root, nm))
+        else:
+            for nm in sorted(os.listdir(p)):
+                full = os.path.join(p, nm)
+                if os.path.isfile(full) and fnmatch.fnmatch(nm, pattern):
+                    files.append(full)
+
+        info = []
+        for full in files:
+            nm = os.path.basename(full)
+            ext = os.path.splitext(nm)[1]
+            try:
+                with open(full, "r", encoding="utf-8", newline="") as fh:
+                    text = fh.read()
+            except (UnicodeDecodeError, OSError):
+                text = ""
+            info.append((full, nm, ext, os.path.getsize(full), text))
+
+        off_path = [e.data_cstr(i[0]) for i in info]
+        off_name = [e.data_cstr(i[1]) for i in info]
+        off_ext = [e.data_cstr(i[2]) for i in info]
+        off_text = [e.data_cstr(i[4]) for i in info]
+
+        recs = []
+        for k, (_full, _nm, _ext, size, _text) in enumerate(info):
+            r = len(e.data)
+            e.add_qword_ref(off_path[k])
+            e.add_qword_ref(off_name[k])
+            e.add_qword_ref(off_ext[k])
+            e.add_qword(size)
+            e.add_qword_ref(off_text[k])
+            e.add_qword(k + 1)
+            recs.append(r)
+
+        arr = len(e.data)
+        for r in recs:
+            e.add_qword_ref(r)
+
+        st = len(e.data)
+        e.add_qword(len(recs))
+        e.add_qword(len(recs))
+        e.add_qword_ref(arr)
+        return st
+
     # --- 表达式 ---
     def expr(self, x, d=0):
         e = self.e
@@ -1335,6 +1469,9 @@ class Compiler:
             e.load_rax(tlist)
             return
 
+        if k == "wild":
+            return self.expr(x[1], d)
+
         if k == "index":
             tb = self.temp(d)
             ti = self.temp(d + 1)
@@ -1353,6 +1490,14 @@ class Compiler:
             self.expr(x[2], d + 2)
             e.store_rax(ti)
             self.emit_index(tb, ti)
+            return
+
+        if k == "field":
+            self.expr(x[1], d)
+            off = FIELD_OFF.get(x[2])
+            if off is None:
+                raise CodeGenError(f"未知字段 .{x[2]}")
+            e.b(0x48, 0x8B, 0x40, off)               # mov rax, [rax+off]
             return
 
         if k == "dictlit":
@@ -1480,10 +1625,11 @@ def compile_and_run(path, dump=False):
 
     ast = jolt.Parser(src).program()
     cg = Compiler()
+    cg.script_dir = os.path.dirname(os.path.abspath(path))
     cg.compile(ast)
 
     code = bytearray(cg.e.code)
-    data = bytes(cg.e.data)
+    data = bytearray(cg.e.data)
     code_len = len(code)
 
     if dump:
@@ -1507,9 +1653,13 @@ def compile_and_run(path, dump=False):
             raise AssertionError(kind)
         code[at:at + 8] = int(value & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")
 
+    for off, target in cg.e.data_patches:
+        value = buf + code_len + target
+        data[off:off + 8] = int(value & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")
+
     ctypes.memmove(buf, bytes(code), code_len)
     if data:
-        ctypes.memmove(buf + code_len, data, len(data))
+        ctypes.memmove(buf + code_len, bytes(data), len(data))
 
     fn = ctypes.CFUNCTYPE(ctypes.c_int64)(buf)
 
