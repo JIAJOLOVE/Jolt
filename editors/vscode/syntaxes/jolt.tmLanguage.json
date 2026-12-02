@@ -1,0 +1,89 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Jolt",
+  "scopeName": "source.jolt",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#prompt" },
+    { "include": "#strings" },
+    { "include": "#roles" },
+    { "include": "#numbers" },
+    { "include": "#types" },
+    { "include": "#kinds" },
+    { "include": "#control" },
+    { "include": "#directives" },
+    { "include": "#builtins" },
+    { "include": "#fields" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "name": "comment.line.double-slash.jolt",
+      "match": "//.*$"
+    },
+    "prompt": {
+      "name": "string.quoted.triple.jolt",
+      "begin": "\"\"\"",
+      "end": "\"\"\"",
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.string.begin.jolt" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.jolt" }
+      }
+    },
+    "strings": {
+      "name": "string.quoted.double.jolt",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "variable.other.interpolated.jolt",
+          "match": "\\{[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?\\}"
+        }
+      ],
+      "beginCaptures": {
+        "0": { "name": "punctuation.definition.string.begin.jolt" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.jolt" }
+      }
+    },
+    "roles": {
+      "name": "entity.name.tag.role.jolt",
+      "match": "@[a-z][a-z0-9_]*"
+    },
+    "numbers": {
+      "name": "constant.numeric.integer.jolt",
+      "match": "\\b\\d+\\b"
+    },
+    "types": {
+      "name": "storage.type.jolt",
+      "match": "\\b(string|int|bool|file|list|object)\\b"
+    },
+    "kinds": {
+      "name": "constant.language.kind.jolt",
+      "match": "\\b(wenben|code|data|image|doc|bin)\\b"
+    },
+    "control": {
+      "name": "keyword.control.jolt",
+      "match": "\\b(let|if|else|for|in|where|break|continue|and|or|not|true|false)\\b"
+    },
+    "directives": {
+      "name": "keyword.other.jolt",
+      "match": "\\b(put|to|screen|path|mount_dir|budget|commit|scw|sc|append|new|seq|retry|recursive|order|max|encoding|auto)\\b"
+    },
+    "builtins": {
+      "name": "support.function.builtin.jolt",
+      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str)\\b(?=\\s*\\()"
+    },
+    "fields": {
+      "name": "variable.other.property.file.jolt",
+      "match": "\\.(path|name|ext|dir|size|text|idx|truncated)\\b"
+    },
+    "operators": {
+      "name": "keyword.operator.jolt",
+      "match": "(->|\\+=|==|!=|>=|<=|\\.\\.|[+\\-*/%<>=])"
+    }
+  }
+}

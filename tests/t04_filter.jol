@@ -1,0 +1,13 @@
+mount_dir - fixture - * - order -> array F
+list[string] tags = split("甲,乙,丙", ",")
+
+let
+{
+    for f in F[*][*] where startswith(f.name, "a") {
+        put - "过滤：" + f.name to screen
+    }
+
+    for f, t in F[*][*], tags {
+        put - t + " → " + f.name + "  (" + f.ext + ")" to screen
+    }
+}

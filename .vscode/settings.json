@@ -1,0 +1,19 @@
+{
+  // 装了 Code Runner 的话，右键 "Run Code" 或 Ctrl+Alt+N 直接跑 .jol
+  "code-runner.executorMapByFileExtension": {
+    ".jol": "$workspaceRoot/jolt.cmd $fullFileName"
+  },
+  "code-runner.runInTerminal": true,
+  "code-runner.saveFileBeforeRun": true,
+  "code-runner.clearPreviousOutput": true,
+  "code-runner.preserveFocus": false,
+
+  "files.encoding": "utf8",
+  "files.eol": "\n",
+
+  "[jolt]": {
+    "editor.insertSpaces": true,
+    "tabSize": 4,
+    "editor.detectIndentation": false
+  }
+}

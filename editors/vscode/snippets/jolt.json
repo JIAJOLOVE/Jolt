@@ -1,0 +1,81 @@
+{
+  "Jolt: Hello World": {
+    "prefix": "hello",
+    "body": [
+      "let",
+      "{",
+      "\tput \"Hello World\" to screen",
+      "}"
+    ],
+    "description": "最小程序"
+  },
+  "声明 string": {
+    "prefix": "string",
+    "body": ["string ${1:name} = ${2:\"\"}"],
+    "description": "字符串声明"
+  },
+  "声明 int": {
+    "prefix": "int",
+    "body": ["int ${1:n} = ${2:0}"],
+    "description": "整数声明"
+  },
+  "声明 list": {
+    "prefix": "list",
+    "body": ["list[${1:string}] ${2:items} = []"],
+    "description": "列表声明"
+  },
+  "for 遍历": {
+    "prefix": "for",
+    "body": ["for ${1:f} in ${2:F[*][*]} {", "\t$0", "}"],
+    "description": "遍历循环"
+  },
+  "for where": {
+    "prefix": "forw",
+    "body": [
+      "for ${1:f} in ${2:F[*][*]} where ${3:endswith(f.name, \".c\")} {",
+      "\t$0",
+      "}"
+    ],
+    "description": "带过滤的遍历"
+  },
+  "for 并行": {
+    "prefix": "forz",
+    "body": ["for ${1:f}, ${2:t} in ${3:F[*][*]}, ${4:items} {", "\t$0", "}"],
+    "description": "并行遍历（长度必须相等）"
+  },
+  "for 计数": {
+    "prefix": "forn",
+    "body": ["for ${1:i} in 1..${2:10} {", "\t$0", "}"],
+    "description": "计数循环（闭区间）"
+  },
+  "if": {
+    "prefix": "if",
+    "body": ["if ${1:cond} {", "\t$0", "}"],
+    "description": "条件"
+  },
+  "if else": {
+    "prefix": "ife",
+    "body": ["if ${1:cond} {", "\t$2", "} else {", "\t$0", "}"],
+    "description": "条件 + 否则"
+  },
+  "mount_dir": {
+    "prefix": "mount",
+    "body": ["mount_dir - ${1:path} - ${2:*} - order -> array ${3:F}"],
+    "description": "挂载目录（参数用 - 分隔）"
+  },
+  "put screen": {
+    "prefix": "puts",
+    "body": ["put - ${1:value} to screen"],
+    "description": "输出到屏幕"
+  },
+  "put file": {
+    "prefix": "putf",
+    "body": ["put - ${1:lines} path: \"${2:out.txt}\""],
+    "description": "写入文件（暂存，末尾提交）"
+  },
+  "sc 调用": {
+    "prefix": "sc",
+    "body": ["sc - \"${1:分析:安全}\" ${2:src} ${3:code} in ${4:C} -> ${5:string} ${6:result}"],
+    "description": "AI 原语（v0.2 起可用）"
+  }
+}

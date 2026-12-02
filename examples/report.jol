@@ -1,0 +1,16 @@
+// 扫描 fixture，统计每个文件的 TODO 数，写成报告文件
+// 全程纯本地：0 次 AI 调用
+mount_dir - ../tests/fixture - * - order -> array F
+
+let
+{
+    list[string] lines = []
+    for f in F[*][*] {
+        int n = count(f.text, "TODO")
+        if not n { continue }
+        lines += f.name + " : " + str(n) + " 处"
+    }
+
+    put - lines path: "report.txt"
+    put - "报告已生成，命中 " + str(len(lines)) + " 个文件" to screen
+}

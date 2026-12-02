@@ -1,0 +1,49 @@
+// ============================================================
+// Jolt 游乐场
+//   跑:   jolt playground.jol
+//   改这个文件，存盘，再跑一遍。
+// ============================================================
+
+
+// ---------- 1. 最基本：打印 ----------
+put - "Hello Jolt" to screen
+
+
+// ---------- 2. 变量与运算 ----------
+int a = 7
+int b = 3
+
+put - str(a) + " + " + str(b) + " = " + str(a + b) to screen
+put - "7 / 3 = " + str(a / b) + " 余 " + str(a % b) to screen
+
+
+// ---------- 3. 字符串 ----------
+string s = "  Jolt 唤醒 Deep Sleep  "
+string t = trim(s)
+
+put - "去空白后：[" + t + "]" to screen
+put - "长度：" + str(len(t)) to screen
+put - "大写：" + upper(t) to screen
+put - "替换：" + replace(t, "Deep Sleep", "AI") to screen
+
+
+// ---------- 4. 循环 ----------
+for i in 1..6 {
+    if i % 2 == 0 { continue }
+    put - "奇数 " + str(i) to screen
+}
+
+
+// ---------- 5. 扫描真实文件 ----------
+// tests/fixture 里有 a.c / b.c / c.py
+mount_dir - tests/fixture - * - order -> array F
+
+int total = 0
+for f in F[*][*] {
+    int n = count(f.text, "TODO")
+    total += n
+    put - f.name + "  " + str(f.size) + " 字节  TODO " + str(n) + " 处" to screen
+}
+
+put - "---" to screen
+put - "合计 " + str(total) + " 处" to screen

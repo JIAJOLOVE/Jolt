@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Jolt 测试运行器：跑 tests/*.jol 并与期望输出逐字比对。
+
+用法:
+    python tests/run_tests.py          # 跑全部
+    python tests/run_tests.py t03      # 只跑名字含 t03 的
+输出只用 ASCII，避免控制台编码干扰。
+"""
+
+import os
+import sys
+import subprocess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+JOLT = os.path.join(ROOT, "jolt.py")
+
+CASES = [
+    ("t01_hello.jol", "Hello World\n"),
+    ("t02_basics.jol", (
+        "3 2\n"
+        "Hello TODO TODO | 15\n"
+        "2\n"
+        "Hello DONE DONE\n"
+        "ABCdef\n"
+        "3 -> a|b|c\n"
+        "true\n"
+        "50\n"
+        "true\n"
+    )),
+    ("t03_scan.jol", (
+        "a.c    2 \u5904\n"
+        "c.py    1 \u5904\n"
+        "\u5408\u8ba1 3 \u5904\n"
+    )),
+    ("t04_filter.jol", (
+        "\u8fc7\u6ee4\uff1aa.c\n"
+        "\u7532 \u2192 a.c  (.c)\n"
+        "\u4e59 \u2192 b.c  (.c)\n"
+        "\u4e19 \u2192 c.py  (.py)\n"
+    )),
+    ("t05_loops.jol", (
+        "1\n3\n5\n7\n"
+        "\u7b2c 1 \u4e2a\n"
+        "\u4e8c\n"
+        "\u7b2c 3 \u4e2a\n"
+    )),
+    ("t06_interp.jol", "Hello Jolt v1\n"),
+]
+
+
+def run_one(name, expected):
+    path = os.path.join(HERE, name)
+    env = dict(os.environ)
+    env["PYTHONIOENCODING"] = "utf-8"
+    proc = subprocess.run(
+        [sys.executable, "-X", "utf8", JOLT, path],
+        capture_output=True,
+        cwd=ROOT,
+        env=env,
+    )
+    out = proc.stdout.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+    err = proc.stderr.decode("utf-8", "replace")
+
+    if proc.returncode != 0:
+        print(f"FAIL {name}: exit {proc.returncode}")
+        if err.strip():
+            print("     stderr: " + err.strip().splitlines()[0])
+        return False
+
+    if out == expected:
+        print(f"PASS {name}")
+        return True
+
+    print(f"FAIL {name}: output mismatch")
+    exp = expected.splitlines()
+    got = out.splitlines()
+    for i in range(max(len(exp), len(got))):
+        e = exp[i] if i < len(exp) else "<none>"
+        g = got[i] if i < len(got) else "<none>"
+        if e != g:
+            print(f"     line {i+1}: expected {e.encode('unicode_escape').decode()}")
+            print(f"              actual   {g.encode('unicode_escape').decode()}")
+    return False
+
+
+def main():
+    filt = sys.argv[1] if len(sys.argv) > 1 else ""
+    cases = [c for c in CASES if filt in c[0]]
+    if not cases:
+        print(f"no case matches {filt!r}")
+        return 2
+
+    passed = 0
+    for name, expected in cases:
+        if run_one(name, expected):
+            passed += 1
+
+    print(f"\n{passed}/{len(cases)} passed")
+    return 0 if passed == len(cases) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

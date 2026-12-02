@@ -1,0 +1,23 @@
+let
+{
+    int a = 17
+    int b = 5
+    put - str(a / b) + " " + str(a % b) to screen
+
+    string s = "  Hello TODO TODO  "
+    string t = trim(s)
+
+    put - t + " | " + str(len(t)) to screen
+    put - str(count(t, "TODO")) to screen
+    put - replace(t, "TODO", "DONE") to screen
+    put - upper("abc") + lower("DEF") to screen
+
+    list[string] parts = split("a,b,c", ",")
+    put - str(len(parts)) + " -> " + join(parts, "|") to screen
+
+    bool ok = count(t, "TODO") and not endswith(t, "X")
+    put - str(ok) to screen
+
+    put - str(num("42") + num("8")) to screen
+    put - str(exists("fixture/a.c")) to screen
+}

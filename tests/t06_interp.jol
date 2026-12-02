@@ -1,0 +1,6 @@
+let
+{
+    string name = "Jolt"
+    int ver = 1
+    put - "Hello {name} v{ver}" to screen
+}

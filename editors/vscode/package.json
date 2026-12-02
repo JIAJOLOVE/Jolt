@@ -1,0 +1,91 @@
+{
+  "name": "jolt",
+  "displayName": "Jolt",
+  "description": "Jolt 语言支持：语法高亮、代码片段、一键运行",
+  "version": "0.1.0",
+  "publisher": "jiajolove",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "jolt",
+    "ail",
+    "jol"
+  ],
+  "activationEvents": [
+    "onLanguage:jolt"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "jolt",
+        "aliases": [
+          "Jolt",
+          "jolt"
+        ],
+        "extensions": [
+          ".jol"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "jolt",
+        "scopeName": "source.jolt",
+        "path": "./syntaxes/jolt.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "jolt",
+        "path": "./snippets/jolt.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "jolt.run",
+        "title": "运行当前文件",
+        "category": "Jolt",
+        "icon": "$(play)"
+      },
+      {
+        "command": "jolt.runTests",
+        "title": "运行全部测试",
+        "category": "Jolt"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "jolt.run",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "editorLangId == jolt"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "jolt.run",
+          "when": "editorLangId == jolt",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Jolt",
+      "properties": {
+        "jolt.runner": {
+          "type": "string",
+          "default": "",
+          "description": "jolt.cmd 或 jolt.py 的路径。留空则自动在工作区根目录查找 jolt.cmd。"
+        }
+      }
+    }
+  }
+}

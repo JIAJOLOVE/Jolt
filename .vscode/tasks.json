@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Jolt: 运行当前文件",
+      "type": "shell",
+      "command": "${workspaceFolder}/jolt.cmd",
+      "args": ["${file}"],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true,
+        "focus": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Jolt: 运行全部测试",
+      "type": "shell",
+      "command": "${workspaceFolder}/jolt.cmd",
+      "args": ["${workspaceFolder}/tests/run_tests.py"],
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

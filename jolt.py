@@ -1,0 +1,1211 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Jolt v0.1.0 — 最小离线解释器
+
+用法:
+    python jolt.py <file.jol>
+    python jolt.py --version
+
+v0.1 支持: 声明、表达式、内建函数、if/else、for/where/并行/区间、
+           break/continue、mount_dir、put(to screen / path:)、commit、注释。
+不支持: sc（不联网）、scw、对象字段（除文件句柄）。
+
+设计: 单文件、零依赖、树遍历求值。
+"""
+
+import sys
+import os
+import re
+import fnmatch
+
+VERSION = "0.1.0"
+
+# ============================================================
+# 错误
+# ============================================================
+
+class JoltError(Exception):
+    def __init__(self, code, msg, line=0):
+        self.code = code
+        self.msg = msg
+        self.line = line
+        text = f"{code} 第{line}行: {msg}" if line else f"{code}: {msg}"
+        super().__init__(text)
+
+
+# ============================================================
+# 词法
+# ============================================================
+
+TK_NAME = "NAME"
+TK_NUM = "NUM"
+TK_STR = "STR"
+TK_OP = "OP"
+TK_UNK = "UNK"
+TK_EOF = "EOF"
+
+
+class Tok:
+    __slots__ = ("kind", "val", "line", "col")
+
+    def __init__(self, kind, val, line, col):
+        self.kind = kind
+        self.val = val
+        self.line = line
+        self.col = col
+
+    def __repr__(self):
+        return f"{self.kind}({self.val!r})@{self.line}"
+
+
+OPS2 = ("+=", "==", "!=", ">=", "<=", "->", "..")
+OPS1 = set("+-*/%><()[]{},.=:")
+
+
+class Lexer:
+    def __init__(self, src):
+        self.src = src
+        self.i = 0
+        self.n = len(src)
+        self.line = 1
+        self.col = 1
+
+    def peek(self, k=0):
+        j = self.i + k
+        return self.src[j] if j < self.n else ""
+
+    def adv(self, k=1):
+        for _ in range(k):
+            if self.i < self.n:
+                if self.src[self.i] == "\n":
+                    self.line += 1
+                    self.col = 1
+                else:
+                    self.col += 1
+                self.i += 1
+
+    def tokens(self):
+        out = []
+        while self.i < self.n:
+            c = self.peek()
+            if c in " \t\r\n":
+                self.adv()
+                continue
+            if c == "/" and self.peek(1) == "/":
+                while self.i < self.n and self.peek() != "\n":
+                    self.adv()
+                continue
+
+            line, col = self.line, self.col
+
+            if c == '"':
+                if self.src.startswith('"""', self.i):
+                    self.adv(3)
+                    start = self.i
+                    j = self.src.find('"""', self.i)
+                    if j < 0:
+                        raise JoltError("E0130", "提示词字面量未闭合", line)
+                    val = self.src[start:j]
+                    while self.i < j + 3:
+                        self.adv()
+                    out.append(Tok(TK_STR, val, line, col))
+                    continue
+                self.adv()
+                start = self.i
+                while self.i < self.n and self.peek() != '"':
+                    if self.peek() == "\n":
+                        raise JoltError("E0130", "字符串未闭合", line)
+                    self.adv()
+                if self.peek() != '"':
+                    raise JoltError("E0130", "字符串未闭合", line)
+                val = self.src[start:self.i]
+                self.adv()
+                out.append(Tok(TK_STR, val, line, col))
+                continue
+
+            if c.isdigit():
+                start = self.i
+                while self.peek().isdigit():
+                    self.adv()
+                out.append(Tok(TK_NUM, int(self.src[start:self.i]), line, col))
+                continue
+
+            if c.isalpha() or c == "_":
+                start = self.i
+                while self.peek().isalnum() or self.peek() == "_":
+                    self.adv()
+                out.append(Tok(TK_NAME, self.src[start:self.i], line, col))
+                continue
+
+            two = self.src[self.i:self.i + 2]
+            if two in OPS2:
+                self.adv(2)
+                out.append(Tok(TK_OP, two, line, col))
+                continue
+
+            if c in OPS1:
+                self.adv()
+                out.append(Tok(TK_OP, c, line, col))
+                continue
+
+            self.adv()
+            out.append(Tok(TK_UNK, c, line, col))
+
+        out.append(Tok(TK_EOF, "", self.line, self.col))
+        return out
+
+
+# ============================================================
+# 语法
+# ============================================================
+
+def split_mount_args(s):
+    """按 ` - ` 切分 mount_dir 参数，但引号内的 ` - ` 不切。"""
+    parts = []
+    buf = []
+    inq = False
+    i = 0
+    n = len(s)
+    while i < n:
+        c = s[i]
+        if c == '"':
+            inq = not inq
+            buf.append(c)
+            i += 1
+            continue
+        if not inq and s.startswith(" - ", i):
+            parts.append("".join(buf).strip())
+            buf = []
+            i += 3
+            continue
+        buf.append(c)
+        i += 1
+    parts.append("".join(buf).strip())
+    return parts
+
+
+def unquote(s):
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+        return s[1:-1]
+    return s
+
+
+TYPES = {"string", "int", "bool", "file", "list", "object"}
+LIST_INNER = {"string", "int", "bool", "file", "object"}
+
+
+class Parser:
+    def __init__(self, src):
+        self.src = src
+        self.lines = src.split("\n")
+        self.toks = Lexer(src).tokens()
+        self.p = 0
+
+    # --- 基础 ---
+    def peek(self, k=0):
+        j = self.p + k
+        return self.toks[j] if j < len(self.toks) else self.toks[-1]
+
+    def at(self, val):
+        return self.peek().val == val
+
+    def next(self):
+        t = self.toks[self.p]
+        if self.p < len(self.toks) - 1:
+            self.p += 1
+        return t
+
+    def expect(self, val):
+        t = self.peek()
+        if t.val != val:
+            raise JoltError("E0101", f"期望 {val!r}，实际 {t.val!r}", t.line)
+        return self.next()
+
+    def expect_name(self):
+        t = self.peek()
+        if t.kind != TK_NAME:
+            raise JoltError("E0101", f"期望标识符，实际 {t.val!r}", t.line)
+        return self.next()
+
+    # --- 程序 ---
+    def program(self):
+        stmts = []
+        while self.peek().kind != TK_EOF:
+            stmts.append(self.statement())
+        return stmts
+
+    def block(self):
+        line = self.expect("{").line
+        stmts = []
+        while not self.at("}"):
+            if self.peek().kind == TK_EOF:
+                raise JoltError("E0101", "块未闭合", line)
+            stmts.append(self.statement())
+        self.expect("}")
+        return stmts
+
+    def statement(self):
+        t = self.peek()
+        v = t.val if t.kind in (TK_NAME, TK_OP) else None
+
+        if v == "let":
+            self.next()
+            if not self.at("{"):
+                raise JoltError("E0101", "let 后必须是 { 块", t.line)
+            return ("block", self.block(), t.line)
+
+        if t.kind == TK_NAME and v in TYPES:
+            return self.declaration()
+
+        if v == "put":
+            return self.put_stmt()
+        if v == "if":
+            return self.if_stmt()
+        if v == "for":
+            return self.for_stmt()
+        if v == "break":
+            self.next()
+            return ("break", t.line)
+        if v == "continue":
+            self.next()
+            return ("continue", t.line)
+        if v == "commit":
+            self.next()
+            return ("commit", t.line)
+        if v == "budget":
+            self.next()
+            num = self.next()
+            if num.kind != TK_NUM:
+                raise JoltError("E0101", "budget 后必须是数字", num.line)
+            if self.peek().kind == TK_NAME and self.peek().val in ("k", "m"):
+                self.next()
+            return ("budget", num.val, t.line)
+        if v == "mount_dir":
+            return self.mount_stmt()
+        if v == "sc":
+            raise JoltError("E0901", "v0.1 不联网，尚未实现 sc", t.line)
+        if v == "scw":
+            raise JoltError("E0901", "v0.1 不联网，尚未实现 scw", t.line)
+
+        if t.kind == TK_NAME and self.peek(1).val == "+=":
+            name = self.next().val
+            self.next()
+            e = self.expr()
+            return ("aug", name, e, t.line)
+
+        raise JoltError("E0101", f"无法解析的语句起始: {t.val!r}", t.line)
+
+    def declaration(self):
+        lt = self.next()
+        line = lt.line
+        if lt.val == "list":
+            self.expect("[")
+            inner = self.expect_name()
+            if inner.val not in LIST_INNER:
+                raise JoltError("E0101", f"list 元素类型非法: {inner.val}", inner.line)
+            self.expect("]")
+            typ = ("list", inner.val)
+        else:
+            typ = lt.val
+        name = self.expect_name()
+        self.expect("=")
+        e = self.expr()
+        return ("decl", typ, name.val, e, line)
+
+    def put_stmt(self):
+        line = self.next().line
+        t = self.peek()
+        if t.val != "-":
+            raise JoltError(
+                "E0102",
+                "put 后面必须有 - ，例如: put - x to screen",
+                t.line,
+            )
+        self.next()
+        e = self.expr()
+        if self.at("to"):
+            self.next()
+            self.expect("screen")
+            return ("put_screen", e, line)
+        if self.at("path"):
+            self.next()
+            self.expect(":")
+            target = self.expr()
+            mode = "overwrite"
+            if self.at("append"):
+                self.next()
+                mode = "append"
+            elif self.at("new"):
+                self.next()
+                mode = "new"
+            return ("put_file", e, target, mode, line)
+        raise JoltError("E0720", "put 缺少目的地（to screen 或 path:）", line)
+
+    def if_stmt(self):
+        line = self.next().line
+        cond = self.expr()
+        body = self.block()
+        orelse = None
+        if self.at("else"):
+            self.next()
+            if self.at("if"):
+                orelse = [self.if_stmt()]
+            else:
+                orelse = self.block()
+        return ("if", cond, body, orelse, line)
+
+    def for_stmt(self):
+        line = self.next().line
+        n1 = self.expect_name().val
+        n2 = None
+        if self.at(","):
+            self.next()
+            n2 = self.expect_name().val
+        self.expect("in")
+        e1 = self.expr()
+        e2 = None
+        if self.at(","):
+            self.next()
+            e2 = self.expr()
+        where = None
+        if self.at("where"):
+            self.next()
+            where = self.expr()
+        body = self.block()
+        return ("for", n1, n2, e1, e2, where, body, line)
+
+    def mount_stmt(self):
+        t = self.next()
+        line = t.line
+        raw = self.lines[line - 1] if line - 1 < len(self.lines) else ""
+
+        ci = raw.find("//")
+        if ci >= 0:
+            raw = raw[:ci]
+
+        idx = raw.find("mount_dir")
+        if idx < 0:
+            raise JoltError("E0101", "mount_dir 行解析失败", line)
+        rest = raw[idx + len("mount_dir"):].strip()
+
+        if "->" not in rest:
+            raise JoltError("E0101", "mount_dir 缺少 -> array NAME", line)
+        lhs, rhs = rest.split("->", 1)
+        rhs = rhs.strip()
+        m = re.match(r"^array\s+([A-Za-z_][A-Za-z0-9_]*)$", rhs)
+        if not m:
+            raise JoltError("E0101", "mount_dir 目标必须写成 array NAME", line)
+        target = m.group(1)
+
+        lhs = lhs.strip()
+        if lhs.startswith("-"):
+            lhs = lhs[1:].strip()
+
+        args = split_mount_args(lhs) if lhs else []
+        if len(args) < 2:
+            raise JoltError("E0630", "mount_dir 需要 路径 与 glob（用 - 分隔）", line)
+
+        path = unquote(args[0])
+        pattern = unquote(args[1])
+        flags = args[2:]
+
+        while self.peek().kind != TK_EOF and self.peek().line == line:
+            self.next()
+
+        return ("mount", path, pattern, flags, target, line)
+
+    # --- 表达式 ---
+    def expr(self):
+        return self.range_expr()
+
+    def range_expr(self):
+        a = self.or_expr()
+        if self.at(".."):
+            self.next()
+            b = self.or_expr()
+            return ("range", a, b)
+        return a
+
+    def or_expr(self):
+        e = self.and_expr()
+        while self.at("or"):
+            self.next()
+            e = ("or", e, self.and_expr())
+        return e
+
+    def and_expr(self):
+        e = self.not_expr()
+        while self.at("and"):
+            self.next()
+            e = ("and", e, self.not_expr())
+        return e
+
+    def not_expr(self):
+        if self.at("not"):
+            self.next()
+            return ("not", self.not_expr())
+        return self.cmp_expr()
+
+    def cmp_expr(self):
+        e = self.add_expr()
+        for op in ("==", "!=", ">=", "<=", ">", "<"):
+            if self.at(op):
+                self.next()
+                return ("cmp", op, e, self.add_expr())
+        return e
+
+    def add_expr(self):
+        e = self.mul_expr()
+        while self.at("+") or self.at("-"):
+            op = self.next().val
+            e = ("bin", op, e, self.mul_expr())
+        return e
+
+    def mul_expr(self):
+        e = self.unary()
+        while self.at("*") or self.at("/") or self.at("%"):
+            op = self.next().val
+            e = ("bin", op, e, self.unary())
+        return e
+
+    def unary(self):
+        if self.at("-"):
+            self.next()
+            return ("neg", self.unary())
+        return self.postfix()
+
+    def postfix(self):
+        e = self.primary()
+        while True:
+            if self.at("["):
+                self.next()
+                if self.at("*"):
+                    self.next()
+                    self.expect("]")
+                    e = ("wild", e)
+                else:
+                    idx = self.expr()
+                    self.expect("]")
+                    e = ("index", e, idx)
+            elif self.at("."):
+                self.next()
+                name = self.expect_name().val
+                e = ("field", e, name)
+            else:
+                break
+        return e
+
+    def primary(self):
+        t = self.peek()
+        if t.kind == TK_NUM:
+            self.next()
+            return ("num", t.val)
+        if t.kind == TK_STR:
+            self.next()
+            return ("str", t.val)
+        if t.kind == TK_NAME:
+            if t.val == "true":
+                self.next()
+                return ("bool", True)
+            if t.val == "false":
+                self.next()
+                return ("bool", False)
+            self.next()
+            if self.at("("):
+                self.next()
+                args = []
+                if not self.at(")"):
+                    args.append(self.expr())
+                    while self.at(","):
+                        self.next()
+                        args.append(self.expr())
+                self.expect(")")
+                return ("call", t.val, args, t.line)
+            return ("var", t.val, t.line)
+        if t.kind == TK_OP and t.val == "(":
+            self.next()
+            e = self.expr()
+            self.expect(")")
+            return e
+        if t.kind == TK_OP and t.val == "[":
+            self.next()
+            items = []
+            if not self.at("]"):
+                items.append(self.expr())
+                while self.at(","):
+                    self.next()
+                    items.append(self.expr())
+            self.expect("]")
+            return ("listlit", items)
+        raise JoltError("E0101", f"无法解析的表达式: {t.val!r}", t.line)
+
+
+# ============================================================
+# 运行时值
+# ============================================================
+
+class Range:
+    __slots__ = ("start", "end")
+
+    def __init__(self, start, end):
+        self.start = start
+        self.end = end
+
+
+class FileHandle:
+    __slots__ = ("path", "name", "ext", "dir", "idx", "size", "_text")
+
+    def __init__(self, path, idx):
+        self.path = path
+        self.name = os.path.basename(path)
+        self.ext = os.path.splitext(self.name)[1]
+        self.dir = os.path.dirname(path)
+        self.idx = idx
+        self.size = os.path.getsize(path) if os.path.exists(path) else 0
+        self._text = None
+
+    @property
+    def text(self):
+        if self._text is None:
+            self._text = ""
+            for enc in ("utf-8", "gbk", "latin-1"):
+                try:
+                    with open(self.path, "r", encoding=enc) as fh:
+                        self._text = fh.read()
+                    break
+                except (UnicodeDecodeError, UnicodeError):
+                    continue
+                except OSError:
+                    break
+        return self._text
+
+    def __repr__(self):
+        return f"<file {self.name}>"
+
+
+def typename(v):
+    if isinstance(v, bool):
+        return "bool"
+    if isinstance(v, int):
+        return "int"
+    if isinstance(v, str):
+        return "string"
+    if isinstance(v, list):
+        return "list"
+    if isinstance(v, FileHandle):
+        return "file"
+    if isinstance(v, Range):
+        return "range"
+    return type(v).__name__
+
+
+def truthy(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, int):
+        return v != 0
+    if isinstance(v, str):
+        return len(v) > 0
+    if isinstance(v, list):
+        return len(v) > 0
+    return True
+
+
+def to_str(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return v
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, list):
+        return "\n".join(to_str(x) for x in v)
+    if isinstance(v, FileHandle):
+        return v.path
+    raise JoltError("E0301", f"无法转换为字符串: {typename(v)}")
+
+
+# ============================================================
+# 作用域
+# ============================================================
+
+class Env:
+    def __init__(self, parent=None):
+        self.vars = {}
+        self.parent = parent
+
+    def declare(self, name, val, line):
+        e = self
+        while e is not None:
+            if name in e.vars:
+                raise JoltError("E0510", f"变量 {name} 重名（禁止 shadow）", line)
+            e = e.parent
+        self.vars[name] = val
+
+    def get(self, name, line=0):
+        e = self
+        while e is not None:
+            if name in e.vars:
+                return e.vars[name]
+            e = e.parent
+        raise JoltError("E0201", f"未定义变量 {name}", line)
+
+    def assign_aug(self, name, val, line):
+        e = self
+        while e is not None:
+            if name in e.vars:
+                e.vars[name] = val
+                return
+            e = e.parent
+        raise JoltError("E0201", f"未定义变量 {name}", line)
+
+
+# ============================================================
+# 中断信号
+# ============================================================
+
+class BreakSig(Exception):
+    pass
+
+
+class ContinueSig(Exception):
+    pass
+
+
+# ============================================================
+# 解释器
+# ============================================================
+
+class Interp:
+    def __init__(self, script_path):
+        self.base = os.path.dirname(os.path.abspath(script_path))
+        self.staged = []
+        self.out = []
+        self.budget = None
+        self.used = 0
+
+    # --- 顶 ---
+    def run(self, stmts, env):
+        for s in stmts:
+            self.exec_stmt(s, env)
+
+    # --- 语句 ---
+    def exec_stmt(self, s, env):
+        k = s[0]
+
+        if k == "block":
+            self.run(s[1], Env(env))
+            return
+
+        if k == "decl":
+            _, typ, name, e, line = s
+            val = self.eval(e, env)
+            self.check_type(typ, val, name, line)
+            env.declare(name, val, line)
+            return
+
+        if k == "aug":
+            _, name, e, line = s
+            old = env.get(name, line)
+            val = self.eval(e, env)
+            env.assign_aug(name, self.op_aug(old, val, line), line)
+            return
+
+        if k == "put_screen":
+            val = self.eval(s[1], env)
+            if isinstance(val, list):
+                for item in val:
+                    self.write_out(to_str(item))
+            else:
+                self.write_out(to_str(val))
+            return
+
+        if k == "put_file":
+            _, e, target_e, mode, line = s
+            val = self.eval(e, env)
+            target = self.eval(target_e, env)
+            if isinstance(target, FileHandle):
+                path = target.path
+            elif isinstance(target, str):
+                path = target
+            else:
+                raise JoltError("E0301", f"path 需要字符串或文件句柄，实际 {typename(target)}", line)
+            if not os.path.isabs(path):
+                path = os.path.join(self.base, path)
+            content = to_str(val)
+            if isinstance(val, list):
+                content += "\n"
+            self.staged.append((path, content, mode, line))
+            return
+
+        if k == "if":
+            _, cond, body, orelse, line = s
+            if truthy(self.eval(cond, env)):
+                self.run(body, Env(env))
+            elif orelse is not None:
+                self.run(orelse, Env(env))
+            return
+
+        if k == "for":
+            self.exec_for(s, env)
+            return
+
+        if k == "break":
+            raise BreakSig()
+
+        if k == "continue":
+            raise ContinueSig()
+
+        if k == "commit":
+            self.commit()
+            return
+
+        if k == "budget":
+            self.budget = s[1] * (1000 if s[1] < 1000 else 1)
+            return
+
+        if k == "mount":
+            _, path, pattern, flags, target, line = s
+            arr = self.do_mount(path, pattern, flags, line)
+            env.declare(target, arr, line)
+            return
+
+        raise JoltError("E0101", f"未知语句 {k}", 0)
+
+    def exec_for(self, s, env):
+        _, n1, n2, e1, e2, where, body, line = s
+
+        seq = self.eval(e1, env)
+        items1 = self.iter_values(seq, line)
+
+        if n2 is not None:
+            seq2 = self.eval(e2, env)
+            items2 = self.iter_values(seq2, line)
+            if len(items1) != len(items2):
+                raise JoltError("E0422", f"并行集合长度不等: {len(items1)} vs {len(items2)}", line)
+            pairs = list(zip(items1, items2))
+        else:
+            pairs = [(x,) for x in items1]
+
+        for row in pairs:
+            scope = Env(env)
+            scope.declare(n1, row[0], line)
+            if n2 is not None:
+                scope.declare(n2, row[1], line)
+            if where is not None and not truthy(self.eval(where, scope)):
+                continue
+            try:
+                self.run(body, Env(scope))
+            except ContinueSig:
+                continue
+            except BreakSig:
+                break
+
+    # --- 类型 ---
+    def check_type(self, typ, val, name, line):
+        if isinstance(typ, tuple):
+            if not isinstance(val, list):
+                raise JoltError("E0301", f"{name} 需要 list，实际 {typename(val)}", line)
+            inner = typ[1]
+            for it in val:
+                self.check_scalar(inner, it, name, line)
+            return
+        self.check_scalar(typ, val, name, line)
+
+    def check_scalar(self, typ, val, name, line):
+        ok = True
+        if typ == "string":
+            ok = isinstance(val, str)
+        elif typ == "int":
+            ok = isinstance(val, int) and not isinstance(val, bool)
+        elif typ == "bool":
+            ok = isinstance(val, bool) or isinstance(val, int) or isinstance(val, str)
+            if ok and not isinstance(val, bool):
+                return
+        elif typ == "file":
+            ok = isinstance(val, FileHandle)
+        elif typ == "object":
+            ok = True
+        if not ok:
+            raise JoltError("E0301", f"{name} 需要 {typ}，实际 {typename(val)}", line)
+
+    # --- 运算 ---
+    def op_aug(self, old, val, line):
+        if isinstance(old, bool) or isinstance(val, bool):
+            raise JoltError("E0301", "bool 不支持 +=", line)
+        if isinstance(old, int) and isinstance(val, int):
+            return old + val
+        if isinstance(old, str) and isinstance(val, str):
+            return old + val
+        if isinstance(old, list):
+            return old + [val]
+        raise JoltError("E0301", f"+= 类型不匹配: {typename(old)} 与 {typename(val)}", line)
+
+    def op_bin(self, op, a, b, line):
+        if op == "+":
+            if isinstance(a, bool) or isinstance(b, bool):
+                raise JoltError("E0301", "bool 不参与算术", line)
+            if isinstance(a, int) and isinstance(b, int):
+                return a + b
+            if isinstance(a, str) and isinstance(b, str):
+                return a + b
+            raise JoltError("E0301", f"类型不匹配: {typename(a)} + {typename(b)}", line)
+        if a is None or b is None:
+            raise JoltError("E0301", "空值不参与运算", line)
+        if not (isinstance(a, int) and isinstance(b, int)) or isinstance(a, bool) or isinstance(b, bool):
+            raise JoltError("E0301", f"运算需要整数: {typename(a)} {op} {typename(b)}", line)
+        if op == "-":
+            return a - b
+        if op == "*":
+            return a * b
+        if op == "/":
+            if b == 0:
+                raise JoltError("E0303", "除零", line)
+            return int(a / b) if (a * b) >= 0 else -int(abs(a) // abs(b))
+        if op == "%":
+            if b == 0:
+                raise JoltError("E0303", "取余除零", line)
+            return a % b
+        raise JoltError("E0101", f"未知运算符 {op}", line)
+
+    # --- 求值 ---
+    def eval(self, e, env):
+        k = e[0]
+
+        if k == "num":
+            return e[1]
+        if k == "bool":
+            return e[1]
+        if k == "str":
+            return self.interp_str(e[1], env)
+        if k == "var":
+            return env.get(e[1], e[2])
+        if k == "range":
+            a = self.eval(e[1], env)
+            b = self.eval(e[2], env)
+            if not (isinstance(a, int) and isinstance(b, int)) or isinstance(a, bool) or isinstance(b, bool):
+                raise JoltError("E0301", "区间界必须是整数", e[1][-1] if isinstance(e[1], tuple) else 0)
+            return Range(a, b)
+        if k == "listlit":
+            return [self.eval(x, env) for x in e[1]]
+        if k == "neg":
+            v = self.eval(e[1], env)
+            if not isinstance(v, int) or isinstance(v, bool):
+                raise JoltError("E0301", "取负需要整数", 0)
+            return -v
+        if k == "not":
+            return not truthy(self.eval(e[1], env))
+        if k == "and":
+            a = self.eval(e[1], env)
+            if not truthy(a):
+                return False
+            return truthy(self.eval(e[2], env))
+        if k == "or":
+            a = self.eval(e[1], env)
+            if truthy(a):
+                return True
+            return truthy(self.eval(e[2], env))
+        if k == "cmp":
+            return self.eval_cmp(e[1], self.eval(e[2], env), self.eval(e[3], env))
+        if k == "bin":
+            return self.op_bin(e[1], self.eval(e[2], env), self.eval(e[3], env), 0)
+        if k == "wild":
+            return self.eval(e[1], env)
+        if k == "index":
+            base = self.eval(e[1], env)
+            idx = self.eval(e[2], env)
+            if not isinstance(idx, int) or isinstance(idx, bool):
+                raise JoltError("E0301", "索引必须是整数", 0)
+            if not isinstance(base, list):
+                raise JoltError("E0301", f"不能索引 {typename(base)}", 0)
+            if idx < 1 or idx > len(base):
+                raise JoltError("E0304", f"索引越界 {idx}（长度 {len(base)}）", 0)
+            return base[idx - 1]
+        if k == "field":
+            base = self.eval(e[1], env)
+            name = e[2]
+            if isinstance(base, FileHandle):
+                try:
+                    return getattr(base, name)
+                except AttributeError:
+                    raise JoltError("E0305", f"文件句柄没有字段 .{name}", 0)
+            raise JoltError("E0305", f"{typename(base)} 没有字段 .{name}", 0)
+        if k == "call":
+            return self.call_builtin(e[1], e[2], e[3], env)
+
+        raise JoltError("E0101", f"未知表达式 {k}", 0)
+
+    def eval_cmp(self, op, a, b):
+        if op == "==":
+            return self.eq(a, b)
+        if op == "!=":
+            return not self.eq(a, b)
+        if isinstance(a, str) and isinstance(b, str):
+            pass
+        elif isinstance(a, int) and isinstance(b, int) and not isinstance(a, bool) and not isinstance(b, bool):
+            pass
+        else:
+            raise JoltError("E0301", f"比较需要同类型: {typename(a)} 与 {typename(b)}", 0)
+        if op == ">":
+            return a > b
+        if op == "<":
+            return a < b
+        if op == ">=":
+            return a >= b
+        if op == "<=":
+            return a <= b
+        raise JoltError("E0101", f"未知比较符 {op}", 0)
+
+    def eq(self, a, b):
+        if isinstance(a, bool) or isinstance(b, bool):
+            return a is b
+        if type(a) is not type(b):
+            return False
+        if isinstance(a, FileHandle):
+            return a.path == b.path
+        return a == b
+
+    # --- 内建函数 ---
+    def call_builtin(self, name, args, line, env):
+        vals = [self.eval(a, env) for a in args]
+
+        def need(n):
+            if len(vals) != n:
+                raise JoltError("E0306", f"{name} 需要 {n} 个参数，实际 {len(vals)}", line)
+
+        def s_at(i):
+            if not isinstance(vals[i], str):
+                raise JoltError("E0301", f"{name} 第 {i+1} 个参数需要 string，实际 {typename(vals[i])}", line)
+            return vals[i]
+
+        def i_at(i):
+            if not isinstance(vals[i], int) or isinstance(vals[i], bool):
+                raise JoltError("E0301", f"{name} 第 {i+1} 个参数需要 int，实际 {typename(vals[i])}", line)
+            return vals[i]
+
+        if name == "len":
+            need(1)
+            v = vals[0]
+            if isinstance(v, (str, list)):
+                return len(v)
+            raise JoltError("E0301", f"len 不支持 {typename(v)}", line)
+
+        if name == "count":
+            need(2)
+            return s_at(0).count(s_at(1))
+
+        if name == "startswith":
+            need(2)
+            return s_at(0).startswith(s_at(1))
+
+        if name == "endswith":
+            need(2)
+            return s_at(0).endswith(s_at(1))
+
+        if name == "split":
+            need(2)
+            return s_at(0).split(s_at(1))
+
+        if name == "join":
+            need(2)
+            if not isinstance(vals[0], list):
+                raise JoltError("E0301", f"join 第一个参数需要 list，实际 {typename(vals[0])}", line)
+            return s_at(1).join(to_str(x) for x in vals[0])
+
+        if name == "upper":
+            need(1)
+            return s_at(0).upper()
+
+        if name == "lower":
+            need(1)
+            return s_at(0).lower()
+
+        if name == "trim":
+            need(1)
+            return s_at(0).strip()
+
+        if name == "replace":
+            need(3)
+            return s_at(0).replace(s_at(1), s_at(2))
+
+        if name == "read":
+            need(1)
+            p = s_at(0)
+            if not os.path.isabs(p):
+                p = os.path.join(self.base, p)
+            if not os.path.exists(p):
+                raise JoltError("E0501", f"文件不存在: {vals[0]}", line)
+            fh = FileHandle(p, 1)
+            return fh.text
+
+        if name == "exists":
+            need(1)
+            p = vals[0]
+            if not isinstance(p, str):
+                raise JoltError("E0301", "exists 需要字符串路径", line)
+            if not os.path.isabs(p):
+                p = os.path.join(self.base, p)
+            return os.path.exists(p)
+
+        if name == "num":
+            need(1)
+            s = s_at(0).strip()
+            try:
+                return int(s)
+            except ValueError:
+                return 0
+
+        if name == "str":
+            need(1)
+            return to_str(vals[0])
+
+        raise JoltError("E0307", f"未知函数 {name}", line)
+
+    # --- 字符串插值 ---
+    def interp_str(self, s, env):
+        if "{" not in s:
+            return s
+        s = s.replace("{{", "\x00").replace("}}", "\x01")
+
+        def rep(m):
+            path = m.group(1).split(".")
+            try:
+                v = env.get(path[0])
+            except JoltError:
+                return m.group(0)
+            for p in path[1:]:
+                if isinstance(v, FileHandle):
+                    v = getattr(v, p, "")
+                else:
+                    return m.group(0)
+            return to_str(v)
+
+        s = re.sub(r"\{([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?)\}", rep, s)
+        return s.replace("\x00", "{").replace("\x01", "}")
+
+    # --- 循环 ---
+    def iter_values(self, seq, line):
+        if isinstance(seq, Range):
+            return list(range(seq.start, seq.end + 1))
+        if isinstance(seq, list):
+            if seq and all(isinstance(x, list) for x in seq):
+                flat = []
+                for g in seq:
+                    flat.extend(g)
+                return flat
+            return list(seq)
+        raise JoltError("E0302", f"for 只能遍历列表或区间，实际 {typename(seq)}", line)
+
+    # --- 挂载 ---
+    def do_mount(self, path, pattern, flags, line):
+        p = path
+        if not os.path.isabs(p):
+            p = os.path.join(self.base, p)
+        if not os.path.isdir(p):
+            raise JoltError("E0501", f"目录不存在: {path}", line)
+
+        recursive = "recursive" in flags
+        groups = []
+
+        if recursive:
+            for root, dirs, files in os.walk(p):
+                dirs.sort()
+                hit = sorted(f for f in files if fnmatch.fnmatch(f, pattern))
+                if hit:
+                    groups.append([
+                        FileHandle(os.path.join(root, f), i + 1)
+                        for i, f in enumerate(hit)
+                    ])
+        else:
+            hit = sorted(
+                f for f in os.listdir(p)
+                if os.path.isfile(os.path.join(p, f)) and fnmatch.fnmatch(f, pattern)
+            )
+            groups.append([
+                FileHandle(os.path.join(p, f), i + 1)
+                for i, f in enumerate(hit)
+            ])
+
+        return groups
+
+    # --- 输出 ---
+    def write_out(self, s):
+        self.out.append(s)
+        print(s)
+
+    # --- 提交 ---
+    def commit(self):
+        while self.staged:
+            path, content, mode, line = self.staged.pop(0)
+            try:
+                if mode == "new" and os.path.exists(path):
+                    raise JoltError("E0710", f"new 模式但文件已存在: {path}", line)
+                os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+                with open(path, "a" if mode == "append" else "w", encoding="utf-8") as fh:
+                    fh.write(content)
+            except OSError as ex:
+                raise JoltError("E0711", f"写入失败 {path}: {ex}", line)
+
+
+# ============================================================
+# 入口
+# ============================================================
+
+USAGE = """Jolt v{ver} — 最小离线解释器
+
+用法:
+    python jolt.py <file.jol>
+
+v0.1 只跑纯本地代码: 声明、表达式、内建函数、循环、mount_dir、put。
+sc（AI 调用）尚未实现。
+"""
+
+
+def main(argv):
+    # 统一 UTF-8 + LF 输出，跨平台字节一致，便于管道与测试比对
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+        sys.stderr.reconfigure(encoding="utf-8", newline="\n")
+    except (AttributeError, ValueError):
+        pass
+
+    if len(argv) >= 2 and argv[1] in ("--version", "-v"):
+        print(f"Jolt {VERSION}")
+        return 0
+    if len(argv) < 2:
+        print(USAGE.format(ver=VERSION), file=sys.stderr)
+        return 2
+
+    path = argv[1]
+    if not os.path.exists(path):
+        print(f"E0500: 文件不存在: {path}", file=sys.stderr)
+        return 1
+
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            src = fh.read()
+    except UnicodeDecodeError:
+        with open(path, "r", encoding="gbk") as fh:
+            src = fh.read()
+
+    try:
+        parser = Parser(src)
+        stmts = parser.program()
+        it = Interp(path)
+        it.run(stmts, Env())
+        it.commit()
+        return 0
+    except JoltError as e:
+        print(f"jolt: {e}", file=sys.stderr)
+        return 1
+    except BreakSig:
+        print("jolt: E0400 break 不在循环内", file=sys.stderr)
+        return 1
+    except ContinueSig:
+        print("jolt: E0400 continue 不在循环内", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
