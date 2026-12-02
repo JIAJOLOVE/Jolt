@@ -75,7 +75,7 @@
     },
     "builtins": {
       "name": "support.function.builtin.jolt",
-      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str|abs|round|floor|ceil|sqrt|min|max|pad)\\b(?=\\s*\\()"
+      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str|abs|round|floor|ceil|sqrt|min|max|pad|sort)\\b(?=\\s*\\()"
     },
     "fields": {
       "name": "variable.other.property.file.jolt",

@@ -217,7 +217,11 @@ class Parser:
         return self.toks[j] if j < len(self.toks) else self.toks[-1]
 
     def at(self, val):
-        return self.peek().val == val
+        t = self.peek()
+        # 字符串/数字的值可能恰好等于关键字或运算符，不能算匹配
+        if t.kind in (TK_STR, TK_NUM):
+            return False
+        return t.val == val
 
     def next(self):
         t = self.toks[self.p]
@@ -227,7 +231,7 @@ class Parser:
 
     def expect(self, val):
         t = self.peek()
-        if t.val != val:
+        if t.kind in (TK_STR, TK_NUM) or t.val != val:
             raise JoltError("E0101", f"期望 {val!r}，实际 {t.val!r}", t.line)
         return self.next()
 
@@ -1179,6 +1183,18 @@ class Interp:
         if name == "pad":
             need(2)
             return s_at(0).ljust(i_at(1))
+
+        if name == "sort":
+            need(1)
+            v = vals[0]
+            if not isinstance(v, list):
+                raise JoltError("E0301", f"sort 需要 list，实际 {typename(v)}", line)
+            try:
+                return sorted(v)
+            except TypeError:
+                raise JoltError(
+                    "E0301", "sort 只支持全数字或全字符串的列表", line
+                )
 
         if name == "str":
             need(1)

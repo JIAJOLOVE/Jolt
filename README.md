@@ -129,9 +129,17 @@ put - lines path: "report.txt"
 ### 内建函数
 
 `len` `count` `startswith` `endswith` `split` `join` `upper` `lower` `trim` `replace`
-`read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad`
+`read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad` `sort`
 
 `count` 兼作存在判断 —— 布尔位置非 0 为真，所以不用写 `> 0`。
+
+### 列表
+
+```ail
+list[int] nums = [5, 2, 9, 1]
+put - join(sort(nums), ", ") to screen    // 1, 2, 5, 9
+put - join(nums, ", ") to screen          // 5, 2, 9, 1（原列表不变）
+```
 
 ### 数值
 

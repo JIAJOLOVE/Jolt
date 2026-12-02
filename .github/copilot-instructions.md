@@ -30,11 +30,14 @@ string name = "Jolt"
 int n = 0
 float x = 3.14
 bool ok = true
-list[string] items = []
+list[string] items = ["a", "b"]
+list[int] nums = [5, 2, 9, 1]
 list[float] values = []
 list[file] files = []
 file f = F[1][1]
 ```
+
+列表用字面量直接初始化，不要一条条 `+=`。
 
 声明后不可重新赋值，只能用 `+=` 追加；要改列表里某一项，用**下标赋值**：
 
@@ -88,7 +91,7 @@ if not count(f.text, "TODO") { }    // 没有才进
 len(x)                 count(s, sub)        startswith(s, p)   endswith(s, p)
 split(s, sep)          join(list, sep)      upper(s)           lower(s)
 trim(s)                replace(s, a, b)     read(path)         exists(path)
-num(s)                 str(x)               pad(s, n)
+num(s)                 str(x)               pad(s, n)          sort(list)
 
 abs(x)                 round(x)             floor(x)           ceil(x)
 sqrt(x)                min(a, b)            max(a, b)
