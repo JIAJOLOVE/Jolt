@@ -22,13 +22,12 @@ sc - "翻译:zh>en" "今天天气很好" -> string english
 
 ## 附件说明
 
-`jolt-0.0.1.vsix.zip` —— 解压得到 `jolt-0.0.1.vsix`，然后：
+| 文件 | 用法 |
+|---|---|
+| `jolt-0.0.1.vsix` | 直接 `code --install-extension jolt-0.0.1.vsix` |
+| `jolt-0.0.1.vsix.zip` | 同一份文件的 zip 备份，解压后再装 |
 
-```powershell
-code --install-extension jolt-0.0.1.vsix
-```
-
-GitHub 不接受直接上传 `.vsix`，所以打了一层 zip。
+两者内容完全一致，取其一即可。
 
 ## 快速开始
 
