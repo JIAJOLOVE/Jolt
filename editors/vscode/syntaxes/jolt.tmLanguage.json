@@ -11,7 +11,8 @@
     { "include": "#types" },
     { "include": "#kinds" },
     { "include": "#control" },
-    { "include": "#directives" },
+    { "include": "#verbs" },
+    { "include": "#visual" },
     { "include": "#builtins" },
     { "include": "#fields" },
     { "include": "#operators" }
@@ -59,23 +60,27 @@
     },
     "types": {
       "name": "storage.type.jolt",
-      "match": "\\b(string|int|float|bool|file|list|object|map)\\b"
+      "match": "\\b(string|int|float|bool|file|list|object|map|point|array)\\b"
     },
     "kinds": {
       "name": "constant.language.kind.jolt",
-      "match": "\\b(wenben|code|data|image|doc|bin)\\b"
+      "match": "\\b(wenben|code|data|image|office|bin)\\b"
     },
     "control": {
       "name": "keyword.control.jolt",
-      "match": "\\b(let|if|else|for|in|where|break|continue|and|or|not|true|false)\\b"
+      "match": "\\b(let|if|else|for|in|where|break|continue|and|or|not|true|false|macro|include)\\b"
     },
-    "directives": {
+    "verbs": {
       "name": "keyword.other.jolt",
-      "match": "\\b(put|to|screen|path|mount_dir|budget|commit|scw|sc|append|new|seq|retry|recursive|order|max|encoding|auto)\\b"
+      "match": "\\b(sc|scw|look|shoot|act|read|put|to|screen|path|mount_dir|budget|commit|append|new|order|recursive)\\b"
+    },
+    "visual": {
+      "name": "constant.language.visual.jolt",
+      "match": "\\b(window|click|type|key|wait)\\b"
     },
     "builtins": {
       "name": "support.function.builtin.jolt",
-      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str|abs|round|floor|ceil|sqrt|min|max|pad|sort|reverse|slice|sum|avg|index|input|input_all|split_ws|has|keys|values)\\b(?=\\s*\\()"
+      "match": "\\b(len|count|startswith|endswith|split|split_ws|join|upper|lower|trim|replace|pad|slice|num|str|read|exists|input|input_all|abs|round|floor|ceil|sqrt|sum|avg|sort|reverse|index|has|keys|values)\\b(?=\\s*\\()"
     },
     "fields": {
       "name": "variable.other.property.file.jolt",

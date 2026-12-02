@@ -1,40 +1,70 @@
 {
   "Jolt: Hello World": {
     "prefix": "hello",
-    "body": [
-      "let",
-      "{",
-      "\tput \"Hello World\" to screen",
-      "}"
-    ],
+    "body": ["put - ${1:\"Hello Jolt\"} to screen"],
     "description": "最小程序"
   },
-  "声明 string": {
+  "Jolt: sc 调用": {
+    "prefix": "sc",
+    "body": ["sc - \"${1:分析:安全}\" ${2:src} ${3:code} in ${4:C} -> ${5:string} ${6:result}"],
+    "description": "AI 调用，输出带类型"
+  },
+  "Jolt: sc 枚举": {
+    "prefix": "sce",
+    "body": ["sc - \"${1:判断情感}\" ${2:text} -> \"${3:positive}\"|\"${4:negative}\" ${5:sentiment}"],
+    "description": "AI 调用，输出限定在枚举内"
+  },
+  "Jolt: sc 列表": {
+    "prefix": "scl",
+    "body": ["sc - \"${1:列出问题}\" ${2:src} ${3:code} in ${4:C} -> list[string] ${5:issues}"],
+    "description": "AI 调用，输出字符串数组"
+  },
+  "Jolt: include": {
+    "prefix": "inc",
+    "body": ["include \"${1:std/text}\""],
+    "description": "引入头文件"
+  },
+  "Jolt: macro": {
+    "prefix": "macro",
+    "body": ["macro ${1:name}(${2:x}: ${3:string}) {", "\t$0", "}"],
+    "description": "定义宏"
+  },
+  "Jolt: mount_dir": {
+    "prefix": "mount",
+    "body": ["mount_dir - ${1:src} - ${2:*.c} - ${3:order} -> array ${4:F}"],
+    "description": "挂载目录（参数用 - 分隔）"
+  },
+  "Jolt: 声明 string": {
     "prefix": "string",
     "body": ["string ${1:name} = ${2:\"\"}"],
     "description": "字符串声明"
   },
-  "声明 int": {
+  "Jolt: 声明 int": {
     "prefix": "int",
     "body": ["int ${1:n} = ${2:0}"],
     "description": "整数声明"
   },
-  "声明 float": {
+  "Jolt: 声明 float": {
     "prefix": "float",
     "body": ["float ${1:x} = ${2:0.0}"],
     "description": "浮点声明"
   },
-  "声明 list": {
+  "Jolt: 声明 list": {
     "prefix": "list",
     "body": ["list[${1:string}] ${2:items} = []"],
     "description": "列表声明"
   },
-  "for 遍历": {
+  "Jolt: 声明 map": {
+    "prefix": "mapv",
+    "body": ["map ${1:m} = {}"],
+    "description": "映射声明"
+  },
+  "Jolt: for 遍历": {
     "prefix": "for",
     "body": ["for ${1:f} in ${2:F[*][*]} {", "\t$0", "}"],
     "description": "遍历循环"
   },
-  "for where": {
+  "Jolt: for where": {
     "prefix": "forw",
     "body": [
       "for ${1:f} in ${2:F[*][*]} where ${3:endswith(f.name, \".c\")} {",
@@ -43,44 +73,44 @@
     ],
     "description": "带过滤的遍历"
   },
-  "for 并行": {
-    "prefix": "forz",
-    "body": ["for ${1:f}, ${2:t} in ${3:F[*][*]}, ${4:items} {", "\t$0", "}"],
-    "description": "并行遍历（长度必须相等）"
-  },
-  "for 计数": {
+  "Jolt: for 计数": {
     "prefix": "forn",
     "body": ["for ${1:i} in 1..${2:10} {", "\t$0", "}"],
     "description": "计数循环（闭区间）"
   },
-  "if": {
+  "Jolt: if": {
     "prefix": "if",
     "body": ["if ${1:cond} {", "\t$0", "}"],
     "description": "条件"
   },
-  "if else": {
+  "Jolt: if else": {
     "prefix": "ife",
     "body": ["if ${1:cond} {", "\t$2", "} else {", "\t$0", "}"],
     "description": "条件 + 否则"
   },
-  "mount_dir": {
-    "prefix": "mount",
-    "body": ["mount_dir - ${1:path} - ${2:*} - order -> array ${3:F}"],
-    "description": "挂载目录（参数用 - 分隔）"
+  "Jolt: read": {
+    "prefix": "read",
+    "body": ["string ${1:src} = read(\"${2:file.c}\")"],
+    "description": "读文本文件（0 token）"
   },
-  "put screen": {
+  "Jolt: put screen": {
     "prefix": "puts",
     "body": ["put - ${1:value} to screen"],
     "description": "输出到屏幕"
   },
-  "put file": {
+  "Jolt: put file": {
     "prefix": "putf",
     "body": ["put - ${1:lines} path: \"${2:out.txt}\""],
-    "description": "写入文件（暂存，末尾提交）"
+    "description": "写入文件"
   },
-  "sc 调用": {
-    "prefix": "sc",
-    "body": ["sc - \"${1:分析:安全}\" ${2:src} ${3:code} in ${4:C} -> ${5:string} ${6:result}"],
-    "description": "AI 原语（v0.2 起可用）"
+  "Jolt: look": {
+    "prefix": "look",
+    "body": ["look - ${1:screen} -> ${2:string} ${3:desc}"],
+    "description": "视觉理解（图像 token）"
+  },
+  "Jolt: shoot": {
+    "prefix": "shoot",
+    "body": ["shoot - ${1:screen} -> image ${2:shot}"],
+    "description": "截屏（0 token）"
   }
 }

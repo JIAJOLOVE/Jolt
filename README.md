@@ -223,6 +223,38 @@ for x in 排序后 { 总数 += x }
 
 ---
 
+## 编辑器支持
+
+VS Code 扩展提供 **语法高亮 + 40 多个代码片段 + 右键运行/配置**。
+
+### 安装
+
+**方式一：自己构建**（不需要 npm，纯 Python 打 zip）
+
+```powershell
+python tools\build_vsix.py
+code --install-extension dist\jolt-0.0.1.vsix
+```
+
+**方式二：从 Releases 下载** `jolt-0.0.1.vsix`，然后
+
+```powershell
+code --install-extension jolt-0.0.1.vsix
+```
+
+### 有什么
+
+| 功能 | 说明 |
+|---|---|
+| 语法高亮 | 类型、关键字、六个动词、39 个内建函数、素材种类、`@角色` |
+| 代码片段 | `sc` `sce` `scl` `macro` `inc` `mount` `for` `read` `look` `shoot` … |
+| 右键运行 | `.jol` 文件右键 → **Run Jolt** |
+| 右键配置 | `.jol` 文件右键 → **配置 Jolt 模型** |
+
+扩展源码在 `editors/vscode/`，改完重新 `build_vsix.py` 即可。
+
+---
+
 ## 测试
 
 ```powershell
