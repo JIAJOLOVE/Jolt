@@ -1,0 +1,20 @@
+list[int] xs = [3, 1, 2]
+map m = {}
+m["k"] = 1
+m["j"] = 2
+
+put - trim("  hi  ") to screen
+put - str(len(split_ws("a b  c"))) to screen
+put - str(len(split("a,b,c", ","))) to screen
+put - join(xs, "-") to screen
+put - str(sum(xs)) + " " + str(avg(xs)) to screen
+put - join(slice(xs, 1, 2), ",") to screen
+put - str(index(xs, 2)) to screen
+put - str(index(xs, 9)) to screen
+put - join(reverse(xs), ",") to screen
+put - str(len(keys(m))) + " " + str(len(values(m))) to screen
+put - pad("7", 3) + "|" to screen
+put - upper("ab") + lower("CD") + replace("aXa", "X", "-") to screen
+put - str(abs(0 -- 5)) + " " + str(round(2.6)) + " " + str(floor(2.6)) + " " + str(ceil(2.1)) to screen
+put - str(sqrt(9.0)) to screen
+put - str(num("42")) + " " + str(num("3.5")) to screen

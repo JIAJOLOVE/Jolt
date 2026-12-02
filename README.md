@@ -230,6 +230,15 @@ python tests\run_tests.py    # 19 个解释器用例
 python tools\check_jit.py    # 编译器 vs 解释器逐字节对拍
 ```
 
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [速查词典](docs/reference.md) | 一页纸查完类型、语句、动词、39 个函数、错误码 |
+| [语言规范](spec/ail-v0.06.md) | 完整设计与语义 |
+| [playground.jol](playground.jol) | 47 行可运行示例 |
+| [发布说明](.github/release-v0.0.1.md) | v0.0.1 内容与已知限制 |
+
 ---
 
 ## 路线图
