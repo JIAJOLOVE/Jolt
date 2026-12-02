@@ -24,11 +24,44 @@ SYSTEM = (
 )
 
 
+def config_paths():
+    """从低到高：用户级 → 项目级"""
+    return [
+        os.path.join(os.path.expanduser("~"), ".jolt", "config.json"),
+        os.path.join(os.getcwd(), ".jol", "config.json"),
+    ]
+
+
+def user_config_path():
+    return config_paths()[0]
+
+
+def load_config():
+    """环境变量 > 项目级 .jol/config.json > 用户级 ~/.jolt/config.json"""
+    cfg = {}
+    for p in config_paths():
+        try:
+            with open(p, "r", encoding="utf-8-sig") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                cfg.update({k: v for k, v in data.items() if v})
+        except (OSError, ValueError):
+            pass
+    for env, key in (("JOLT_API_KEY", "api_key"),
+                     ("JOLT_BASE_URL", "base_url"),
+                     ("JOLT_MODEL", "model")):
+        v = os.environ.get(env, "").strip()
+        if v:
+            cfg[key] = v
+    return cfg
+
+
 class Provider:
     def __init__(self):
-        self.base = os.environ.get("JOLT_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-        self.key = os.environ.get("JOLT_API_KEY", "").strip()
-        self.model = os.environ.get("JOLT_MODEL", "gpt-4o-mini")
+        cfg = load_config()
+        self.base = (cfg.get("base_url") or "https://api.openai.com/v1").rstrip("/")
+        self.key = (cfg.get("api_key") or "").strip()
+        self.model = cfg.get("model") or "gpt-4o-mini"
         self.force_mock = os.environ.get("JOLT_MOCK") == "1"
         self.offline = self.force_mock or not self.key
 

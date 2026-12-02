@@ -2015,6 +2015,26 @@ def main(argv):
     if len(argv) >= 2 and argv[1] in ("--version", "-v"):
         print(f"Jolt {VERSION}")
         return 0
+
+    if len(argv) >= 2 and argv[1] == "config":
+        p = PROVIDER
+        print("配置文件（找到的按顺序覆盖，环境变量最高）：")
+        for cp in jolt_ai.config_paths():
+            mark = "x" if os.path.isfile(cp) else " "
+            print(f"  [{mark}] {cp}")
+        print()
+        print(f"状态:     {p.describe()}")
+        print(f"BASE_URL: {p.base}")
+        print(f"MODEL:    {p.model}")
+        print(f"API_KEY:  {'已设置' if p.key else '未设置（走离线 mock）'}")
+        print()
+        print("改配置: jolt setup")
+        return 0
+
+    if len(argv) >= 2 and argv[1] == "setup":
+        import jolt_setup
+        return jolt_setup.main(argv[2:]) or 0
+
     if len(argv) < 2:
         print(USAGE.format(ver=VERSION), file=sys.stderr)
         return 2

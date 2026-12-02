@@ -82,15 +82,53 @@ $env:Path += ";D:\你的路径\Jolt"
 
 ### 配置模型
 
-全部走环境变量，**脚本里不含任何密钥**：
+**最简单：点一下。**
+
+```powershell
+jolt setup
+```
+
+弹出配置窗口，选预设（OpenAI / DeepSeek / 通义 / Kimi / Ollama）或手填三项：API Key、Base URL、模型名。保存到 `~/.jolt/config.json`。
+
+也可以右键任意 `.jol` 文件 → **配置 Jolt 模型**。
+
+没装图形界面时用终端问答：
+
+```powershell
+jolt setup --cli
+```
+
+看看现在配成什么样了：
+
+```powershell
+jolt config
+```
+
+```
+配置文件（找到的按顺序覆盖，环境变量最高）：
+  [x] C:\Users\你\.jolt\config.json
+  [ ] D:\项目\.jol\config.json
+
+状态:     deepseek-chat @ https://api.deepseek.com/v1
+MODEL:    deepseek-chat
+API_KEY:  已设置
+```
+
+### 配置的优先级
+
+```
+环境变量  >  项目级 .jol/config.json  >  用户级 ~/.jolt/config.json
+```
+
+项目级配置适合团队共享（不放密钥，只放模型名和 Base URL）；密钥放用户级或环境变量，**脚本里永远不含密钥**。
+
+也可以用环境变量临时覆盖：
 
 ```powershell
 $env:JOLT_API_KEY  = "sk-..."                      # 必填
 $env:JOLT_BASE_URL = "https://api.openai.com/v1"   # 任何 OpenAI 兼容服务
 $env:JOLT_MODEL    = "gpt-4o-mini"
 ```
-
-换成 DeepSeek、通义、本地 Ollama，只改 `JOLT_BASE_URL` 和 `JOLT_MODEL`。
 
 ### 跑第一个脚本
 
