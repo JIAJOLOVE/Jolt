@@ -153,7 +153,7 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 
 **类型**：`string` `int` `bool` `file` `list` `object`
 
-**素材种类**：`text` `code` `data` `image` `doc` `bin`
+**素材种类**：`wenben` `code` `data` `image` `office` `bin`
 
 **生成物**：`scw`
 
@@ -393,14 +393,13 @@ put - result to screen
 
 ### 9.0.4 命名规则
 
-所有关键字是英文字母，选择标准按优先级：
+**五条硬规则**：
 
-1. **英文单词够短** → 用英文：`text` `image` `window` `screen` `chart`
-2. **每行都出现的动作** → 用缩写：`sc`（script）`put` `act` `look` `read`
-3. **拼音只在英文撞车时用**：目前没有这种情况
-4. **变量名一律 `[a-z][a-z0-9_]*`**，不许中文——示例里也必须写 ASCII
-
-`wenben` 已废弃，改用 `text`。文件句柄的 `.text` 字段名不受影响（`.text` 是字段访问，`text` 是种类标记，位置不同，不会歧义）。
+1. **英文优先**，够短就用全称：`image` `window` `screen` `point` `chart`
+2. **每行都出现的动词**用缩写：`sc` `put` `act` `look` `read` `shoot`
+3. **拼音只在英文会撞车时用**：`wenben` 而不是 `text`——因为 `text` 和格式后缀 `TXT` 视觉上几乎一样，读代码时一眼分不清哪个是种类、哪个是格式
+4. **种类标记与格式后缀必须明显不同**：`wenben` vs `TXT` ✓、`office` vs `DOCX` ✓、`image` vs `PNG` ✓；反例 `text` vs `TXT` ✗、`doc` vs `DOCX` ✗ 一律改掉
+5. **变量名一律 `[a-z][a-z0-9_]*`**，不许中文——示例里也必须写 ASCII
 
 ### 9.1 语法
 
@@ -433,22 +432,22 @@ sc - "写一篇新能源文章" -> string article
 
 | 标记 | 含义 | 自动识别扩展名 | 送入模型前 |
 |---|---|---|---|
-| `text` | 自然语言文本 | `.txt` `.md` `.rst` `.log` | 原样 |
+| `wenben` | 自然语言文本 | `.txt` `.md` `.rst` `.log` | 原样 |
 | `code` | 源代码 | `.c` `.h` `.cpp` `.py` `.js` `.ts` `.java` `.go` `.rs` `.php` `.sh` `.sql` `.html` `.css` `.lua` | 加代码围栏 + 语言标注 |
 | `data` | 结构化数据 | `.json` `.yaml` `.yml` `.toml` `.xml` `.ini` `.csv` `.tsv` | 压缩空白 |
 | `image` | 图片 | `.png` `.jpg` `.jpeg` `.webp` `.gif` `.bmp` | 视觉输入 |
-| `doc` | 排版文档 | `.pdf` `.docx` `.pptx` `.xlsx` | 抽纯文本 |
+| `office` | 排版文档 | `.pdf` `.docx` `.pptx` `.xlsx` | 抽纯文本 |
 | `bin` | 二进制 / 未知 | 其他 | 不可作素材，报错 |
 
 ### 9.4 格式后缀（全大写）
 
 | 种类 | 可用格式 |
 |---|---|
-| `text` | `TXT` `MD` `RST` `HTML` `LOG` |
+| `wenben` | `TXT` `MD` `RST` `HTML` `LOG` |
 | `code` | `C` `CPP` `CS` `JAVA` `PY` `JS` `TS` `GO` `RS` `PHP` `SH` `SQL` `HTML` `CSS` `LUA` |
 | `data` | `JSON` `YAML` `TOML` `XML` `CSV` `TSV` `INI` |
 | `image` | `PNG` `JPG` `WEBP` `GIF` `BMP` |
-| `doc` | `PDF` `DOCX` `PPTX` `XLSX` |
+| `office` | `PDF` `DOCX` `PPTX` `XLSX` |
 
 格式全大写、变量名全小写，词法上永不相撞。
 
@@ -457,7 +456,7 @@ sc - "写一篇新能源文章" -> string article
 | 情况 | 行为 |
 |---|---|
 | 文件句柄，种类省略 | 按扩展名判定 |
-| 字符串变量，种类省略 | 默认 `text` |
+| 字符串变量，种类省略 | 默认 `wenben` |
 | 种类与扩展名冲突 | `E0623` |
 | 格式省略但可推出 | 自动补全 |
 | 字符串素材 + `code` + 无格式 | `E0625` |
@@ -641,7 +640,7 @@ let
 
 ```ail
 string theme = "新能源城市夜景"
-sc - "配图:midjourney,冷色调" theme text in TXT -> string image_prompt
+sc - "配图:midjourney,冷色调" theme wenben in TXT -> string image_prompt
 put - image_prompt path: "D:\out\prompt.txt"
 ```
 
