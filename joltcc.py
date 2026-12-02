@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Jolt 原生编译器（M1：整数子集）
+Jolt 原生编译器
 
 流程：复用 jolt.py 的 lexer/parser 得到 AST → 自造 x86-64 代码生成 →
 写入可执行内存 → 直接调用。不经过 gcc，不经过 Python 的 exec。
 
-支持：int 变量、算术 + -- * / % & | ^、比较、and/or/not、
-      if/else、for i in a..b、break/continue、put - 整数 to screen。
+运行时只借 Windows 自带的 msvcrt（malloc/strlen/strcpy/sprintf/strtoll），
+不引入任何外部编译器。
+
+当前覆盖（M2.1）：
+    int / string / bool 变量与赋值
+    + -- * / % & | ^        （string 的 + 是拼接）
+    比较、and/or/not         （string 比较用 strcmp）
+    if/else、for i in a..b、break/continue
+    put - 值 to screen       （int 走 %lld，string 走 %s）
+    num(s) / str(v) / len(s)
 
 用法：
     python joltcc.py <file.jol>
@@ -27,7 +35,7 @@ class Emitter:
     def __init__(self):
         self.code = bytearray()
         self.data = bytearray()
-        self.patches = []          # (立即数位置, 种类, 附加信息)
+        self.patches = []          # (位置, 种类, 附加信息)
 
     def b(self, *vals):
         for v in vals:
@@ -55,10 +63,20 @@ class Emitter:
     def mov_rcx_imm(self, v): self.b(0x48, 0xB9); self.i64(v)
     def mov_r11_imm(self, v): self.b(0x49, 0xBB); self.i64(v)
 
+    def mov_rax_imm_patch(self, kind, arg):
+        self.b(0x48, 0xB8)
+        p = self.pos()
+        self.i64(0)
+        self.patches.append((p, kind, arg))
+
     # 寄存器搬动
     def mov_rbx_rax(self):   self.b(0x48, 0x89, 0xC3)
     def mov_rdx_rax(self):   self.b(0x48, 0x89, 0xC2)
     def mov_rax_rdx(self):   self.b(0x48, 0x89, 0xD0)
+    def mov_rcx_rax(self):   self.b(0x48, 0x89, 0xC1)
+    def mov_rcx_rbx(self):   self.b(0x48, 0x89, 0xD9)
+    def mov_rdx_rbx(self):   self.b(0x48, 0x89, 0xDA)
+    def mov_rax_rbx(self):   self.b(0x48, 0x89, 0xD8)
     def xor_eax_eax(self):   self.b(0x31, 0xC0)
     def call_r11(self):      self.b(0x41, 0xFF, 0xD3)
 
@@ -67,6 +85,9 @@ class Emitter:
     def load_rax(self, disp):  self.b(0x48, 0x8B, 0x85); self.i32(disp)
     def store_rbx(self, disp): self.b(0x48, 0x89, 0x9D); self.i32(disp)
     def load_rbx(self, disp):  self.b(0x48, 0x8B, 0x9D); self.i32(disp)
+    def load_rcx(self, disp):  self.b(0x48, 0x8B, 0x8D); self.i32(disp)
+    def load_rdx(self, disp):  self.b(0x48, 0x8B, 0x95); self.i32(disp)
+    def load_r8(self, disp):   self.b(0x4C, 0x8B, 0x85); self.i32(disp)
 
     # 算术
     def add_rax_rbx(self):   self.b(0x48, 0x01, 0xD8)
@@ -78,6 +99,7 @@ class Emitter:
     def cqo(self):           self.b(0x48, 0x99)
     def idiv_rbx(self):      self.b(0x48, 0xF7, 0xFB)
     def neg_rax(self):       self.b(0x48, 0xF7, 0xD8)
+    def add_rax_imm8(self, v): self.b(0x48, 0x83, 0xC0, v & 0xFF)
 
     # 比较
     def test_rax_rax(self):  self.b(0x48, 0x85, 0xC0)
@@ -105,14 +127,18 @@ class Emitter:
     def patch_jump(self, at, target):
         self.code[at:at + 4] = int(target - (at + 4)).to_bytes(4, "little", signed=True)
 
+    # 数据
     def add_data(self, raw):
         off = len(self.data)
         self.data += raw
         return off
 
+    def data_cstr(self, text):
+        return self.add_data(text.encode("utf-8") + b"\x00")
+
 
 # ============================================================
-# 代码生成
+# 运行时函数表（全部来自 Windows 自带的 msvcrt）
 # ============================================================
 
 class CodeGenError(Exception):
@@ -126,11 +152,16 @@ class Compiler:
     def __init__(self):
         self.e = Emitter()
         self.slots = {}
+        self.vartypes = {}
         self.nslots = 0
-        self.for_ub = {}          # id(for_stmt) -> 上界槽位
-        self.loop_stack = []      # {"conts": [...], "breaks": [...]}
-        self.fmt_off = 0
+        self.for_ub = {}
+        self.loop_stack = []
+        self.fmt_int = 0
+        self.fmt_str = 0
+        self.fmt_lld = 0
+        self.frame = 0
 
+    # --- 槽位 ---
     def new_slot(self):
         self.nslots += 1
         return -8 * self.nslots
@@ -140,17 +171,25 @@ class Compiler:
             self.slots[name] = self.new_slot()
         return self.slots[name]
 
+    def temp(self, d):
+        return -8 * (self.nslots + 1 + d)
+
+    # --- 顶层 ---
     def compile(self, stmts):
         e = self.e
         self.collect(stmts)
 
-        ntemp = 12
+        ntemp = 16
         frame = 32 + 8 * (self.nslots + ntemp)
         if frame % 16:
             frame += 16 - frame % 16
         self.frame = frame
 
-        self.fmt_off = e.add_data(b"%lld\n\x00")
+        self.fmt_int = e.data_cstr("%lld\n")
+        self.fmt_str = e.data_cstr("%s\n")
+        self.fmt_lld = e.data_cstr("%lld")
+        self.cstr_true = e.data_cstr("true")
+        self.cstr_false = e.data_cstr("false")
 
         e.push_rbp()
         e.mov_rbp_rsp()
@@ -169,8 +208,10 @@ class Compiler:
         for s in stmts:
             k = s[0]
             if k == "decl":
-                self.slot(s[2])
-            elif k == "assign" or k == "aug":
+                _, typ, name, expr, line = s
+                self.slot(name)
+                self.vartypes[name] = "int" if typ == "bool" else typ
+            elif k in ("assign", "aug"):
                 self.slot(s[1])
             elif k == "block":
                 self.collect(s[1])
@@ -180,13 +221,19 @@ class Compiler:
                     self.collect(s[3])
             elif k == "for":
                 self.slot(s[1])
+                self.vartypes[s[1]] = "int"
                 if s[2]:
                     self.slot(s[2])
                 self.for_ub[id(s)] = self.new_slot()
                 self.collect(s[6])
 
-    def temp(self, d):
-        return -8 * (self.nslots + 1 + d)
+    # --- 调用运行时 ---
+    def call_rt(self, name):
+        e = self.e
+        p = e.pos()
+        e.mov_r11_imm(0)
+        e.patches.append((p + 2, "func", name))
+        e.call_r11()
 
     # --- 语句 ---
     def stmt(self, s):
@@ -212,26 +259,32 @@ class Compiler:
 
         if k == "aug":
             _, name, expr, line = s
+            t = self.vartypes.get(name, "int")
             e.load_rax(self.slots[name])
             e.store_rax(self.temp(0))
             self.expr(expr)
-            e.mov_rbx_rax()
-            e.load_rax(self.temp(0))
-            e.add_rax_rbx()
+            if t == "string":
+                e.store_rax(self.temp(1))
+                self.emit_concat(self.temp(0), self.temp(1), 2)
+            else:
+                e.mov_rbx_rax()
+                e.load_rax(self.temp(0))
+                e.add_rax_rbx()
             e.store_rax(self.slots[name])
             return
 
         if k == "put_screen":
+            t = self.expr_type(s[1])
             self.expr(s[1])
+            if t == "bool":
+                self.emit_bool_to_str()
             e.mov_rdx_rax()
+            fmt = self.fmt_str if t in ("string", "bool") else self.fmt_int
             p = e.pos()
             e.mov_rcx_imm(0)
-            e.patches.append((p + 2, "data", self.fmt_off))
+            e.patches.append((p + 2, "data", fmt))
             e.xor_eax_eax()
-            p2 = e.pos()
-            e.mov_r11_imm(0)
-            e.patches.append((p2 + 2, "printf", None))
-            e.call_r11()
+            self.call_rt("printf")
             return
 
         if k == "if":
@@ -252,7 +305,7 @@ class Compiler:
         if k == "for":
             _, n1, n2, e1, e2, where, body, line = s
             if e2 is not None:
-                raise CodeGenError("M1 只支持 for i in a..b 单集合形式")
+                raise CodeGenError("目前只支持 for i in a..b")
             a, b = e1[1], e1[2]
             self.expr(a)
             e.store_rax(self.slots[n1])
@@ -264,13 +317,13 @@ class Compiler:
             e.load_rax(self.slots[n1])
             e.load_rbx(ub)
             e.cmp_rax_rbx()
-            jend = e.jcc_ph("g")          # i > ub 则结束
+            jend = e.jcc_ph("g")
 
             self.loop_stack.append({"conts": [], "breaks": []})
             self.stmt(("block", body, line))
             frame = self.loop_stack.pop()
 
-            cont_pos = e.pos()             # continue 落到这里（自增前）
+            cont_pos = e.pos()
             for at in frame["conts"]:
                 e.patch_jump(at, cont_pos)
 
@@ -298,7 +351,78 @@ class Compiler:
             self.loop_stack[-1]["conts"].append(e.jmp_ph())
             return
 
-        raise CodeGenError(f"M1 未实现的语句: {k}")
+        raise CodeGenError(f"未实现的语句: {k}")
+
+    # --- 类型推断 ---
+    def expr_type(self, x):
+        k = x[0]
+        if k == "num":
+            return "int"
+        if k == "str":
+            return "string"
+        if k == "var":
+            return self.vartypes.get(x[1], "int")
+        if k == "neg":
+            return "int"
+        if k == "cmp":
+            return "bool"
+        if k in ("not", "and", "or"):
+            return "bool"
+        if k == "bin":
+            op = x[1]
+            if op == "+":
+                if self.expr_type(x[2]) == "string" or self.expr_type(x[3]) == "string":
+                    return "string"
+            return "int"
+        if k == "call":
+            name = x[1]
+            if name == "str":
+                return "string"
+            return "int"
+        return "int"
+
+    # --- 字符串拼接：a ++ b 放在 temp(a)、temp(b)，结果在 rax ---
+    def emit_concat(self, ta, tb, d):
+        e = self.e
+        tlen = self.temp(d)
+
+        e.load_rax(ta)
+        e.mov_rcx_rax()
+        self.call_rt("strlen")
+        e.store_rax(tlen)
+
+        e.load_rax(tb)
+        e.mov_rcx_rax()
+        self.call_rt("strlen")
+
+        e.mov_rbx_rax()
+        e.load_rax(tlen)
+        e.add_rax_rbx()
+        e.add_rax_imm8(1)
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.mov_rbx_rax()
+
+        e.mov_rcx_rbx()
+        e.load_rdx(ta)
+        self.call_rt("strcpy")
+
+        e.mov_rcx_rbx()
+        e.load_rdx(tb)
+        self.call_rt("strcat")
+
+        e.mov_rax_rbx()
+
+    # bool（0/1 在 rax）转成 "true"/"false" 的 char* 放回 rax
+    def emit_bool_to_str(self):
+        e = self.e
+        e.test_rax_rax()
+        jz = e.jcc_ph("e")
+        e.mov_rax_imm_patch("data", self.cstr_true)
+        jend = e.jmp_ph()
+        e.patch_jump(jz, e.pos())
+        e.mov_rax_imm_patch("data", self.cstr_false)
+        e.patch_jump(jend, e.pos())
 
     # --- 表达式 ---
     def expr(self, x, d=0):
@@ -309,11 +433,25 @@ class Compiler:
             e.mov_rax_imm(x[1])
             return
 
+        if k == "str":
+            off = e.data_cstr(x[1])
+            e.mov_rax_imm_patch("data", off)
+            return
+
         if k == "bin":
             op = x[1]
+            t = self.expr_type(x)
             self.expr(x[2], d)
+            if self.expr_type(x[2]) == "bool":
+                self.emit_bool_to_str()
             e.store_rax(self.temp(d))
             self.expr(x[3], d + 1)
+            if op == "+" and t == "string":
+                if self.expr_type(x[3]) == "bool":
+                    self.emit_bool_to_str()
+                e.store_rax(self.temp(d + 1))
+                self.emit_concat(self.temp(d), self.temp(d + 1), d + 2)
+                return
             e.mov_rbx_rax()
             e.load_rax(self.temp(d))
             if op == "+":
@@ -335,8 +473,14 @@ class Compiler:
                 e.or_rax_rbx()
             elif op == "^":
                 e.xor_rax_rbx()
+            elif op == "<<":
+                e.mov_rcx_rbx()
+                e.b(0x48, 0xD3, 0xE0)      # shl rax, cl
+            elif op == ">>":
+                e.mov_rcx_rbx()
+                e.b(0x48, 0xD3, 0xF8)      # sar rax, cl
             else:
-                raise CodeGenError(f"M1 不支持运算符 {op}")
+                raise CodeGenError(f"不支持的运算符 {op}")
             return
 
         if k == "neg":
@@ -353,9 +497,23 @@ class Compiler:
 
         if k == "cmp":
             op = x[1]
+            ta = self.expr_type(x[2])
+            tb = self.expr_type(x[3])
             self.expr(x[2], d)
             e.store_rax(self.temp(d))
             self.expr(x[3], d + 1)
+            if ta == "string" and tb == "string":
+                if op not in ("==", "!="):
+                    raise CodeGenError("字符串只支持 == / !=")
+                e.mov_rbx_rax()
+                e.load_rax(self.temp(d))
+                e.mov_rcx_rax()
+                e.mov_rdx_rbx()
+                self.call_rt("strcmp")
+                e.b(0x83, 0xF8, 0x00)          # cmp eax, 0
+                e.setcc_al(CMP_CC[op])
+                e.movzx_eax_al()
+                return
             e.mov_rbx_rax()
             e.load_rax(self.temp(d))
             e.cmp_rax_rbx()
@@ -400,7 +558,46 @@ class Compiler:
             e.patch_jump(jend, e.pos())
             return
 
-        raise CodeGenError(f"M1 未实现的表达式: {k}")
+        if k == "call":
+            name = x[1]
+            args = x[2]
+            if name == "num":
+                self.expr(args[0], d)
+                e.mov_rcx_rax()
+                e.mov_rax_imm(0)
+                e.mov_rdx_rax()
+                e.mov_rax_imm(10)
+                e.b(0x49, 0x89, 0xC0)      # mov r8, rax
+                self.call_rt("strtoll")
+                return
+            if name == "str":
+                self.expr(args[0], d)
+                if self.expr_type(args[0]) == "bool":
+                    self.emit_bool_to_str()
+                    return
+                e.store_rax(self.temp(d))
+                e.mov_rax_imm(32)
+                e.mov_rcx_rax()
+                self.call_rt("malloc")
+                e.mov_rbx_rax()
+                e.mov_rcx_rbx()
+                e.b(0x48, 0xBA)                # mov rdx, imm64
+                p = e.pos()
+                e.i64(0)
+                e.patches.append((p, "data", self.fmt_lld))
+                e.load_r8(self.temp(d))
+                e.xor_eax_eax()
+                self.call_rt("sprintf")
+                e.mov_rax_rbx()
+                return
+            if name == "len":
+                self.expr(args[0], d)
+                e.mov_rcx_rax()
+                self.call_rt("strlen")
+                return
+            raise CodeGenError(f"未实现的函数 {name}")
+
+        raise CodeGenError(f"未实现的表达式 {k}")
 
 
 # ============================================================
@@ -416,7 +613,25 @@ MEM_COMMIT_RESERVE = 0x3000
 PAGE_EXECUTE_READWRITE = 0x40
 
 MSVCRT = ctypes.CDLL("msvcrt")
-PRINTF = ctypes.cast(MSVCRT.printf, ctypes.c_void_p).value
+
+# msvcrt 里 64 位整数解析叫 _strtoi64，不是 strtoll
+ALIASES = {
+    "strtoll": ("_strtoi64", "strtol"),
+    "sprintf": ("sprintf", "_sprintf"),
+}
+
+FUNCS = {}
+for _name in ("printf", "malloc", "free", "strlen", "strcmp",
+              "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc"):
+    _cands = ALIASES.get(_name, (_name,))
+    for _cand in _cands:
+        try:
+            FUNCS[_name] = ctypes.cast(getattr(MSVCRT, _cand), ctypes.c_void_p).value
+            break
+        except AttributeError:
+            continue
+    else:
+        raise OSError(f"msvcrt 缺少函数: {_name}")
 
 
 def compile_and_run(path, dump=False):
@@ -436,14 +651,18 @@ def compile_and_run(path, dump=False):
         print(f"code {code_len} bytes  frame {cg.frame}")
         print("  " + head + (" ..." if code_len > 96 else ""))
 
-    # 先分配，知道基址后再回填立即数
     total = code_len + len(data)
     buf = KERNEL32.VirtualAlloc(None, total, MEM_COMMIT_RESERVE, PAGE_EXECUTE_READWRITE)
     if not buf:
         raise OSError("VirtualAlloc 失败")
 
     for at, kind, arg in cg.e.patches:
-        value = (buf + code_len + arg) if kind == "data" else PRINTF
+        if kind == "data":
+            value = buf + code_len + arg
+        elif kind == "func":
+            value = FUNCS[arg]
+        else:
+            raise AssertionError(kind)
         code[at:at + 8] = int(value & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")
 
     ctypes.memmove(buf, bytes(code), code_len)

@@ -1,0 +1,25 @@
+string s = "hello"
+string t = " world"
+put - s + t to screen
+
+int n = num("42")
+put - n + 8 to screen
+put - str(n * 2) to screen
+put - len(s + t) to screen
+
+string u = "ab"
+u += "cd"
+put - u to screen
+
+if s == "hello" {
+    put - "eq ok" to screen
+}
+if s != t {
+    put - "ne ok" to screen
+}
+
+int k = 0
+for i in 1..5 {
+    k += i
+}
+put - str(k) + "!" to screen
