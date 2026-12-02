@@ -1,0 +1,24 @@
+// 冒泡排序 —— 覆盖两层循环、下标赋值、临时变量交换
+list[int] a = []
+a += 5
+a += 2
+a += 9
+a += 1
+a += 7
+a += 3
+
+int n = len(a)
+put - "排序前： " + join(a, ", ") to screen
+
+for i in 1..n {
+    int limit = n - i
+    for j in 1..limit {
+        if a[j] > a[j + 1] {
+            int tmp = a[j]
+            a[j] = a[j + 1]
+            a[j + 1] = tmp
+        }
+    }
+}
+
+put - "排序后： " + join(a, ", ") to screen

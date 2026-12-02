@@ -84,6 +84,7 @@ let
 | 能力 | 状态 |
 |---|---|
 | 声明 `string` `int` `float` `bool` `file` `list[T]` | ✅ |
+| 下标赋值 `a[i] = v` | ✅ |
 | 表达式 `+ - * / %`、比较、`and or not`、括号、索引、字段 | ✅ |
 | 内建函数 23 个 | ✅ |
 | `if` / `else` | ✅ |
@@ -177,6 +178,8 @@ tests/
   run_tests.py       自动比对
 examples/
   report.jol         端到端示例：扫描 + 统计 + 写报告
+  99.jol             九九乘法表
+  bubble.jol         冒泡排序（两层循环 + 交换）
 ```
 
 ---

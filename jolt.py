@@ -303,6 +303,18 @@ class Parser:
             e = self.expr()
             return ("aug", name, e, t.line)
 
+        # 下标赋值: xs[2] = 值
+        if t.kind == TK_NAME and self.peek(1).val == "[":
+            name = self.next().val
+            idxs = []
+            while self.at("["):
+                self.next()
+                idxs.append(self.expr())
+                self.expect("]")
+            self.expect("=")
+            val = self.expr()
+            return ("index_set", name, idxs, val, t.line)
+
         raise JoltError("E0101", f"无法解析的语句起始: {t.val!r}", t.line)
 
     def declaration(self):
@@ -733,6 +745,21 @@ class Interp:
             env.declare(name, val, line)
             return
 
+        if k == "index_set":
+            _, name, idxs, e, line = s
+            cur = env.get(name, line)
+            for i in range(len(idxs) - 1):
+                cur = self.index_get(cur, self.eval(idxs[i], env), line)
+            last = self.eval(idxs[-1], env)
+            if not isinstance(cur, list):
+                raise JoltError("E0301", f"不能索引 {typename(cur)}", line)
+            if not isinstance(last, int) or isinstance(last, bool):
+                raise JoltError("E0301", "索引必须是整数", line)
+            if last < 1 or last > len(cur):
+                raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
+            cur[last - 1] = self.eval(e, env)
+            return
+
         if k == "aug":
             _, name, e, line = s
             old = env.get(name, line)
@@ -949,15 +976,7 @@ class Interp:
         if k == "wild":
             return self.eval(e[1], env)
         if k == "index":
-            base = self.eval(e[1], env)
-            idx = self.eval(e[2], env)
-            if not isinstance(idx, int) or isinstance(idx, bool):
-                raise JoltError("E0301", "索引必须是整数", 0)
-            if not isinstance(base, list):
-                raise JoltError("E0301", f"不能索引 {typename(base)}", 0)
-            if idx < 1 or idx > len(base):
-                raise JoltError("E0304", f"索引越界 {idx}（长度 {len(base)}）", 0)
-            return base[idx - 1]
+            return self.index_get(self.eval(e[1], env), self.eval(e[2], env), 0)
         if k == "field":
             base = self.eval(e[1], env)
             name = e[2]
@@ -971,6 +990,15 @@ class Interp:
             return self.call_builtin(e[1], e[2], e[3], env)
 
         raise JoltError("E0101", f"未知表达式 {k}", 0)
+
+    def index_get(self, base, idx, line):
+        if not isinstance(idx, int) or isinstance(idx, bool):
+            raise JoltError("E0301", "索引必须是整数", line)
+        if not isinstance(base, list):
+            raise JoltError("E0301", f"不能索引 {typename(base)}", line)
+        if idx < 1 or idx > len(base):
+            raise JoltError("E0304", f"索引越界 {idx}（长度 {len(base)}）", line)
+        return base[idx - 1]
 
     def eval_cmp(self, op, a, b):
         if op == "==":
