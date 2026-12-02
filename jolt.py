@@ -206,6 +206,7 @@ def unquote(s):
 
 TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map"}
 LIST_INNER = {"string", "int", "float", "bool", "file", "object", "map"}
+KINDS = {"wenben", "code", "data", "image", "office", "bin"}
 
 
 class Parser:
@@ -365,6 +366,16 @@ class Parser:
             while self.at("+"):
                 self.next()
                 mats.append(self.postfix())
+
+        kind = None
+        lang = None
+        t = self.peek()
+        if t.kind == TK_NAME and t.val in KINDS and self.peek(1).val in ("->", "in"):
+            kind = self.next().val
+            if self.at("in"):
+                self.next()
+                lang = self.expect_name().val
+
         self.expect("->")
         typ = self.output_type()
 
@@ -376,7 +387,7 @@ class Parser:
         if self.at("@"):
             self.next()
             role = self.expect_name().val
-        return ("sc", desc, mats, typ, name, role, line)
+        return ("sc", desc, mats, typ, name, role, line, kind, lang)
 
     def output_type(self):
         t = self.peek()
@@ -389,6 +400,12 @@ class Parser:
                     raise JoltError("E0102", "枚举取值必须是字符串", s.line)
                 vals.append(s.val)
             return ("enum", vals)
+        if t.kind == TK_NAME and t.val == "list":
+            self.next()
+            self.expect("[")
+            inner = self.expect_name().val
+            self.expect("]")
+            return ("list", inner)
         if t.kind == TK_NAME and t.val in ("string", "int", "float", "bool"):
             self.next()
             return t.val
@@ -920,8 +937,7 @@ def to_str(v):
 # 作用域
 # ============================================================
 
-KIND_BY_EXT = {
-    ".txt": "wenben", ".md": "wenben", ".rst": "wenben", ".log": "wenben",
+KIND_BY_EXT = {    ".txt": "wenben", ".md": "wenben", ".rst": "wenben", ".log": "wenben",
     ".c": "code", ".h": "code", ".cpp": "code", ".py": "code", ".js": "code",
     ".ts": "code", ".java": "code", ".go": "code", ".rs": "code", ".sh": "code",
     ".sql": "code", ".html": "code", ".css": "code", ".lua": "code",
@@ -933,14 +949,21 @@ KIND_BY_EXT = {
 }
 
 
-def material_of(v):
-    """把素材值转成 (种类, 文本)；文件句柄按扩展名判种类"""
+def material_of(v, kind=None, lang=None):
+    """把素材值转成 (种类, 文本)；显式 kind 优先，否则按扩展名判"""
     if hasattr(v, "read") and hasattr(v, "ext"):
         ext = (v.ext or "").lower()
-        return (KIND_BY_EXT.get(ext, "wenben"), v.read())
+        k = kind or KIND_BY_EXT.get(ext, "wenben")
+        return (k, v.read())
     if isinstance(v, list):
-        return (None, "\n".join(str(x) for x in v))
-    return (None, str(v))
+        parts = []
+        for x in v:
+            if hasattr(x, "read") and hasattr(x, "path"):
+                parts.append(f"--- {x.path} ---\n{x.read()}")
+            else:
+                parts.append(str(x))
+        return (kind, "\n".join(parts))
+    return (kind, str(v))
 
 
 def run_sc(desc, materials, typ, role, line):
@@ -1252,15 +1275,15 @@ class Interp:
             return _mount
 
         if k == "sc":
-            _, desc, mats, typ, name, role, line = s
+            _, desc, mats, typ, name, role, line, kind, lang = s
             mat_fns = [self.compile_expr(m) for m in mats]
 
             def _sc(env):
                 vals = [fn(env) for fn in mat_fns]
-                materials = [material_of(v) for v in vals]
+                materials = [material_of(v, kind, lang) for v in vals]
                 res = run_sc(desc, materials, typ, role, line)
                 if name:
-                    t = "string" if isinstance(typ, tuple) else typ
+                    t = None if isinstance(typ, tuple) else typ
                     env.declare(name, res, line, typ=t)
             return _sc
 

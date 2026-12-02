@@ -74,6 +74,8 @@ def mock_value(typ, desc):
     """离线模式按类型造一个确定值"""
     if isinstance(typ, tuple) and typ[0] == "enum":
         return typ[1][0]
+    if isinstance(typ, tuple) and typ[0] == "list":
+        return []
     if typ == "int":
         return 0
     if typ == "float":
@@ -86,6 +88,8 @@ def mock_value(typ, desc):
 def type_hint(typ):
     if isinstance(typ, tuple) and typ[0] == "enum":
         return "必须是以下之一：" + " | ".join(json.dumps(v) for v in typ[1])
+    if isinstance(typ, tuple) and typ[0] == "list":
+        return f"字符串数组，形如 [\"...\", \"...\"]，元素类型 {typ[1]}"
     return {
         "string": "字符串",
         "int": "整数",
@@ -132,6 +136,10 @@ def coerce(value, typ):
         if not isinstance(value, str) or value not in typ[1]:
             raise ValueError(f"取值 {value!r} 不在允许集合 {typ[1]} 内")
         return value
+    if isinstance(typ, tuple) and typ[0] == "list":
+        if not isinstance(value, list):
+            raise ValueError(f"期望数组，模型给了 {type(value).__name__}")
+        return [coerce(v, typ[1]) for v in value]
     if typ == "string":
         if isinstance(value, (dict, list)):
             return json.dumps(value, ensure_ascii=False)

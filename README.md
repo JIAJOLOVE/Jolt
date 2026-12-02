@@ -1,232 +1,214 @@
 # Jolt
 
-**唤醒 Deep Sleep** —— 用结构化代码替代冗长提示词的语言。
+**唤醒 Deep Sleep 的 AI 流水线脚本语言。**
 
-AI 在这里只是一个原语，不是运行方式。能用代码算出来的，一律不调模型。
-
-```
-.jol 文件  =  一个程序
-```
+一行代码 = 一次 AI 调用 + 一个带类型的值。没有胶水代码，没有提示词工程，没有解析 JSON 的三十行。
 
 ---
 
-## 快速开始
+## 为什么发明它
 
-```bash
-python jolt.py examples/report.jol
+用 Python 调一次 AI，你得写这些：
+
+```python
+import os, json
+from openai import OpenAI
+
+client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])
+
+resp = client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=[
+        {"role": "system", "content": "你是代码审查助手，只输出 JSON，字段 issues 是字符串数组。"},
+        {"role": "user", "content": "分析这段 C 代码的安全问题：\n" + source},
+    ],
+    response_format={"type": "json_object"},
+)
+
+data = json.loads(resp.choices[0].message.content)
+issues = data.get("issues", [])
+if not isinstance(issues, list):
+    raise RuntimeError("模型又不听话了")
 ```
 
-输出：
+**二十行胶水，只为了「让模型看一眼这段代码」。**
 
-```
-报告已生成，命中 2 个文件
-```
-
-并生成 `examples/report.txt`：
-
-```
-a.c : 2 处
-c.py : 1 处
-```
-
-零次 API 调用，毫秒级，结果确定可复算。
-
-不想敲命令也行，三种零输入的方式：
-
-- **右键任意 `.jol` → 用 Jolt 运行**（Win11 需先点「显示更多选项」）
-- **VS Code 里点 ▶** 或 `Ctrl+Alt+R`
-- **把 `.jol` 拖到 `jolt-run.cmd` 上**
-
----
-
-## 在 VS Code 里直接跑
-
-三条路任选，都不需要编译器、不需要构建步骤：
-
-| 方式 | 操作 | 前置 |
-|---|---|---|
-| **编辑器 ▶ 按钮 / `Ctrl+Alt+R`** | 一键运行当前 `.jol` | 已装 Jolt 扩展 |
-| **Code Runner**（`Ctrl+Alt+N`） | 右键 Run Code | 已装 Code Runner |
-| **`Ctrl+Shift+B`** | 运行当前文件（默认构建任务） | 零安装 |
-
-装了 Jolt 扩展后还会有：
-
-- `.jol` 语法高亮（关键字、类型、内建函数、字符串插值、`@角色`、文件字段）
-- 代码片段：`for` `forw` `forz` `forn` `if` `ife` `mount` `puts` `putf` `sc`
-- `//` 行注释、括号自动闭合、`{}` 缩进
-
-`.github/copilot-instructions.md` 里写了完整的 Jolt 语法约定，Copilot Chat 会读它。
-`put` / `sc` 后面的 `-` 是必写的，漏了会报 `E0102` 并直接告诉你正确写法。
-
-扩展是零构建的纯 JSON + JS，源码在 `editors/vscode/`。安装方式（项目自带的 `jolt.cmd` 已自动处理）：
-
-```powershell
-Copy-Item editors\vscode "$env:USERPROFILE\.vscode\extensions\jiajolove.jolt-0.1.0" -Recurse -Force
-```
-
-装完 **Reload Window** 生效。卸载就是删掉那个目录。
-
----
-
-## Hello World
+Jolt 里是这一行：
 
 ```ail
-let
-{
-    put - "Hello World" to screen
+sc - "分析:安全" 源码 code in C -> list[string] 问题
+```
+
+### 两个核心痛点
+
+**① 胶水代码淹没意图。** 上面那二十行里，真正表达「要做什么」的只有一句话，其余全是请求构造、格式约定、结果校验。
+
+**② 提示词在烧 Token。** 每次调用都要把「你是代码审查助手」「只输出 JSON」「字段叫 issues」重述一遍；多轮对话更是把整段历史重放。这些字都要付费，而且每多一个字，模型跑偏的概率就多一分。
+
+Jolt 的做法：**能用代码算出来的，绝不交给模型。** 类型即契约——`list[string]` 就是说「给我字符串数组」，怎么返回、怎么校验，由语言负责，不写进提示词。
+
+---
+
+## 三行演示
+
+```ail
+mount_dir - src - *.c - recursive -> array F
+
+sc - "分析:安全,一句话" F[*][*] code in C -> list[string] 问题
+
+put - 问题 path: "report.txt"
+```
+
+扫目录 → 让 AI 逐个文件看 → 写报告。
+
+三行里没有一行是请求构造、没有一行是 JSON 解析、没有一行是重试逻辑。
+
+---
+
+## 安装
+
+需要 **Python 3.8+**，无第三方依赖。
+
+```powershell
+git clone https://github.com/JIAJOLOVE/Jolt
+cd Jolt
+```
+
+把仓库目录加进 `PATH`（Windows 上用仓库里的 `jolt.cmd`）：
+
+```powershell
+$env:Path += ";D:\你的路径\Jolt"
+```
+
+### 配置模型
+
+全部走环境变量，**脚本里不含任何密钥**：
+
+```powershell
+$env:JOLT_API_KEY  = "sk-..."                      # 必填
+$env:JOLT_BASE_URL = "https://api.openai.com/v1"   # 任何 OpenAI 兼容服务
+$env:JOLT_MODEL    = "gpt-4o-mini"
+```
+
+换成 DeepSeek、通义、本地 Ollama，只改 `JOLT_BASE_URL` 和 `JOLT_MODEL`。
+
+### 跑第一个脚本
+
+```powershell
+jolt examples\hello.jol
+```
+
+`hello.jol` 的全部内容：
+
+```ail
+sc - "翻译:zh>en" "今天天气很好" -> string english
+
+put - english to screen
+```
+
+### 没有密钥也能跑
+
+不配 `JOLT_API_KEY` 时自动进入**离线 mock 模式**：按输出类型造一个确定的值，脚本能端到端跑通、测试能断言。
+
+```
+> jolt examples\hello.jol
+[mock]
+```
+
+想强制离线：`$env:JOLT_MOCK = "1"`。
+
+---
+
+## 语言长什么样
+
+**声明带类型，值不会跑偏：**
+
+```ail
+string 名字 = "jolt"
+int 数量 = 42
+list[int] 数值 = [3, 1, 2]
+map 表 = {}
+```
+
+**AI 调用是一等语句，不是函数调用：**
+
+```ail
+sc - "判断情感" 评论文本 -> "positive"|"negative"|"neutral" 情感
+
+if 情感 == "negative" {
+    put - "需要人工复核" to screen
 }
 ```
 
+**能算的绝不调模型：**
+
+```ail
+list[int] 排序后 = sort(数值)
+int 总数 = 0
+for x in 排序后 { 总数 += x }
+```
+
 ---
 
-## v0.1.0 支持范围
+## 现在能跑什么
 
 | 能力 | 状态 |
 |---|---|
-| 声明 `string` `int` `float` `bool` `file` `list[T]` `map` | ✅ |
-| 下标赋值 `a[i] = v` | ✅ |
-| 表达式 `+ -- * / %`、比较、`and or not`、`& \| ^ << >>`、括号、索引、字段 | ✅ |
-| 内建函数 23 个 | ✅ |
-| `if` / `else` | ✅ |
-| `for ... in`、`where`、并行、`1..n`、`break`、`continue` | ✅ |
-| `mount_dir`（` - ` 分隔、`recursive`、`order`） | ✅ |
-| `put ... to screen` / `put ... path:` / `commit` | ✅ |
-| 字符串插值 `{var}` | ✅ |
-| `sc`（AI 调用）、`scw` | ❌ v0.2 |
-| `object` / 枚举 | ❌ v0.2 |
+| `sc` 调用（任意 OpenAI 兼容服务） | ✅ |
+| 类型校验与强制转换 | ✅ |
+| `read` / `put` 文件读写 | ✅ |
+| `mount_dir` 目录挂载 | ✅ |
+| `list` / `map` / `sort` | ✅ |
+| `include` + `macro` 头文件 | ✅ |
+| 原生机器码编译器（`joltcc.py`） | ✅ 算法子集 |
+| `look` / `shoot` 视觉 | 规划中 |
+| `act` 键鼠操作 | 规划中 |
 
 ---
 
-## 语法速览
+## 两个执行后端
 
-```ail
-// 声明
-int total = 0
-string name = "Jolt"
-list[string] lines = []
+| | 命令 | 说明 |
+|---|---|---|
+| 解释器 | `jolt script.jol` | 全部语言特性 |
+| 编译器 | `python joltcc.py script.jol` | 直接生成 x86-64 机器码 |
 
-// 挂载：参数用 - 分隔
-mount_dir - fixture - *.c - recursive - order -> array F
+编译器不做解释——它把脚本编译成机器码，写入可执行内存后直接调用。三道算法真题实测：
 
-// 遍历
-for f in F[*][*] where endswith(f.name, ".c") {
-    int n = count(f.text, "TODO")
-    if not n { continue }        // 布尔位置：0 为假，非 0 为真
-    total += n
-}
-
-// 并行遍历
-for f, t in F[*][*], tags { ... }
-
-// 计数循环（闭区间）
-for i in 1..10 { ... }
-
-// 输出
-put - "Hello World" to screen
-put - lines path: "report.txt"
-```
-
-### 内建函数
-
-`len` `count` `startswith` `endswith` `split` `join` `upper` `lower` `trim` `replace`
-`read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad`
-`sort` `reverse` `slice` `sum` `avg` `index` `input` `input_all` `split_ws`
-`has` `keys` `values`
-
-`count` 兼作存在判断 —— 布尔位置非 0 为真，所以不用写 `> 0`。
-
-### 列表
-
-```ail
-list[int] nums = [5, 2, 9, 1]
-join(sort(nums), ", ")        // 1, 2, 5, 9
-join(reverse(nums), ", ")     // 1, 9, 2, 5
-join(slice(nums, 2, 3), ", ") // 2, 9
-str(sum(nums))                // 17
-str(avg(nums))                // 4.25
-str(index(nums, 9))           // 3
-str(min(nums)) + " " + str(max(nums))   // 1 9
-```
-
-### 数值
-
-```ail
-int n = 7
-float x = 2.0
-
-put - str(n / 2) to screen      // 3    两个整数 = 整除，向零截断
-put - str(n / x) to screen      // 3.5  有 float = 真除法
-put - str(sqrt(9.0)) to screen  // 3.0
-```
+| 题目 | 解释器 | 原生 | 倍数 |
+|---|---|---|---|
+| 位与子序列 n=1e5 | 11.581s | **0.319s** | 36× |
+| 能量宝石 N=5e5 | 1.997s | **0.332s** | 6× |
+| 瓶子 n=Q=1e5 | 0.675s | **0.330s** | 2× |
 
 ---
 
 ## 测试
 
-```bash
-python tests/run_tests.py
+```powershell
+python tests\run_tests.py    # 19 个解释器用例
+python tools\check_jit.py    # 编译器 vs 解释器逐字节对拍
 ```
-
-```
-PASS t01_hello.jol
-PASS t02_basics.jol
-PASS t03_scan.jol
-PASS t04_filter.jol
-PASS t05_loops.jol
-PASS t06_interp.jol
-
-6/6 passed
-```
-
----
-
-## 目录
-
-```
-jolt.py              解释器（单文件，零依赖）
-spec/                语言规范与测试设计
-  ail-v0.06.md       规范 v1.0（文件名沿革，内容为 v1.0）
-  ail-tests-v1.md    测试设计 T01–T12
-tests/
-  *.jol              可运行测试
-  fixture/           测试夹具（a.c / b.c / c.py）
-  run_tests.py       自动比对
-examples/
-  report.jol         端到端示例：扫描 + 统计 + 写报告
-  99.jol             九九乘法表
-  bubble.jol         冒泡排序（手写）
-  algo\              fizzbuzz / 素数筛 / 斐波那契 / 二分查找 / 瓶子问题
-```
-
----
-
-## 设计约束
-
-| # | 约束 | 表现 |
-|---|---|---|
-| C1 | 自造构造越少越好 | 控制流只用 `for in where if else break continue` |
-| C2 | 成本静态可见 | 折叠行显示调用数 × 预估 token |
-| C3 | 没有 `while` | 迭代数未知 ⇒ 成本不可估 |
-| C4 | 写错编译期死 | 类型、保留字、嵌套、覆盖写 |
-| C5 | 原语最小化 | 不做 `pick` / `join` / `map` / `filter` |
-| C6 | 类型即契约 | `sc` 输出进 Schema 并校验 |
 
 ---
 
 ## 路线图
 
-- **v0.1.0** ✅ 纯本地代码内核（当前）
-- **v0.2.0** `sc` + `scw`：描述符、素材种类、结构化输出、批量调用
-- **v0.3.0** 缓存 `.jol-cache/`、预算中止、`--plan` / `--dry`
-- **v0.4.0** 编辑器支持：折叠行、diff 预览
+- **M1** 整数子集与原生编译链路 ✅
+- **M2** 字符串、列表、哈希表、输入解析 ✅
+- **M3** 文件 I/O、目录挂载、宏与头文件 ✅
+- **M4** `sc` 接入层 ✅
+- **M5** `look` / `shoot` 视觉，`act` 键鼠
+- **M6** 标准头文件库（`std/gui`、`std/text`、`std/file`）
 
 ---
 
-## 不做什么
+## 设计原则
 
-函数 / 宏 / 类、`while`、null / 泛型、网络 / 时间 / 随机 / 正则、并行执行、模块 / import、块注释。
-
-刻意排除，不是遗漏。
+1. **代码优先** —— 能用代码算出来的，禁止调模型
+2. **类型即契约** —— 输出类型就是 schema，校验由语言负责，不写进提示词
+3. **取永远免费，看永远计费** —— `read` / `shoot` 不花 Token，`sc` / `look` 才花
+4. **每一步写死在代码里** —— 不做多轮对话，不做自主智能体
 
 ---
 
