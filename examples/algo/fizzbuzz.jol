@@ -1,0 +1,12 @@
+// FizzBuzz —— if / else if / else 链
+for i in 1..15 {
+    if i % 15 == 0 {
+        put -- "FizzBuzz" to screen
+    } else if i % 3 == 0 {
+        put -- "Fizz" to screen
+    } else if i % 5 == 0 {
+        put -- "Buzz" to screen
+    } else {
+        put -- str(i) to screen
+    }
+}

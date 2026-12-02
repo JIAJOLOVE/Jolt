@@ -23,7 +23,7 @@ D:\t\c.py     48 字节   含 1 处 TODO
 ```ail
 let
 {
-    put - "Hello World" to screen
+    put -- "Hello World" to screen
 }
 ```
 ```
@@ -39,24 +39,24 @@ let
 {
     int a = 17
     int b = 5
-    put - str(a / b) + " " + str(a % b) to screen
+    put -- str(a / b) + " " + str(a % b) to screen
 
     string s = "  Hello TODO TODO  "
     string t = trim(s)
 
-    put - t + " | " + str(len(t)) to screen
-    put - str(count(t, "TODO")) to screen
-    put - replace(t, "TODO", "DONE") to screen
-    put - upper("abc") + lower("DEF") to screen
+    put -- t + " | " + str(len(t)) to screen
+    put -- str(count(t, "TODO")) to screen
+    put -- replace(t, "TODO", "DONE") to screen
+    put -- upper("abc") + lower("DEF") to screen
 
     list[string] parts = split("a,b,c", ",")
-    put - str(len(parts)) + " -> " + join(parts, "|") to screen
+    put -- str(len(parts)) + " -> " + join(parts, "|") to screen
 
     bool ok = count(t, "TODO") and not endswith(t, "X")
-    put - str(ok) to screen
+    put -- str(ok) to screen
 
-    put - str(num("42") + num("8")) to screen
-    put - str(exists("D:\t\a.c")) to screen
+    put -- str(num("42") + num("8")) to screen
+    put -- str(exists("D:\t\a.c")) to screen
 }
 ```
 ```
@@ -78,7 +78,7 @@ true
 ## T03 遍历、统计、continue
 
 ```ail
-mount_dir - D:\t\ - * - recursive - order -> array F
+mount_dir -- D:\t\ -- * -- recursive -- order -> array F
 
 let
 {
@@ -87,9 +87,9 @@ let
         int n = count(f.text, "TODO")
         if not n { continue }
         total += n
-        put - f.name + "    " + str(n) + " 处" to screen
+        put -- f.name + "    " + str(n) + " 处" to screen
     }
-    put - "合计 " + str(total) + " 处" to screen
+    put -- "合计 " + str(total) + " 处" to screen
 }
 ```
 ```
@@ -104,17 +104,17 @@ c.py    1 处
 ## T04 过滤与并行遍历
 
 ```ail
-mount_dir - D:\t\ - * - order -> array F
+mount_dir -- D:\t\ -- * -- order -> array F
 list[string] tags = split("甲,乙,丙", ",")
 
 let
 {
     for f in F[*][*] where startswith(f.name, "a") {
-        put - "过滤：" + f.name to screen
+        put -- "过滤：" + f.name to screen
     }
 
     for f, t in F[*][*], tags {
-        put - t + " → " + f.name + "  (" + f.ext + ")" to screen
+        put -- t + " → " + f.name + "  (" + f.ext + ")" to screen
     }
 }
 ```
@@ -135,14 +135,14 @@ let
     for i in 1..10 {
         if i % 2 == 0 { continue }
         if i > 7 { break }
-        put - str(i) to screen
+        put -- str(i) to screen
     }
 
     for i in 1..3 {
         if i == 2 {
-            put - "二" to screen
+            put -- "二" to screen
         } else {
-            put - "第 " + str(i) + " 个" to screen
+            put -- "第 " + str(i) + " 个" to screen
         }
     }
 }
@@ -166,9 +166,9 @@ let
 {
     string src = read("D:\t\a.c")
 
-    sc - "分析:安全" src code in C -> string report
+    sc -- "分析:安全" src code in C -> string report
 
-    put - scw to screen
+    put -- scw to screen
 }
 ```
 ```
@@ -181,14 +181,14 @@ let
 ## T07 批量调用 + scw 进 for 头
 
 ```ail
-mount_dir - D:\t\ - *.c - order -> array F
+mount_dir -- D:\t\ -- *.c -- order -> array F
 
 let
 {
-    sc - "摘要:一句话" F[*][*] code in C @coder -> list[string] lines
+    sc -- "摘要:一句话" F[*][*] code in C @coder -> list[string] lines
 
     for f, l in F[*][*], scw {
-        put - f.name + "：" + l to screen
+        put -- f.name + "：" + l to screen
     }
 }
 ```
@@ -204,7 +204,7 @@ b.c：一组字符串工具函数，无全局状态。
 
 ```ail
 budget 60k
-mount_dir - D:\t\ - *.c - recursive - order -> array F
+mount_dir -- D:\t\ -- *.c -- recursive -- order -> array F
 
 let
 {
@@ -213,13 +213,13 @@ let
         if f.size > 100 { big += f }
     }
 
-    sc - "分析:安全" big code in C @coder -> list[string] notes
+    sc -- "分析:安全" big code in C @coder -> list[string] notes
 
     list[string] lines = []
     for f, n in big, notes {
         lines += f.name + "：" + n
     }
-    put - lines path: "D:\t\report.txt"
+    put -- lines path: "D:\t\report.txt"
 }
 ```
 
@@ -235,15 +235,15 @@ a.c：第 2 行 malloc 未检查返回值，可能空指针解引用。
 ## T09 结构化输出：object + 枚举
 
 ```ail
-mount_dir - D:\t\ - *.c - order -> array F
+mount_dir -- D:\t\ -- *.c -- order -> array F
 
 let
 {
-    sc - "评估:风险" F[*][*] code in C @coder ->
+    sc -- "评估:风险" F[*][*] code in C @coder ->
         list[object{ file: string, risk: "high"|"medium"|"low", why: string }] verdict
 
     for v in scw {
-        put - v.file + "  " + v.risk + "  " + v.why to screen
+        put -- v.file + "  " + v.risk + "  " + v.why to screen
     }
 }
 ```
@@ -259,10 +259,10 @@ b.c  low   无外部输入，无内存分配
 ```ail
 let
 {
-    sc - "分析" a code in C -> string r1
-    sc - "摘要" b wenben in TXT -> string r2
+    sc -- "分析" a code in C -> string r1
+    sc -- "摘要" b wenben in TXT -> string r2
 
-    put - scw to screen
+    put -- scw to screen
 }
 ```
 ```
@@ -274,16 +274,16 @@ E0451  第 5 行：当前层有 2 个生成物，请写 scw(r1) 或 scw(r2)
 ```ail
 let
 {
-    sc - "分析" a code in C -> string r1
+    sc -- "分析" a code in C -> string r1
 
     if len(r1) > 0 {
-        put - scw to screen          // if 块 0 个 ⇒ 向外找到 r1
+        put -- scw to screen          // if 块 0 个 ⇒ 向外找到 r1
     }
 
     for f in F[*][*] {
-        sc - "改写" f -> string r2
-        put - scw to screen          // for 块 1 个 ⇒ 指 r2
-        put - scw(r1) to screen      // 指定外层
+        sc -- "改写" f -> string r2
+        put -- scw to screen          // for 块 1 个 ⇒ 指 r2
+        put -- scw(r1) to screen      // 指定外层
     }
 }
 ```
@@ -293,14 +293,14 @@ let
 ## T11 边角开关
 
 ```ail
-mount_dir - D:\t\ - * - order - max 64k - encoding auto -> array F
+mount_dir -- D:\t\ -- * -- order -- max 64k -- encoding auto -> array F
 
 let
 {
-    sc - "分析:安全" F[*][*] code in C @coder seq retry 2 -> list[string] notes
+    sc -- "分析:安全" F[*][*] code in C @coder seq retry 2 -> list[string] notes
 
-    put - notes path: "D:\t\out.txt" new
-    put - "--- 完 ---" path: "D:\t\out.txt" append
+    put -- notes path: "D:\t\out.txt" new
+    put -- "--- 完 ---" path: "D:\t\out.txt" append
 }
 ```
 

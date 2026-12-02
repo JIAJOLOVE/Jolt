@@ -73,7 +73,7 @@ Copy-Item editors\vscode "$env:USERPROFILE\.vscode\extensions\jiajolove.jolt-0.1
 ```ail
 let
 {
-    put - "Hello World" to screen
+    put -- "Hello World" to screen
 }
 ```
 
@@ -89,7 +89,7 @@ let
 | 内建函数 23 个 | ✅ |
 | `if` / `else` | ✅ |
 | `for ... in`、`where`、并行、`1..n`、`break`、`continue` | ✅ |
-| `mount_dir`（` - ` 分隔、`recursive`、`order`） | ✅ |
+| `mount_dir`（` -- ` 分隔、`recursive`、`order`） | ✅ |
 | `put ... to screen` / `put ... path:` / `commit` | ✅ |
 | 字符串插值 `{var}` | ✅ |
 | `sc`（AI 调用）、`scw` | ❌ v0.2 |
@@ -105,8 +105,8 @@ int total = 0
 string name = "Jolt"
 list[string] lines = []
 
-// 挂载：只有 mount_dir 用 - 分隔参数
-mount_dir - fixture - *.c - recursive - order -> array F
+// 挂载：参数用 -- 分隔
+mount_dir -- fixture -- *.c -- recursive -- order -> array F
 
 // 遍历
 for f in F[*][*] where endswith(f.name, ".c") {
@@ -122,14 +122,15 @@ for f, t in F[*][*], tags { ... }
 for i in 1..10 { ... }
 
 // 输出
-put - "Hello World" to screen
-put - lines path: "report.txt"
+put -- "Hello World" to screen
+put -- lines path: "report.txt"
 ```
 
 ### 内建函数
 
 `len` `count` `startswith` `endswith` `split` `join` `upper` `lower` `trim` `replace`
-`read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad` `sort`
+`read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad`
+`sort` `reverse` `slice` `sum` `avg` `index`
 
 `count` 兼作存在判断 —— 布尔位置非 0 为真，所以不用写 `> 0`。
 
@@ -137,8 +138,13 @@ put - lines path: "report.txt"
 
 ```ail
 list[int] nums = [5, 2, 9, 1]
-put - join(sort(nums), ", ") to screen    // 1, 2, 5, 9
-put - join(nums, ", ") to screen          // 5, 2, 9, 1（原列表不变）
+join(sort(nums), ", ")        // 1, 2, 5, 9
+join(reverse(nums), ", ")     // 1, 9, 2, 5
+join(slice(nums, 2, 3), ", ") // 2, 9
+str(sum(nums))                // 17
+str(avg(nums))                // 4.25
+str(index(nums, 9))           // 3
+str(min(nums)) + " " + str(max(nums))   // 1 9
 ```
 
 ### 数值
@@ -147,9 +153,9 @@ put - join(nums, ", ") to screen          // 5, 2, 9, 1（原列表不变）
 int n = 7
 float x = 2.0
 
-put - str(n / 2) to screen      // 3    两个整数 = 整除，向零截断
-put - str(n / x) to screen      // 3.5  有 float = 真除法
-put - str(sqrt(9.0)) to screen  // 3.0
+put -- str(n / 2) to screen      // 3    两个整数 = 整除，向零截断
+put -- str(n / x) to screen      // 3.5  有 float = 真除法
+put -- str(sqrt(9.0)) to screen  // 3.0
 ```
 
 ---
@@ -187,7 +193,8 @@ tests/
 examples/
   report.jol         端到端示例：扫描 + 统计 + 写报告
   99.jol             九九乘法表
-  bubble.jol         冒泡排序（两层循环 + 交换）
+  bubble.jol         冒泡排序（手写）
+  algo\              fizzbuzz / 素数筛 / 斐波那契 / 二分查找
 ```
 
 ---

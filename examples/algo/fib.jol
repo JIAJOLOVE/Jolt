@@ -1,0 +1,13 @@
+// 斐波那契 —— 边算边追加
+list[int] fib = [0, 1]
+
+for i in 3..15 {
+    fib += fib[i - 1] + fib[i - 2]
+}
+
+list[string] out = []
+for i in 1..15 {
+    out += str(fib[i])
+}
+
+put -- join(out, " ") to screen

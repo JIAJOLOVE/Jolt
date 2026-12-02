@@ -1,0 +1,24 @@
+// 埃氏筛 —— 双层循环 + 下标赋值 + 布尔列表
+list[bool] prime = []
+for i in 1..30 {
+    prime += true
+}
+prime[1] = false
+
+for i in 2..30 {
+    if not prime[i] { continue }
+    for j in 2..30 {
+        if j != i and j % i == 0 {
+            prime[j] = false
+        }
+    }
+}
+
+list[string] out = []
+for i in 2..30 {
+    if prime[i] {
+        out += str(i)
+    }
+}
+
+put -- join(out, " ") to screen

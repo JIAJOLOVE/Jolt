@@ -1,9 +1,9 @@
-# 《.ail 语言规范 v1.2》——语法层闭合
+# 《.ail 语言规范 v1.3》——语法层闭合
 
-> 唯一有效规范。v0.01 ~ v1.1 全部作废。
+> 唯一有效规范。v0.01 ~ v1.2 全部作废。
+> **v1.3 修订**：分隔符由 ` - ` 改为 ` -- `（减号在算法里太常用，单横线容易读混）；允许变量重新赋值；补齐列表函数 `sort` `reverse` `slice` `sum` `avg` `index`，`min` / `max` 支持列表。
 > **v1.2 修订**：新增 `float` 类型；除法按操作数类型区分（int/int 整除，含 float 真除法）；新增 `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad`。
-> **v1.1 修订**：明确 ` - ` 是必写的分隔符——`put - x`、`sc - x`、`mount_dir - a - b`；写成 `put x` 是 `E0102`。
-> （文件名沿革：本文件自 v0.06 起原地更新，现内容为 v1.2。）
+> （文件名沿革：本文件自 v0.06 起原地更新，现内容为 v1.3。）
 
 ---
 
@@ -11,8 +11,8 @@
 
 | 项 | 改前 | 改后 |
 |---|---|---|
-| `mount_dir` 参数分隔 | 空格 | 一律 ` - ` |
-| `sc` / `put` 参数分隔 | `sc - x` / `put - x` | 保持 ` - `，缺失即报错 |
+| `mount_dir` 参数分隔 | 空格 | 一律 ` -- ` |
+| `sc` / `put` 参数分隔 | `sc -- x` / `put -- x` | 保持 ` -- `，缺失即报错 |
 | 存在判断 | `contains(s, x)` 或 `count(...) > 0` | `count(...)` 直接当布尔用，`contains` 删除 |
 | 布尔位置 | 只收 bool | 收 int / string，`0` / `""` 为假 |
 | `--plan` 精度 | — | 粗估，标注 ±30% |
@@ -59,7 +59,7 @@
 ```ail
 let
 {
-    put - "Hello World" to screen
+    put -- "Hello World" to screen
 }
 ```
 
@@ -102,8 +102,9 @@ picked += f
 ```
 
 - 命名 `[a-z][a-z0-9_]*`，不可用保留字
-- 不可变：声明赋值一次，之后只能 `+=`
-- **下标赋值**：`a[1] = 值`，索引 1 起始，越界报 `E0304`。这是唯一能修改列表内容的方式
+- **可重新赋值**：`x = 值`，类型必须与声明一致（`float x` 接受 int，自动转浮点）
+- `+=`：整数自增 / 字符串拼接 / 列表追加
+- **下标赋值**：`a[1] = 值`，1 起始，越界报 `E0304`
 - 禁止重名
 - 作用域：顶层 = 全文件；`for` / `if` / `let{}` 体内 = 该块
 
@@ -170,6 +171,12 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 | `num(s)` | int 或 float，有小数点则解析为 float，失败为 0 |
 | `str(x)` | string |
 | `sort(list)` | list，升序新列表，原列表不变 |
+| `reverse(list)` | list，倒序新列表 |
+| `slice(list, a, b)` | list，取第 a..b 项（闭区间，1 起始，自动夹紧边界） |
+| `sum(list)` | int 或 float |
+| `avg(list)` | float，空列表为 0.0 |
+| `index(list, v)` | int，第一次出现的位置，没有返回 0 |
+| `min(list)` / `max(list)` | 列表形式取极值，两参数形式比较 |
 
 `contains` 已删除——`count` 在布尔位置就是存在判断，一个函数干两件事。
 
@@ -180,11 +187,11 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 ## 6. 挂载
 
 ```
-mount_dir - <路径> - <glob> - [recursive] - [order] - [max N] - [encoding X] -> array F
+mount_dir -- <路径> -- <glob> -- [recursive] -- [order] -- [max N] -- [encoding X] -> array F
 ```
 
 ```ail
-mount_dir - D:\t\ - * - recursive - order - max 64k - encoding auto -> array F
+mount_dir -- D:\t\ -- * -- recursive -- order -- max 64k -- encoding auto -> array F
 ```
 
 第一维 = 目录（名序），第二维 = 文件（名序），1 起始。
@@ -199,8 +206,8 @@ mount_dir - D:\t\ - * - recursive - order - max 64k - encoding auto -> array F
 **参数可省略，省略就跳过，不留空位**：
 
 ```ail
-mount_dir - D:\t\ - * -> array F
-mount_dir - D:\t\ - *.c - order -> array F
+mount_dir -- D:\t\ -- * -> array F
+mount_dir -- D:\t\ -- *.c -- order -> array F
 ```
 
 ---
@@ -208,15 +215,15 @@ mount_dir - D:\t\ - *.c - order -> array F
 ## 7. 输出
 
 ```
-put - <值> path: <目标> [append | new]
-put - <值> to screen
+put -- <值> path: <目标> [append | new]
+put -- <值> to screen
 ```
 
 ```ail
-put - "Hello World" to screen
-put - docs path: "D:\out\a.txt"
-put - docs path: f append
-put - docs path: f new
+put -- "Hello World" to screen
+put -- docs path: "D:\out\a.txt"
+put -- docs path: f append
+put -- docs path: f new
 commit
 ```
 
@@ -228,7 +235,7 @@ commit
 list[string] lines = []
 lines += "第一行"
 lines += "第二行"
-put - lines path: "D:\t\report.txt"
+put -- lines path: "D:\t\report.txt"
 ```
 
 文件末尾隐式 `commit`。
@@ -249,7 +256,7 @@ for f in F[*][*] {
 }
 ```
 
-**控制结构不参与 ` - ` 分隔规则**：`for` 有 `in`、`where`，`if` 有 `{}`，它们本来就有明确的分界符。` - ` 只用于 `mount_dir`。
+**控制结构不参与 ` -- ` 分隔规则**：`for` 有 `in`、`where`，`if` 有 `{}`，它们本来就有明确的分界符。` -- ` 用于 `put` / `sc` / `mount_dir`。
 
 `..` 闭区间，界只能是字面量或整型变量，上界 ≤ 10000。嵌套上限 2 层。没有 `while`。
 
@@ -260,16 +267,16 @@ for f in F[*][*] {
 ### 9.1 语法
 
 ```
-sc - <描述符> [素材] [种类] [in 格式] [@角色] [seq] [retry N] -> <类型> <变量>
+sc -- <描述符> [素材] [种类] [in 格式] [@角色] [seq] [retry N] -> <类型> <变量>
 ```
 
-**`sc` 不用 ` - ` 分隔**：第一个参数是引号包住的描述符，边界明确；后面的素材、种类、格式靠保留字（`in`、`@`、`seq`、`retry`）和位置识别，不需要额外分隔。
+**`sc` 用 ` -- ` 分隔**：`sc -- "描述符" 素材 种类 in 格式`。描述符由引号界定，后面的素材、种类、格式靠保留字（`in`、`@`、`seq`、`retry`）和位置识别。
 
 ```ail
-sc - "分析:安全" src code in C -> string report
-sc - "分析:安全" src code in C @coder -> string report
-sc - "摘要:一句话" F[*][*] code in C @coder -> list[string] lines
-sc - "写一篇新能源文章" -> string article
+sc -- "分析:安全" src code in C -> string report
+sc -- "分析:安全" src code in C @coder -> string report
+sc -- "摘要:一句话" F[*][*] code in C @coder -> list[string] lines
+sc -- "写一篇新能源文章" -> string article
 ```
 
 可选参数按顺序出现，省略就跳过，不留空位。
@@ -345,16 +352,16 @@ sc - "写一篇新能源文章" -> string article
 ```ail
 let
 {
-    sc - "分析:安全" a code in C -> string r1
+    sc -- "分析:安全" a code in C -> string r1
 
     if len(r1) > 0 {
-        put - scw to screen          // if 块 0 个 ⇒ 向外找到 r1
+        put -- scw to screen          // if 块 0 个 ⇒ 向外找到 r1
     }
 
     for f in F[*][*] {
-        sc - "改写" f -> string r2
-        put - scw to screen          // for 块 1 个 ⇒ 内层优先，指 r2
-        put - scw(r1) to screen      // 指定外层
+        sc -- "改写" f -> string r2
+        put -- scw to screen          // for 块 1 个 ⇒ 内层优先，指 r2
+        put -- scw(r1) to screen      // 指定外层
     }
 }
 ```
@@ -433,7 +440,7 @@ let
 | `E0623` | 种类与扩展名冲突 |
 | `E0624` | 格式不在该种类表内 |
 | `E0625` | 字符串素材缺格式 |
-| `E0630` | `mount_dir` 参数缺分隔符 ` - ` |
+| `E0630` | `mount_dir` 参数缺分隔符 ` -- ` |
 | `E0710` | `new` 模式但文件已存在 |
 | `E0720` | `put` 没有目的地 |
 | `E0801` | 超出预算 |
@@ -449,14 +456,14 @@ let
 ```ail
 let
 {
-    put - "Hello World" to screen
+    put -- "Hello World" to screen
 }
 ```
 
 ### 15.2 纯代码：统计 TODO
 
 ```ail
-mount_dir - D:\t\ - * - recursive - order -> array F
+mount_dir -- D:\t\ -- * -- recursive -- order -> array F
 
 let
 {
@@ -464,16 +471,16 @@ let
     for f in F[*][*] {
         if not count(f.text, "TODO") { continue }
         total += count(f.text, "TODO")
-        put - f.name + "    " + str(count(f.text, "TODO")) + " 处" to screen
+        put -- f.name + "    " + str(count(f.text, "TODO")) + " 处" to screen
     }
-    put - "合计 " + str(total) + " 处" to screen
+    put -- "合计 " + str(total) + " 处" to screen
 }
 ```
 
 ### 15.3 混合：代码筛选，AI 判断
 
 ```ail
-mount_dir - D:\t\ - *.c - order -> array F
+mount_dir -- D:\t\ -- *.c -- order -> array F
 
 let
 {
@@ -482,10 +489,10 @@ let
         if f.size > 100 { picked += f }
     }
 
-    sc - "分析:安全" picked code in C @coder -> list[string] notes
+    sc -- "分析:安全" picked code in C @coder -> list[string] notes
 
     for f, n in picked, notes {
-        put - f.name + "：" + n to screen
+        put -- f.name + "：" + n to screen
     }
 }
 ```
@@ -494,8 +501,8 @@ let
 
 ```ail
 string theme = "新能源城市夜景"
-sc - "配图:midjourney,冷色调" theme wenben in TXT -> string image_prompt
-put - image_prompt path: "D:\out\prompt.txt"
+sc -- "配图:midjourney,冷色调" theme wenben in TXT -> string image_prompt
+put -- image_prompt path: "D:\out\prompt.txt"
 ```
 
 ---

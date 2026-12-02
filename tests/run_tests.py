@@ -62,11 +62,23 @@ CASES = [
         "alice bob charlie\n"
         "3\n"
     )),
+    ("examples/algo/fizzbuzz.jol", (
+        "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz\n"
+    )),
+    ("examples/algo/primes.jol", "2 3 5 7 11 13 17 19 23 29\n"),
+    ("examples/algo/fib.jol", "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377\n"),
+    ("examples/algo/binary_search.jol", (
+        "\u5df2\u6392\u5e8f\uff1a 3, 7, 11, 19, 42, 56, 88\n"
+        "\u67e5 19\uff1a \u4f4d\u7f6e 4\n"
+        "\u67e5 50\uff1a \u4f4d\u7f6e 0\n"
+    )),
 ]
 
 
 def run_one(name, expected):
     path = os.path.join(HERE, name)
+    if not os.path.exists(path):
+        path = os.path.join(ROOT, name)
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.run(

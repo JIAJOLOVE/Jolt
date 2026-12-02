@@ -8,17 +8,17 @@
 `put` 和 `sc` 后面**必须**跟一个 `-`，它是语法的一部分，不是可选装饰。
 
 ```ail
-put - "Hello" to screen          // 正确
+put -- "Hello" to screen          // 正确
 put "Hello" to screen            // 错误 E0102
 
-sc - "分析:安全" src -> string r // 正确
+sc -- "分析:安全" src -> string r // 正确
 sc "分析:安全" src -> string r   // 错误 E0102
 ```
 
-`mount_dir` 的每个参数之间也用 ` - ` 隔开：
+`mount_dir` 的每个参数之间也用 ` -- ` 隔开：
 
 ```ail
-mount_dir - tests/fixture - *.c - order -> array F
+mount_dir -- tests/fixture -- *.c -- order -> array F
 ```
 
 ## 变量声明：类型前置
@@ -52,9 +52,9 @@ items[1] = "首项"        // 索引从 1 开始，越界报 E0304
 
 ```ail
 if n > 0 {
-    put - "有" to screen
+    put -- "有" to screen
 } else {
-    put - "没有" to screen
+    put -- "没有" to screen
 }
 
 for i in 1..10 { }                       // 闭区间
@@ -92,6 +92,8 @@ len(x)                 count(s, sub)        startswith(s, p)   endswith(s, p)
 split(s, sep)          join(list, sep)      upper(s)           lower(s)
 trim(s)                replace(s, a, b)     read(path)         exists(path)
 num(s)                 str(x)               pad(s, n)          sort(list)
+reverse(list)          slice(list, a, b)    sum(list)          avg(list)
+index(list, v)
 
 abs(x)                 round(x)             floor(x)           ceil(x)
 sqrt(x)                min(a, b)            max(a, b)
@@ -102,10 +104,10 @@ sqrt(x)                min(a, b)            max(a, b)
 ## 输出
 
 ```ail
-put - "Hello" to screen                  // 立即输出
-put - lines path: "out.txt"              // 暂存，末尾自动提交
-put - lines path: "out.txt" append
-put - lines path: "out.txt" new
+put -- "Hello" to screen                  // 立即输出
+put -- lines path: "out.txt"              // 暂存，末尾自动提交
+put -- lines path: "out.txt" append
+put -- lines path: "out.txt" new
 ```
 
 写入 `list[string]` 时，每个元素占一行。
@@ -128,7 +130,7 @@ put - lines path: "out.txt" new
 ## 完整示例
 
 ```ail
-mount_dir - tests/fixture - * - order -> array F
+mount_dir -- tests/fixture -- * -- order -> array F
 
 let
 {
@@ -137,8 +139,8 @@ let
         int n = count(f.text, "TODO")
         if not n { continue }
         total += n
-        put - f.name + "    " + str(n) + " 处" to screen
+        put -- f.name + "    " + str(n) + " 处" to screen
     }
-    put - "合计 " + str(total) + " 处" to screen
+    put -- "合计 " + str(total) + " 处" to screen
 }
 ```

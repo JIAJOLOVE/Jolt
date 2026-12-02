@@ -1,4 +1,4 @@
-﻿list[string] lines = []
+list[string] lines = []
 for i in 1..9 {
     list[string] cells = []
     for j in 1..i {
@@ -6,4 +6,4 @@ for i in 1..9 {
     }
     lines += join(cells, "  ")
 }
-put - lines to screen
+put -- lines to screen

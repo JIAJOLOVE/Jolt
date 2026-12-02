@@ -1,4 +1,4 @@
 let
 {
-    put - "Hello World" to screen
+    put -- "Hello World" to screen
 }

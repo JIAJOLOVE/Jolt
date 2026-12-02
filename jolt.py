@@ -60,7 +60,7 @@ class Tok:
         return f"{self.kind}({self.val!r})@{self.line}"
 
 
-OPS2 = ("+=", "==", "!=", ">=", "<=", "->", "..")
+OPS2 = ("+=", "==", "!=", ">=", "<=", "->", "..", "--")
 OPS1 = set("+-*/%><()[]{},.=:")
 
 
@@ -183,10 +183,10 @@ def split_mount_args(s):
             buf.append(c)
             i += 1
             continue
-        if not inq and s.startswith(" - ", i):
+        if not inq and s.startswith(" -- ", i):
             parts.append("".join(buf).strip())
             buf = []
-            i += 3
+            i += 4
             continue
         buf.append(c)
         i += 1
@@ -319,6 +319,13 @@ class Parser:
             val = self.expr()
             return ("index_set", name, idxs, val, t.line)
 
+        # 重新赋值: x = 值
+        if t.kind == TK_NAME and self.peek(1).val == "=":
+            name = self.next().val
+            self.next()
+            e = self.expr()
+            return ("assign", name, e, t.line)
+
         raise JoltError("E0101", f"无法解析的语句起始: {t.val!r}", t.line)
 
     def declaration(self):
@@ -341,10 +348,10 @@ class Parser:
     def put_stmt(self):
         line = self.next().line
         t = self.peek()
-        if t.val != "-":
+        if t.val != "--":
             raise JoltError(
                 "E0102",
-                "put 后面必须有 - ，例如: put - x to screen",
+                "put 后面必须有 -- ，例如: put -- x to screen",
                 t.line,
             )
         self.next()
@@ -424,7 +431,9 @@ class Parser:
         target = m.group(1)
 
         lhs = lhs.strip()
-        if lhs.startswith("-"):
+        if lhs.startswith("--"):
+            lhs = lhs[2:].strip()
+        elif lhs.startswith("-"):
             lhs = lhs[1:].strip()
 
         args = split_mount_args(lhs) if lhs else []
@@ -675,15 +684,17 @@ def to_str(v):
 class Env:
     def __init__(self, parent=None):
         self.vars = {}
+        self.types = {}
         self.parent = parent
 
-    def declare(self, name, val, line):
+    def declare(self, name, val, line, typ=None):
         e = self
         while e is not None:
             if name in e.vars:
                 raise JoltError("E0510", f"变量 {name} 重名（禁止 shadow）", line)
             e = e.parent
         self.vars[name] = val
+        self.types[name] = typ
 
     def get(self, name, line=0):
         e = self
@@ -693,7 +704,15 @@ class Env:
             e = e.parent
         raise JoltError("E0201", f"未定义变量 {name}", line)
 
-    def assign_aug(self, name, val, line):
+    def get_type(self, name, line=0):
+        e = self
+        while e is not None:
+            if name in e.vars:
+                return e.types.get(name)
+            e = e.parent
+        raise JoltError("E0201", f"未定义变量 {name}", line)
+
+    def set(self, name, val, line=0):
         e = self
         while e is not None:
             if name in e.vars:
@@ -701,6 +720,9 @@ class Env:
                 return
             e = e.parent
         raise JoltError("E0201", f"未定义变量 {name}", line)
+
+    def assign_aug(self, name, val, line):
+        self.set(name, val, line)
 
 
 # ============================================================
@@ -746,7 +768,18 @@ class Interp:
             if typ == "float" and isinstance(val, int) and not isinstance(val, bool):
                 val = float(val)
             self.check_type(typ, val, name, line)
-            env.declare(name, val, line)
+            env.declare(name, val, line, typ)
+            return
+
+        if k == "assign":
+            _, name, e, line = s
+            typ = env.get_type(name, line)
+            val = self.eval(e, env)
+            if typ == "float" and isinstance(val, int) and not isinstance(val, bool):
+                val = float(val)
+            if typ is not None:
+                self.check_type(typ, val, name, line)
+            env.set(name, val, line)
             return
 
         if k == "index_set":
@@ -767,8 +800,12 @@ class Interp:
         if k == "aug":
             _, name, e, line = s
             old = env.get(name, line)
+            typ = env.get_type(name, line)
             val = self.eval(e, env)
-            env.assign_aug(name, self.op_aug(old, val, line), line)
+            new = self.op_aug(old, val, line)
+            if typ is not None:
+                self.check_type(typ, new, name, line)
+            env.assign_aug(name, new, line)
             return
 
         if k == "put_screen":
@@ -893,14 +930,15 @@ class Interp:
 
     # --- 运算 ---
     def op_aug(self, old, val, line):
+        # 列表追加放在最前面：任何值都能进列表，包括 bool
+        if isinstance(old, list):
+            return old + [val]
         if isinstance(old, bool) or isinstance(val, bool):
             raise JoltError("E0301", "bool 不支持 +=", line)
         if is_num(old) and is_num(val):
             return old + val
         if isinstance(old, str) and isinstance(val, str):
             return old + val
-        if isinstance(old, list):
-            return old + [val]
         raise JoltError("E0301", f"+= 类型不匹配: {typename(old)} 与 {typename(val)}", line)
 
     def op_bin(self, op, a, b, line):
@@ -1168,17 +1206,20 @@ class Interp:
                 raise JoltError("E0310", "sqrt 不接受负数", line)
             return math.sqrt(float(v))
 
-        if name == "min":
-            need(2)
-            if not (is_num(vals[0]) and is_num(vals[1])):
-                raise JoltError("E0301", "min 需要两个数字", line)
-            return min(vals[0], vals[1])
-
-        if name == "max":
-            need(2)
-            if not (is_num(vals[0]) and is_num(vals[1])):
-                raise JoltError("E0301", "max 需要两个数字", line)
-            return max(vals[0], vals[1])
+        if name in ("min", "max"):
+            fn = min if name == "min" else max
+            if len(vals) == 1 and isinstance(vals[0], list):
+                lst = vals[0]
+                if not lst:
+                    raise JoltError("E0301", f"{name} 不接受空列表", line)
+                if not all(is_num(x) for x in lst):
+                    raise JoltError("E0301", f"{name} 的列表里必须是数字", line)
+                return fn(lst)
+            if len(vals) == 2:
+                if not (is_num(vals[0]) and is_num(vals[1])):
+                    raise JoltError("E0301", f"{name} 需要两个数字", line)
+                return fn(vals[0], vals[1])
+            raise JoltError("E0306", f"{name} 需要 1 个列表或 2 个数字", line)
 
         if name == "pad":
             need(2)
@@ -1195,6 +1236,64 @@ class Interp:
                 raise JoltError(
                     "E0301", "sort 只支持全数字或全字符串的列表", line
                 )
+
+        if name == "reverse":
+            need(1)
+            v = vals[0]
+            if not isinstance(v, list):
+                raise JoltError("E0301", f"reverse 需要 list，实际 {typename(v)}", line)
+            return list(reversed(v))
+
+        if name == "slice":
+            need(3)
+            v = vals[0]
+            if not isinstance(v, list):
+                raise JoltError("E0301", f"slice 需要 list，实际 {typename(v)}", line)
+            a = i_at(1)
+            b = i_at(2)
+            if a < 1:
+                a = 1
+            if b > len(v):
+                b = len(v)
+            if a > b:
+                return []
+            return v[a - 1:b]
+
+        if name == "sum":
+            need(1)
+            v = vals[0]
+            if not isinstance(v, list):
+                raise JoltError("E0301", f"sum 需要 list，实际 {typename(v)}", line)
+            total = 0
+            for x in v:
+                if not is_num(x):
+                    raise JoltError("E0301", "sum 的列表里必须是数字", line)
+                total += x
+            return total
+
+        if name == "avg":
+            need(1)
+            v = vals[0]
+            if not isinstance(v, list):
+                raise JoltError("E0301", f"avg 需要 list，实际 {typename(v)}", line)
+            if not v:
+                return 0.0
+            total = 0
+            for x in v:
+                if not is_num(x):
+                    raise JoltError("E0301", "avg 的列表里必须是数字", line)
+                total += x
+            return total / len(v)
+
+        if name == "index":
+            need(2)
+            v = vals[0]
+            if not isinstance(v, list):
+                raise JoltError("E0301", f"index 需要 list，实际 {typename(v)}", line)
+            for i, x in enumerate(v):
+                if self.eq(x, vals[1]):
+                    return i + 1
+            return 0
 
         if name == "str":
             need(1)
