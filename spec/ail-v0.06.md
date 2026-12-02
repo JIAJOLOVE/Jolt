@@ -143,7 +143,9 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 
 ### 4.2 保留字
 
-**语句**：`let` `sc` `put` `to` `screen` `if` `else` `for` `in` `where` `break` `continue` `mount_dir` `budget` `commit`
+**语句**：`let` `sc` `put` `to` `screen` `if` `else` `for` `in` `where` `break` `continue` `mount_dir` `budget` `commit` `look`
+
+**视觉源**：`屏幕` `窗口` `point`
 
 **子句**：`path` `append` `new` `seq` `retry` `recursive` `order` `max` `encoding` `auto`
 
@@ -278,6 +280,48 @@ for f in F[*][*] {
 ---
 
 ## 9. `sc`
+
+### 9.0 三个「取内容」的动词，三种成本
+
+| 动词 | 取什么 | 花多少 token | 谁执行 |
+|---|---|---|---|
+| `read` | 文本文件 | **0** | 宿主读盘 |
+| `look` | 图像（屏幕 / 窗口 / 图片） | 图像 token | 视觉模型 |
+| `sc` | 素材（文本 / 代码 / 数据） | 文本 token | 模型 |
+
+**看和读是两个词，不能合并。** 它们的成本模型差一个量级：`read("a.c")` 只是把字节读进内存，一个 token 都不花；`look 屏幕` 要把整张图编码成视觉 token 发给模型。合用一个词，折叠行就没法标真实成本。
+
+两个词各管一种模态，**硬边界**：
+
+- `read("a.png")` ⇒ 编译报错「图片请用 look」
+- `look - "a.c"` ⇒ 编译报错「文本请用 read」
+
+### 9.0.1 `look` 语法
+
+```
+look - <视觉源> -> <类型> <变量>
+```
+
+视觉源是封闭集合，只有三种：
+
+| 写法 | 含义 |
+|---|---|
+| `屏幕` | 当前主屏截图 |
+| `窗口 "标题"` | 按标题找窗口并截图 |
+| `"图片路径"` | 本地图片文件 |
+
+```ail
+look - 屏幕 -> string 描述
+look - 窗口 "登录" -> object{账号: point, 密码: point} 界面
+look - "D:\shots\chart.png" -> object{数值: list[float], 单位: string} 数据
+look - "扫描件.png" -> string 文字
+```
+
+`look` 和 `sc` 一样遵守「类型即契约」：输出按 schema 校验，不符合就重试一次。
+
+`point` 是 `object{x: int, y: int}` 的语法糖，视觉定位永远返回坐标。
+
+**不做 `act`**：操作电脑要么是确定性的（`put` 写文件已覆盖），要么得让模型自主决定——后者违背「每一步写死在代码里」。GUI 自动化暂不进入语言。
 
 ### 9.1 语法
 
