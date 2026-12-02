@@ -22,10 +22,19 @@ DEFAULT = [
     "tests/t12_bit.jol",
     "tests/t13_strings.jol",
     "tests/t14_list.jol",
+    "tests/t15_input.jol",
+    "examples/algo/gems.jol",
+    "examples/algo/subseq.jol",
 ]
 
+STDIN = {
+    "tests/t15_input.jol": "5 1 2 4 3 5\n2\n4\n",
+    "examples/algo/gems.jol": "2\n8 3\n1 2 3 4 5 6 7 8\n4 3\n100 1 100 2\n",
+    "examples/algo/subseq.jol": "3\n1 2 3\n",
+}
 
-def run(script, path):
+
+def run(script, path, stdin_text=None):
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
     p = subprocess.run(
@@ -33,6 +42,7 @@ def run(script, path):
         capture_output=True,
         cwd=ROOT,
         env=env,
+        input=(stdin_text or "").encode("utf-8"),
     )
     return (
         p.stdout.decode("utf-8", "replace").replace("\r\n", "\n"),
@@ -49,8 +59,8 @@ def main(argv):
         if not os.path.exists(path):
             print(f"SKIP {rel} (not found)")
             continue
-        a_out, a_err, a_rc = run(JOLT, path)
-        b_out, b_err, b_rc = run(JOLTCC, path)
+        a_out, a_err, a_rc = run(JOLT, path, STDIN.get(rel))
+        b_out, b_err, b_rc = run(JOLTCC, path, STDIN.get(rel))
         if b_rc != 0:
             print(f"FAIL {rel}: compiler exit {b_rc}  {b_err.strip().splitlines()[:1]}")
             continue

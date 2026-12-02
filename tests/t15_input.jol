@@ -1,0 +1,6 @@
+string s = input_all()
+list[string] parts = split_ws(s)
+put - len(parts) to screen
+put - parts[1] to screen
+put - parts[2] to screen
+put - parts[4] to screen
