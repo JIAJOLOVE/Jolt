@@ -80,6 +80,40 @@ class Emitter:
     def xor_eax_eax(self):   self.b(0x31, 0xC0)
     def call_r11(self):      self.b(0x41, 0xFF, 0xD3)
 
+    # r8 / r9
+    def mov_r8_rax(self):    self.b(0x49, 0x89, 0xC0)
+    def mov_r9_rax(self):    self.b(0x49, 0x89, 0xC1)
+
+    # 以 rbx 为基址的 disp8 访问
+    def st_rax_rbx(self, off): self.b(0x48, 0x89, 0x43, off)
+    def st_rcx_rbx(self, off): self.b(0x48, 0x89, 0x4B, off)
+    def st_rdx_rbx(self, off): self.b(0x48, 0x89, 0x53, off)
+    def ld_rax_rbx(self, off): self.b(0x48, 0x8B, 0x43, off)
+    def ld_rcx_rbx(self, off): self.b(0x48, 0x8B, 0x4B, off)
+    def ld_rdx_rbx(self, off): self.b(0x48, 0x8B, 0x53, off)
+
+    def cmp_rcx_rdx(self):   self.b(0x48, 0x39, 0xD1)
+    def shl_rax_1(self):     self.b(0x48, 0xD1, 0xE0)
+    def shl_rdx_3(self):     self.b(0x48, 0xC1, 0xE2, 0x03)
+    def inc_qword_rbx(self): self.b(0x48, 0xFF, 0x03)
+
+    # 以 rcx 为基址、rdx 为下标（*8）
+    def ld_rax_rcx_rdx8(self): self.b(0x48, 0x8B, 0x04, 0xD1)
+    def st_rax_rcx_rdx8(self): self.b(0x48, 0x89, 0x04, 0xD1)
+
+    # 杂项
+    def mov_rax_rcx(self):    self.b(0x48, 0x89, 0xC8)
+    def mov_rdx_rax(self):    self.b(0x48, 0x89, 0xC2)
+    def cmp_rax_imm8(self, v): self.b(0x48, 0x83, 0xF8, v & 0xFF)
+    def shl_rax_3(self):      self.b(0x48, 0xC1, 0xE0, 0x03)
+    def mov_r8_imm(self, v):  self.b(0x49, 0xB8); self.i64(v)
+    def mov_r9_imm(self, v):  self.b(0x49, 0xB9); self.i64(v)
+    def mov_r9_imm_patch(self, kind, arg):
+        self.b(0x49, 0xB9)
+        p = self.pos()
+        self.i64(0)
+        self.patches.append((p, kind, arg))
+
     # 栈槽
     def store_rax(self, disp): self.b(0x48, 0x89, 0x85); self.i32(disp)
     def load_rax(self, disp):  self.b(0x48, 0x8B, 0x85); self.i32(disp)
@@ -159,7 +193,10 @@ class Compiler:
         self.fmt_int = 0
         self.fmt_str = 0
         self.fmt_lld = 0
+        self.cstr_true = 0
+        self.cstr_false = 0
         self.frame = 0
+        self.cmp_ref = [0]        # qsort 比较函数的代码偏移
 
     # --- 槽位 ---
     def new_slot(self):
@@ -201,6 +238,19 @@ class Compiler:
         e.mov_rax_imm(0)
         e.add_rsp(frame)
         e.pop_rbp()
+        e.ret()
+
+        # 尾随一个 qsort 用的比较函数： (a>b)-(a<b)
+        # 只用 caller-saved 寄存器，绝不动 rbx（qsort 要求它是 callee-saved）
+        self.cmp_ref[0] = e.pos()
+        e.b(0x48, 0x8B, 0x01)          # mov rax, [rcx]
+        e.b(0x4C, 0x8B, 0x02)          # mov r8, [rdx]
+        e.b(0x4C, 0x39, 0xC0)          # cmp rax, r8
+        e.b(0x0F, 0x9F, 0xC1)          # setg cl
+        e.b(0x0F, 0x9C, 0xC2)          # setl dl
+        e.b(0x0F, 0xB6, 0xC1)          # movzx eax, cl
+        e.b(0x0F, 0xB6, 0xD2)          # movzx edx, dl
+        e.b(0x29, 0xD0)                # sub eax, edx
         e.ret()
         return frame
 
@@ -260,9 +310,20 @@ class Compiler:
         if k == "aug":
             _, name, expr, line = s
             t = self.vartypes.get(name, "int")
+            # 右边表达式的临时槽从 4 开始，避开下面存的旧值（temp0/1/2）
+            if isinstance(t, tuple):
+                tl = self.temp(0)
+                tv = self.temp(1)
+                e.load_rax(self.slots[name])
+                e.store_rax(tl)
+                self.expr(expr, 4)
+                e.store_rax(tv)
+                e.load_rbx(tl)
+                self.emit_append(tv)
+                return
             e.load_rax(self.slots[name])
             e.store_rax(self.temp(0))
-            self.expr(expr)
+            self.expr(expr, 4)
             if t == "string":
                 e.store_rax(self.temp(1))
                 self.emit_concat(self.temp(0), self.temp(1), 2)
@@ -271,6 +332,22 @@ class Compiler:
                 e.load_rax(self.temp(0))
                 e.add_rax_rbx()
             e.store_rax(self.slots[name])
+            return
+
+        if k == "index_set":
+            _, name, idxs, expr, line = s
+            if len(idxs) != 1:
+                raise CodeGenError("暂不支持多维下标赋值")
+            tb = self.temp(0)
+            ti = self.temp(1)
+            tv = self.temp(2)
+            e.load_rax(self.slots[name])
+            e.store_rax(tb)
+            self.expr(idxs[0], 3)
+            e.store_rax(ti)
+            self.expr(expr, 3)
+            e.store_rax(tv)
+            self.emit_index_store(tb, ti, tv)
             return
 
         if k == "put_screen":
@@ -378,6 +455,18 @@ class Compiler:
             name = x[1]
             if name == "str":
                 return "string"
+            if name == "sort":
+                return self.expr_type(x[2][0])
+            return "int"
+        if k == "listlit":
+            for item in x[1]:
+                if self.expr_type(item) == "string":
+                    return ("list", "string")
+            return ("list", "int")
+        if k == "index":
+            bt = self.expr_type(x[1])
+            if isinstance(bt, tuple):
+                return bt[1]
             return "int"
         return "int"
 
@@ -423,6 +512,120 @@ class Compiler:
         e.patch_jump(jz, e.pos())
         e.mov_rax_imm_patch("data", self.cstr_false)
         e.patch_jump(jend, e.pos())
+
+    # --- 列表运行时 ---
+    def emit_new_list(self, d, cap=8):
+        e = self.e
+        e.mov_rax_imm(24)
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.store_rax(self.temp(d))
+        e.mov_rax_imm(8 * cap)
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.load_rbx(self.temp(d))
+        e.st_rax_rbx(16)
+        e.mov_rax_imm(cap)
+        e.st_rax_rbx(8)
+        e.mov_rax_imm(0)
+        e.st_rax_rbx(0)
+        e.mov_rax_rbx()
+
+    def emit_append(self, val_disp):
+        """rbx = 列表指针，待追加的值在 [val_disp]"""
+        e = self.e
+        e.ld_rcx_rbx(0)
+        e.ld_rdx_rbx(8)
+        e.cmp_rcx_rdx()
+        jstore = e.jcc_ph("ne")
+        e.ld_rdx_rbx(8)
+        e.mov_rax_rdx()
+        e.shl_rax_1()
+        e.st_rax_rbx(8)
+        e.mov_rdx_rax()
+        e.shl_rdx_3()
+        e.ld_rcx_rbx(16)
+        self.call_rt("realloc")
+        e.st_rax_rbx(16)
+        e.patch_jump(jstore, e.pos())
+        e.ld_rcx_rbx(16)
+        e.ld_rdx_rbx(0)
+        e.load_rax(val_disp)
+        e.st_rax_rcx_rdx8()
+        e.inc_qword_rbx()
+
+    def emit_index(self, base_disp, idx_disp):
+        e = self.e
+        e.load_rbx(base_disp)
+        e.ld_rcx_rbx(16)
+        e.load_rax(idx_disp)
+        e.add_rax_imm8(-1)
+        e.mov_rdx_rax()
+        e.ld_rax_rcx_rdx8()
+
+    def emit_index_store(self, base_disp, idx_disp, val_disp):
+        e = self.e
+        e.load_rbx(base_disp)
+        e.ld_rcx_rbx(16)
+        e.load_rax(idx_disp)
+        e.add_rax_imm8(-1)
+        e.mov_rdx_rax()
+        e.load_rax(val_disp)
+        e.st_rax_rcx_rdx8()
+
+    def emit_sort(self, d, src_disp):
+        """返回一份升序的新列表（原列表不动）"""
+        e = self.e
+        to, tn, tc, tnew = (self.temp(d + 1), self.temp(d + 2),
+                            self.temp(d + 3), self.temp(d + 4))
+        e.load_rax(src_disp)
+        e.store_rax(to)
+        e.load_rbx(src_disp)
+        e.ld_rcx_rbx(0)
+        e.mov_rax_rcx()
+        e.store_rax(tn)
+
+        e.load_rax(tn)
+        e.cmp_rax_imm8(1)
+        ok = e.jcc_ph("ge")
+        e.mov_rax_imm(1)
+        e.patch_jump(ok, e.pos())
+        e.store_rax(tc)
+
+        e.mov_rax_imm(24)
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.store_rax(tnew)
+
+        e.load_rax(tc)
+        e.shl_rax_3()
+        e.mov_rcx_rax()
+        self.call_rt("malloc")
+        e.load_rbx(tnew)
+        e.st_rax_rbx(16)
+        e.load_rax(tc)
+        e.st_rax_rbx(8)
+        e.load_rax(tn)
+        e.st_rax_rbx(0)
+
+        e.load_rbx(tnew)
+        e.ld_rcx_rbx(16)
+        e.load_rbx(to)
+        e.ld_rdx_rbx(16)
+        e.load_rax(tn)
+        e.shl_rax_3()
+        e.mov_r8_rax()
+        self.call_rt("memcpy")
+
+        e.load_rbx(tnew)
+        e.ld_rcx_rbx(16)
+        e.load_rax(tn)
+        e.mov_rdx_rax()
+        e.mov_r8_imm(8)
+        e.mov_r9_imm_patch("code", self.cmp_ref)
+        self.call_rt("qsort")
+
+        e.load_rax(tnew)
 
     # --- 表达式 ---
     def expr(self, x, d=0):
@@ -558,9 +761,38 @@ class Compiler:
             e.patch_jump(jend, e.pos())
             return
 
+        if k == "listlit":
+            tlist = self.temp(d)
+            tval = self.temp(d + 1)
+            self.emit_new_list(d)
+            e.store_rax(tlist)
+            for item in x[1]:
+                self.expr(item, d + 2)
+                e.store_rax(tval)
+                e.load_rbx(tlist)
+                self.emit_append(tval)
+            e.load_rax(tlist)
+            return
+
+        if k == "index":
+            tb = self.temp(d)
+            ti = self.temp(d + 1)
+            self.expr(x[1], d + 2)
+            e.store_rax(tb)
+            self.expr(x[2], d + 2)
+            e.store_rax(ti)
+            self.emit_index(tb, ti)
+            return
+
         if k == "call":
             name = x[1]
             args = x[2]
+            if name == "sort":
+                tsrc = self.temp(d)
+                self.expr(args[0], d)
+                e.store_rax(tsrc)
+                self.emit_sort(d, tsrc)
+                return
             if name == "num":
                 self.expr(args[0], d)
                 e.mov_rcx_rax()
@@ -591,9 +823,14 @@ class Compiler:
                 e.mov_rax_rbx()
                 return
             if name == "len":
+                at = self.expr_type(args[0])
                 self.expr(args[0], d)
-                e.mov_rcx_rax()
-                self.call_rt("strlen")
+                if isinstance(at, tuple):
+                    e.mov_rbx_rax()
+                    e.ld_rax_rbx(0)
+                else:
+                    e.mov_rcx_rax()
+                    self.call_rt("strlen")
                 return
             raise CodeGenError(f"未实现的函数 {name}")
 
@@ -622,7 +859,8 @@ ALIASES = {
 
 FUNCS = {}
 for _name in ("printf", "malloc", "free", "strlen", "strcmp",
-              "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc"):
+              "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc",
+              "qsort"):
     _cands = ALIASES.get(_name, (_name,))
     for _cand in _cands:
         try:
@@ -661,6 +899,8 @@ def compile_and_run(path, dump=False):
             value = buf + code_len + arg
         elif kind == "func":
             value = FUNCS[arg]
+        elif kind == "code":
+            value = buf + arg[0]
         else:
             raise AssertionError(kind)
         code[at:at + 8] = int(value & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")

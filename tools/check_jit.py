@@ -21,6 +21,7 @@ DEFAULT = [
     "tests/t10_sub.jol",
     "tests/t12_bit.jol",
     "tests/t13_strings.jol",
+    "tests/t14_list.jol",
 ]
 
 
