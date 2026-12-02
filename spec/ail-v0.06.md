@@ -169,6 +169,7 @@ if not count(f.text, "TODO") { ... }    // 没有才进
 | `upper(s)` `lower(s)` `trim(s)` | string |
 | `replace(s, a, b)` | string |
 | `read(path)` | string |
+
 | `exists(path)` | bool |
 | `input()` | string，读一行标准输入，EOF 返回 `""` |
 | `input_all()` | string，读完全部标准输入 |

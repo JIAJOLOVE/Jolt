@@ -1,0 +1,6 @@
+string s = read("fixture/b.c")
+put - len(s) to screen
+put - s path: "_fa.txt"
+put - "line one" path: "_fb.txt"
+put - "line two" path: "_fb.txt" append
+put - "done" to screen

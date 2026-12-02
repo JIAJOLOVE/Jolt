@@ -24,6 +24,7 @@ DEFAULT = [
     "tests/t14_list.jol",
     "tests/t15_input.jol",
     "tests/t16_map.jol",
+    "tests/t17_file.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",

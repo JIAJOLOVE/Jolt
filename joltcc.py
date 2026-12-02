@@ -23,6 +23,7 @@ Jolt 原生编译器
 """
 
 import ctypes
+import os
 import sys
 
 import jolt
@@ -122,6 +123,7 @@ class Emitter:
     def load_rcx(self, disp):  self.b(0x48, 0x8B, 0x8D); self.i32(disp)
     def load_rdx(self, disp):  self.b(0x48, 0x8B, 0x95); self.i32(disp)
     def load_r8(self, disp):   self.b(0x4C, 0x8B, 0x85); self.i32(disp)
+    def load_r9(self, disp):   self.b(0x4C, 0x8B, 0x8D); self.i32(disp)
 
     # 算术
     def add_rax_rbx(self):   self.b(0x48, 0x01, 0xD8)
@@ -202,6 +204,12 @@ class Compiler:
         self.mapset_ref = [0]     # map 写入
         self.maphas_ref = [0]     # map 查存在
         self.mapget_ref = [0]     # map 取值
+        self.readfile_ref = [0]   # 读文件
+        self.writefile_ref = [0]  # 写文件
+        self.mode_rb = 0
+        self.mode_wb = 0
+        self.mode_ab = 0
+        self.empty_str = 0
 
     # --- 槽位 ---
     def new_slot(self):
@@ -232,6 +240,10 @@ class Compiler:
         self.fmt_lld = e.data_cstr("%lld")
         self.cstr_true = e.data_cstr("true")
         self.cstr_false = e.data_cstr("false")
+        self.mode_rb = e.data_cstr("rb")
+        self.mode_wb = e.data_cstr("wb")
+        self.mode_ab = e.data_cstr("ab")
+        self.empty_str = e.data_cstr("")
 
         e.push_rbp()
         e.mov_rbp_rsp()
@@ -263,7 +275,140 @@ class Compiler:
         self.emit_map_set(e)
         self.emit_map_has(e)
         self.emit_map_get(e)
+        self.emit_read_file(e)
+        self.emit_write_file(e)
         return frame
+
+    # --- 运行时函数：read_file(char *path) -> char* ---
+    def emit_read_file(self, e):
+        self.readfile_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        def datap(off):
+            e.mov_rax_imm_patch("data", off)
+
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)           # path
+
+        e.load_rcx(-8)
+        e.b(0x48, 0xBA)                            # mov rdx, mode_rb
+        p = e.pos(); e.i64(0); e.patches.append((p, "data", self.mode_rb))
+        callf("fopen")
+        e.b(0x48, 0x89, 0x85); e.i32(-16)          # fp
+        e.b(0x48, 0x85, 0xC0)                      # test rax, rax
+        jfail = e.jcc_ph("e")
+
+        e.load_rcx(-16)
+        e.b(0x31, 0xD2)                            # xor edx, edx
+        e.mov_r8_imm(2)
+        callf("fseek")
+
+        e.load_rcx(-16)
+        callf("ftell")
+        e.b(0x48, 0x89, 0x85); e.i32(-24)          # size
+
+        e.load_rcx(-16)
+        e.b(0x31, 0xD2)
+        e.b(0x45, 0x31, 0xC0)                      # xor r8d, r8d
+        callf("fseek")
+
+        e.load_rax(-24)
+        e.add_rax_imm8(1)
+        e.mov_rcx_rax()
+        callf("malloc")
+        e.b(0x48, 0x89, 0x85); e.i32(-32)          # buf
+
+        e.mov_rcx_rax()
+        e.mov_rax_imm(1)
+        e.mov_rdx_rax()
+        e.load_r8(-24)
+        e.load_r9(-16)
+        callf("fread")
+
+        e.load_rax(-32)
+        e.load_rcx(-24)
+        e.b(0xC6, 0x04, 0x08, 0x00)                # buf[size] = 0
+
+        e.load_rcx(-16)
+        callf("fclose")
+
+        e.load_rax(-32)
+        jend = e.jmp_ph()
+
+        FAILADDR = e.pos()
+        e.patch_jump(jfail, FAILADDR)
+        datap(self.empty_str)                      # 读不到就给空串
+
+        END = e.pos()
+        e.patch_jump(jend, END)
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
+
+    # --- 运行时函数：write_file(path, data, append) ---
+    def emit_write_file(self, e):
+        self.writefile_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)           # path
+        e.b(0x48, 0x89, 0x95); e.i32(-16)          # data
+        e.b(0x4C, 0x89, 0x85); e.i32(-24)          # append flag
+
+        e.load_rax(-24)
+        e.b(0x48, 0x85, 0xC0)
+        japp = e.jcc_ph("ne")
+        e.b(0x48, 0xBA)
+        p = e.pos(); e.i64(0); e.patches.append((p, "data", self.mode_wb))
+        jgo = e.jmp_ph()
+        APP = e.pos()
+        e.patch_jump(japp, APP)
+        e.b(0x48, 0xBA)
+        p = e.pos(); e.i64(0); e.patches.append((p, "data", self.mode_ab))
+        GO = e.pos()
+        e.patch_jump(jgo, GO)
+
+        e.load_rcx(-8)
+        callf("fopen")
+        e.b(0x48, 0x89, 0x85); e.i32(-32)          # fp
+        e.b(0x48, 0x85, 0xC0)
+        jfail = e.jcc_ph("e")
+
+        e.load_rcx(-16)
+        callf("strlen")
+        e.b(0x48, 0x89, 0x85); e.i32(-40)          # len
+
+        e.load_rcx(-16)
+        e.mov_rax_imm(1)
+        e.mov_rdx_rax()
+        e.load_r8(-40)
+        e.load_r9(-32)
+        callf("fwrite")
+
+        e.load_rcx(-32)
+        callf("fclose")
+
+        END = e.pos()
+        e.patch_jump(jfail, END)
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
 
     # --- 运行时函数：map_set(map, key, val) ---
     MAP_CAP = 1 << 20
@@ -715,6 +860,24 @@ class Compiler:
             self.call_rt("printf")
             return
 
+        if k == "put_file":
+            _, expr, target_e, mode, line = s
+            tp = self.temp(0)
+            tv = self.temp(1)
+            self.expr(target_e, 4)
+            e.store_rax(tp)
+            self.expr(expr, 4)
+            e.store_rax(tv)
+            e.load_rcx(tp)
+            e.load_rdx(tv)
+            e.mov_rax_imm(1 if mode == "append" else 0)
+            e.mov_r8_rax()
+            self.call_code(self.writefile_ref)
+            return
+
+        if k == "commit":
+            return
+
         if k == "if":
             _, cond, body, orelse, line = s
             self.expr(cond)
@@ -805,6 +968,8 @@ class Compiler:
         if k == "call":
             name = x[1]
             if name == "str":
+                return "string"
+            if name == "read":
                 return "string"
             if name == "has":
                 return "bool"
@@ -1199,6 +1364,11 @@ class Compiler:
         if k == "call":
             name = x[1]
             args = x[2]
+            if name == "read":
+                self.expr(args[0], d)
+                e.mov_rcx_rax()
+                self.call_code(self.readfile_ref)
+                return
             if name == "has":
                 tm = self.temp(d)
                 tk = self.temp(d + 1)
@@ -1291,7 +1461,8 @@ ALIASES = {
 FUNCS = {}
 for _name in ("printf", "malloc", "free", "strlen", "strcmp",
               "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc",
-              "qsort", "_read", "memset"):
+              "qsort", "_read", "memset",
+              "fopen", "fclose", "fseek", "ftell", "fread", "fwrite"):
     _cands = ALIASES.get(_name, (_name,))
     for _cand in _cands:
         try:
@@ -1341,7 +1512,14 @@ def compile_and_run(path, dump=False):
         ctypes.memmove(buf + code_len, data, len(data))
 
     fn = ctypes.CFUNCTYPE(ctypes.c_int64)(buf)
-    return fn()
+
+    # .jol 里的相对路径按「脚本所在目录」解析，和解释器保持一致
+    old_cwd = os.getcwd()
+    try:
+        os.chdir(os.path.dirname(os.path.abspath(path)))
+        return fn()
+    finally:
+        os.chdir(old_cwd)
 
 
 def main(argv):

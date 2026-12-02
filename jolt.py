@@ -653,7 +653,7 @@ class FileHandle:
             self._text = ""
             for enc in ("utf-8", "gbk", "latin-1"):
                 try:
-                    with open(self.path, "r", encoding=enc) as fh:
+                    with open(self.path, "r", encoding=enc, newline="") as fh:
                         self._text = fh.read()
                     break
                 except (UnicodeDecodeError, UnicodeError):
@@ -1749,7 +1749,8 @@ class Interp:
                 if mode == "new" and os.path.exists(path):
                     raise JoltError("E0710", f"new 模式但文件已存在: {path}", line)
                 os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-                with open(path, "a" if mode == "append" else "w", encoding="utf-8") as fh:
+                with open(path, "a" if mode == "append" else "w",
+                          encoding="utf-8", newline="\n") as fh:
                     fh.write(content)
             except OSError as ex:
                 raise JoltError("E0711", f"写入失败 {path}: {ex}", line)
