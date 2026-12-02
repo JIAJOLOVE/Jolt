@@ -17,6 +17,7 @@ v0.1 支持: 声明、表达式、内建函数、if/else、for/where/并行/区�
 import sys
 import os
 import re
+import math
 import fnmatch
 
 VERSION = "0.1.0"
@@ -126,9 +127,17 @@ class Lexer:
 
             if c.isdigit():
                 start = self.i
+                is_float = False
                 while self.peek().isdigit():
                     self.adv()
-                out.append(Tok(TK_NUM, int(self.src[start:self.i]), line, col))
+                # 小数点后必须跟数字才算浮点，这样 `1..10` 不会被误读
+                if self.peek() == "." and self.peek(1).isdigit():
+                    is_float = True
+                    self.adv()
+                    while self.peek().isdigit():
+                        self.adv()
+                text = self.src[start:self.i]
+                out.append(Tok(TK_NUM, float(text) if is_float else int(text), line, col))
                 continue
 
             if c.isalpha() or c == "_":
@@ -191,8 +200,8 @@ def unquote(s):
     return s
 
 
-TYPES = {"string", "int", "bool", "file", "list", "object"}
-LIST_INNER = {"string", "int", "bool", "file", "object"}
+TYPES = {"string", "int", "float", "bool", "file", "list", "object"}
+LIST_INNER = {"string", "int", "float", "bool", "file", "object"}
 
 
 class Parser:
@@ -584,11 +593,18 @@ class FileHandle:
         return f"<file {self.name}>"
 
 
+def is_num(v):
+    """int 或 float，但排除 bool。"""
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def typename(v):
     if isinstance(v, bool):
         return "bool"
     if isinstance(v, int):
         return "int"
+    if isinstance(v, float):
+        return "float"
     if isinstance(v, str):
         return "string"
     if isinstance(v, list):
@@ -603,7 +619,7 @@ def typename(v):
 def truthy(v):
     if isinstance(v, bool):
         return v
-    if isinstance(v, int):
+    if isinstance(v, (int, float)):
         return v != 0
     if isinstance(v, str):
         return len(v) > 0
@@ -612,11 +628,21 @@ def truthy(v):
     return True
 
 
+def fmt_float(v):
+    """整数值也保留 .0，让人一眼看出它是浮点。"""
+    s = format(v, ".15g")
+    if "." not in s and "e" not in s and "E" not in s:
+        s += ".0"
+    return s
+
+
 def to_str(v):
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, str):
         return v
+    if isinstance(v, float):
+        return fmt_float(v)
     if isinstance(v, int):
         return str(v)
     if isinstance(v, list):
@@ -701,6 +727,8 @@ class Interp:
         if k == "decl":
             _, typ, name, e, line = s
             val = self.eval(e, env)
+            if typ == "float" and isinstance(val, int) and not isinstance(val, bool):
+                val = float(val)
             self.check_type(typ, val, name, line)
             env.declare(name, val, line)
             return
@@ -819,6 +847,8 @@ class Interp:
             ok = isinstance(val, str)
         elif typ == "int":
             ok = isinstance(val, int) and not isinstance(val, bool)
+        elif typ == "float":
+            ok = is_num(val)
         elif typ == "bool":
             ok = isinstance(val, bool) or isinstance(val, int) or isinstance(val, str)
             if ok and not isinstance(val, bool):
@@ -834,7 +864,7 @@ class Interp:
     def op_aug(self, old, val, line):
         if isinstance(old, bool) or isinstance(val, bool):
             raise JoltError("E0301", "bool 不支持 +=", line)
-        if isinstance(old, int) and isinstance(val, int):
+        if is_num(old) and is_num(val):
             return old + val
         if isinstance(old, str) and isinstance(val, str):
             return old + val
@@ -846,15 +876,17 @@ class Interp:
         if op == "+":
             if isinstance(a, bool) or isinstance(b, bool):
                 raise JoltError("E0301", "bool 不参与算术", line)
-            if isinstance(a, int) and isinstance(b, int):
-                return a + b
             if isinstance(a, str) and isinstance(b, str):
                 return a + b
+            if is_num(a) and is_num(b):
+                return a + b
             raise JoltError("E0301", f"类型不匹配: {typename(a)} + {typename(b)}", line)
-        if a is None or b is None:
-            raise JoltError("E0301", "空值不参与运算", line)
-        if not (isinstance(a, int) and isinstance(b, int)) or isinstance(a, bool) or isinstance(b, bool):
-            raise JoltError("E0301", f"运算需要整数: {typename(a)} {op} {typename(b)}", line)
+
+        if not (is_num(a) and is_num(b)):
+            raise JoltError(
+                "E0301", f"运算需要数字: {typename(a)} {op} {typename(b)}", line
+            )
+
         if op == "-":
             return a - b
         if op == "*":
@@ -862,7 +894,11 @@ class Interp:
         if op == "/":
             if b == 0:
                 raise JoltError("E0303", "除零", line)
-            return int(a / b) if (a * b) >= 0 else -int(abs(a) // abs(b))
+            # 两个整数 => 整除并向零截断；有浮点 => 真除法
+            if isinstance(a, int) and isinstance(b, int):
+                q = abs(a) // abs(b)
+                return q if (a < 0) == (b < 0) else -q
+            return a / b
         if op == "%":
             if b == 0:
                 raise JoltError("E0303", "取余除零", line)
@@ -891,8 +927,8 @@ class Interp:
             return [self.eval(x, env) for x in e[1]]
         if k == "neg":
             v = self.eval(e[1], env)
-            if not isinstance(v, int) or isinstance(v, bool):
-                raise JoltError("E0301", "取负需要整数", 0)
+            if not is_num(v):
+                raise JoltError("E0301", "取负需要数字", 0)
             return -v
         if k == "not":
             return not truthy(self.eval(e[1], env))
@@ -943,7 +979,7 @@ class Interp:
             return not self.eq(a, b)
         if isinstance(a, str) and isinstance(b, str):
             pass
-        elif isinstance(a, int) and isinstance(b, int) and not isinstance(a, bool) and not isinstance(b, bool):
+        elif is_num(a) and is_num(b):
             pass
         else:
             raise JoltError("E0301", f"比较需要同类型: {typename(a)} 与 {typename(b)}", 0)
@@ -960,6 +996,8 @@ class Interp:
     def eq(self, a, b):
         if isinstance(a, bool) or isinstance(b, bool):
             return a is b
+        if is_num(a) and is_num(b):
+            return a == b
         if type(a) is not type(b):
             return False
         if isinstance(a, FileHandle):
@@ -1054,7 +1092,65 @@ class Interp:
             try:
                 return int(s)
             except ValueError:
+                pass
+            try:
+                return float(s)
+            except ValueError:
                 return 0
+
+        if name == "abs":
+            need(1)
+            v = vals[0]
+            if not is_num(v):
+                raise JoltError("E0301", f"abs 需要数字，实际 {typename(v)}", line)
+            return abs(v)
+
+        if name == "round":
+            need(1)
+            v = vals[0]
+            if not is_num(v):
+                raise JoltError("E0301", f"round 需要数字，实际 {typename(v)}", line)
+            # 四舍五入，远离零
+            return int(math.floor(v + 0.5)) if v >= 0 else -int(math.floor(-v + 0.5))
+
+        if name == "floor":
+            need(1)
+            v = vals[0]
+            if not is_num(v):
+                raise JoltError("E0301", f"floor 需要数字，实际 {typename(v)}", line)
+            return int(math.floor(v))
+
+        if name == "ceil":
+            need(1)
+            v = vals[0]
+            if not is_num(v):
+                raise JoltError("E0301", f"ceil 需要数字，实际 {typename(v)}", line)
+            return int(math.ceil(v))
+
+        if name == "sqrt":
+            need(1)
+            v = vals[0]
+            if not is_num(v):
+                raise JoltError("E0301", f"sqrt 需要数字，实际 {typename(v)}", line)
+            if v < 0:
+                raise JoltError("E0310", "sqrt 不接受负数", line)
+            return math.sqrt(float(v))
+
+        if name == "min":
+            need(2)
+            if not (is_num(vals[0]) and is_num(vals[1])):
+                raise JoltError("E0301", "min 需要两个数字", line)
+            return min(vals[0], vals[1])
+
+        if name == "max":
+            need(2)
+            if not (is_num(vals[0]) and is_num(vals[1])):
+                raise JoltError("E0301", "max 需要两个数字", line)
+            return max(vals[0], vals[1])
+
+        if name == "pad":
+            need(2)
+            return s_at(0).ljust(i_at(1))
 
         if name == "str":
             need(1)

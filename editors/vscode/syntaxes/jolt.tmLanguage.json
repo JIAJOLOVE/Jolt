@@ -54,12 +54,12 @@
       "match": "@[a-z][a-z0-9_]*"
     },
     "numbers": {
-      "name": "constant.numeric.integer.jolt",
-      "match": "\\b\\d+\\b"
+      "name": "constant.numeric.jolt",
+      "match": "\\b\\d+(\\.\\d+)?\\b"
     },
     "types": {
       "name": "storage.type.jolt",
-      "match": "\\b(string|int|bool|file|list|object)\\b"
+      "match": "\\b(string|int|float|bool|file|list|object)\\b"
     },
     "kinds": {
       "name": "constant.language.kind.jolt",
@@ -75,7 +75,7 @@
     },
     "builtins": {
       "name": "support.function.builtin.jolt",
-      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str)\\b(?=\\s*\\()"
+      "match": "\\b(len|count|startswith|endswith|split|join|upper|lower|trim|replace|read|exists|num|str|abs|round|floor|ceil|sqrt|min|max|pad)\\b(?=\\s*\\()"
     },
     "fields": {
       "name": "variable.other.property.file.jolt",

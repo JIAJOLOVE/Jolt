@@ -83,9 +83,9 @@ let
 
 | 能力 | 状态 |
 |---|---|
-| 声明 `string` `int` `bool` `file` `list[T]` | ✅ |
+| 声明 `string` `int` `float` `bool` `file` `list[T]` | ✅ |
 | 表达式 `+ - * / %`、比较、`and or not`、括号、索引、字段 | ✅ |
-| 内建函数 15 个 | ✅ |
+| 内建函数 23 个 | ✅ |
 | `if` / `else` | ✅ |
 | `for ... in`、`where`、并行、`1..n`、`break`、`continue` | ✅ |
 | `mount_dir`（` - ` 分隔、`recursive`、`order`） | ✅ |
@@ -127,9 +127,21 @@ put - lines path: "report.txt"
 
 ### 内建函数
 
-`len` `count` `startswith` `endswith` `split` `join` `upper` `lower` `trim` `replace` `read` `exists` `num` `str`
+`len` `count` `startswith` `endswith` `split` `join` `upper` `lower` `trim` `replace`
+`read` `exists` `num` `str` `abs` `round` `floor` `ceil` `sqrt` `min` `max` `pad`
 
 `count` 兼作存在判断 —— 布尔位置非 0 为真，所以不用写 `> 0`。
+
+### 数值
+
+```ail
+int n = 7
+float x = 2.0
+
+put - str(n / 2) to screen      // 3    两个整数 = 整除，向零截断
+put - str(n / x) to screen      // 3.5  有 float = 真除法
+put - str(sqrt(9.0)) to screen  // 3.0
+```
 
 ---
 
@@ -193,7 +205,7 @@ examples/
 
 ## 不做什么
 
-函数 / 宏 / 类、`while`、float / map / null / 泛型、网络 / 时间 / 随机 / 正则、并行执行、模块 / import、块注释。
+函数 / 宏 / 类、`while`、map / null / 泛型、网络 / 时间 / 随机 / 正则、并行执行、模块 / import、块注释。
 
 刻意排除，不是遗漏。
 

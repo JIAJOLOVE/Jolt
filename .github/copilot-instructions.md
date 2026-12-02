@@ -28,8 +28,10 @@ mount_dir - tests/fixture - *.c - order -> array F
 ```ail
 string name = "Jolt"
 int n = 0
+float x = 3.14
 bool ok = true
 list[string] items = []
+list[float] values = []
 list[file] files = []
 file f = F[1][1]
 ```
@@ -61,6 +63,11 @@ continue
 
 **没有 `while`。**
 
+## 数值与除法
+
+`7 / 2` = `3`（两个整数 ⇒ 整除，向零截断）；`7.0 / 2` = `3.5`（有 `float` ⇒ 真除法）。
+`str(3.0)` 输出 `3.0`，整数值的 float 也保留 `.0`，不会和 `int` 混淆。
+
 ## 布尔位置的真值
 
 `if` / `where` / `and` / `or` / `not` / `bool` 变量初始化，接受整数与字符串：
@@ -79,7 +86,10 @@ if not count(f.text, "TODO") { }    // 没有才进
 len(x)                 count(s, sub)        startswith(s, p)   endswith(s, p)
 split(s, sep)          join(list, sep)      upper(s)           lower(s)
 trim(s)                replace(s, a, b)     read(path)         exists(path)
-num(s)                 str(x)
+num(s)                 str(x)               pad(s, n)
+
+abs(x)                 round(x)             floor(x)           ceil(x)
+sqrt(x)                min(a, b)            max(a, b)
 ```
 
 `count` 返回出现次数，在布尔位置就是存在判断（没有 `contains`）。
@@ -104,7 +114,6 @@ put - lines path: "out.txt" new
 ## 没有的东西
 
 - 没有 `while`
-- 没有浮点（`int` 只有整数，`/` 是整除）
 - 没有 `null` / `undefined`（空值用 `""` / `0` / `[]`）
 - 没有 `let` 变量声明
 - 没有函数、类、import

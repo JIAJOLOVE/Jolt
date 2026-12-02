@@ -19,6 +19,11 @@
     "body": ["int ${1:n} = ${2:0}"],
     "description": "整数声明"
   },
+  "声明 float": {
+    "prefix": "float",
+    "body": ["float ${1:x} = ${2:0.0}"],
+    "description": "浮点声明"
+  },
   "声明 list": {
     "prefix": "list",
     "body": ["list[${1:string}] ${2:items} = []"],

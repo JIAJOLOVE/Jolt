@@ -47,6 +47,10 @@ CASES = [
         "\u7b2c 3 \u4e2a\n"
     )),
     ("t06_interp.jol", "Hello Jolt v1\n"),
+    ("t07_float.jol", (
+        "3.5\n3.0\n0.5\n3\n3.5\n2.5\n4\n3\n4\n3.0\n"
+        "true\n2.5\n3\n5\n3.5\n3.0\n0\n1\n1\n"
+    )),
 ]
 
 
