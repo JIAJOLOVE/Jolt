@@ -784,159 +784,206 @@ class Interp:
         self.budget = None
         self.used = 0
 
-    # --- 顶 ---
+    # --- 编译：把 AST 一次性编成闭包，运行时不再递归分派 ---
     def run(self, stmts, env):
-        for s in stmts:
-            self.exec_stmt(s, env)
+        for f in self.compile_program(stmts):
+            f(env)
 
-    # --- 语句 ---
-    def exec_stmt(self, s, env):
+    def compile_program(self, stmts):
+        return [self.compile_stmt(s) for s in stmts]
+
+    def compile_stmt(self, s):
         k = s[0]
+        me = self
 
         if k == "block":
-            self.run(s[1], Env(env))
-            return
+            body = self.compile_program(s[1])
+
+            def _block(env):
+                inner = Env(env)
+                for f in body:
+                    f(inner)
+            return _block
 
         if k == "decl":
             _, typ, name, e, line = s
-            val = self.eval(e, env)
-            if typ == "float" and isinstance(val, int) and not isinstance(val, bool):
-                val = float(val)
-            self.check_type(typ, val, name, line)
-            env.declare(name, val, line, typ)
-            return
+            ev = self.compile_expr(e)
+            is_float = typ == "float"
+
+            def _decl(env):
+                val = ev(env)
+                if is_float and isinstance(val, int) and not isinstance(val, bool):
+                    val = float(val)
+                me.check_type(typ, val, name, line)
+                env.declare(name, val, line, typ)
+            return _decl
 
         if k == "assign":
             _, name, e, line = s
-            typ = env.get_type(name, line)
-            val = self.eval(e, env)
-            if typ == "float" and isinstance(val, int) and not isinstance(val, bool):
-                val = float(val)
-            if typ is not None:
-                self.check_type(typ, val, name, line)
-            env.set(name, val, line)
-            return
+            ev = self.compile_expr(e)
+
+            def _assign(env):
+                typ = env.get_type(name, line)
+                val = ev(env)
+                if typ == "float" and isinstance(val, int) and not isinstance(val, bool):
+                    val = float(val)
+                if typ is not None:
+                    me.check_type(typ, val, name, line)
+                env.set(name, val, line)
+            return _assign
 
         if k == "index_set":
             _, name, idxs, e, line = s
-            cur = env.get(name, line)
-            for i in range(len(idxs) - 1):
-                cur = self.index_get(cur, self.eval(idxs[i], env), line)
-            last = self.eval(idxs[-1], env)
-            if isinstance(cur, dict):
-                if not is_key(last):
-                    raise JoltError("E0301", "map 的键只能是 string 或 int", line)
-                cur[last] = self.eval(e, env)
-                return
-            if not isinstance(cur, list):
-                raise JoltError("E0301", f"不能索引 {typename(cur)}", line)
-            if not isinstance(last, int) or isinstance(last, bool):
-                raise JoltError("E0301", "索引必须是整数", line)
-            if last < 1 or last > len(cur):
-                raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
-            cur[last - 1] = self.eval(e, env)
-            return
+            idxfns = [self.compile_expr(x) for x in idxs]
+            ev = self.compile_expr(e)
+
+            def _index_set(env):
+                cur = env.get(name, line)
+                for i in range(len(idxfns) - 1):
+                    cur = me.index_get(cur, idxfns[i](env), line)
+                last = idxfns[-1](env)
+                if isinstance(cur, dict):
+                    if not is_key(last):
+                        raise JoltError("E0301", "map 的键只能是 string 或 int", line)
+                    cur[last] = ev(env)
+                    return
+                if not isinstance(cur, list):
+                    raise JoltError("E0301", f"不能索引 {typename(cur)}", line)
+                if not isinstance(last, int) or isinstance(last, bool):
+                    raise JoltError("E0301", "索引必须是整数", line)
+                if last < 1 or last > len(cur):
+                    raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
+                cur[last - 1] = ev(env)
+            return _index_set
 
         if k == "aug":
             _, name, e, line = s
-            old = env.get(name, line)
-            typ = env.get_type(name, line)
-            val = self.eval(e, env)
-            new = self.op_aug(old, val, line)
-            if typ is not None:
-                self.check_type(typ, new, name, line)
-            env.assign_aug(name, new, line)
-            return
+            ev = self.compile_expr(e)
+
+            def _aug(env):
+                old = env.get(name, line)
+                typ = env.get_type(name, line)
+                new = me.op_aug(old, ev(env), line)
+                if typ is not None:
+                    me.check_type(typ, new, name, line)
+                env.assign_aug(name, new, line)
+            return _aug
 
         if k == "put_screen":
-            val = self.eval(s[1], env)
-            if isinstance(val, list):
-                for item in val:
-                    self.write_out(to_str(item))
-            else:
-                self.write_out(to_str(val))
-            return
+            ev = self.compile_expr(s[1])
+
+            def _put_screen(env):
+                val = ev(env)
+                if isinstance(val, list):
+                    for item in val:
+                        me.write_out(to_str(item))
+                else:
+                    me.write_out(to_str(val))
+            return _put_screen
 
         if k == "put_file":
             _, e, target_e, mode, line = s
-            val = self.eval(e, env)
-            target = self.eval(target_e, env)
-            if isinstance(target, FileHandle):
-                path = target.path
-            elif isinstance(target, str):
-                path = target
-            else:
-                raise JoltError("E0301", f"path 需要字符串或文件句柄，实际 {typename(target)}", line)
-            if not os.path.isabs(path):
-                path = os.path.join(self.base, path)
-            content = to_str(val)
-            if isinstance(val, list):
-                content += "\n"
-            self.staged.append((path, content, mode, line))
-            return
+            ev = self.compile_expr(e)
+            tev = self.compile_expr(target_e)
+
+            def _put_file(env):
+                val = ev(env)
+                target = tev(env)
+                if isinstance(target, FileHandle):
+                    path = target.path
+                elif isinstance(target, str):
+                    path = target
+                else:
+                    raise JoltError("E0301", f"path 需要字符串或文件句柄，实际 {typename(target)}", line)
+                if not os.path.isabs(path):
+                    path = os.path.join(me.base, path)
+                content = to_str(val)
+                if isinstance(val, list):
+                    content += "\n"
+                me.staged.append((path, content, mode, line))
+            return _put_file
 
         if k == "if":
             _, cond, body, orelse, line = s
-            if truthy(self.eval(cond, env)):
-                self.run(body, Env(env))
-            elif orelse is not None:
-                self.run(orelse, Env(env))
-            return
+            c = self.compile_expr(cond)
+            b = self.compile_program(body)
+            o = self.compile_program(orelse) if orelse is not None else None
+
+            def _if(env):
+                if truthy(c(env)):
+                    inner = Env(env)
+                    for f in b:
+                        f(inner)
+                elif o is not None:
+                    inner = Env(env)
+                    for f in o:
+                        f(inner)
+            return _if
 
         if k == "for":
-            self.exec_for(s, env)
-            return
+            _, n1, n2, e1, e2, where, body, line = s
+            ev1 = self.compile_expr(e1)
+            ev2 = self.compile_expr(e2) if e2 is not None else None
+            ew = self.compile_expr(where) if where is not None else None
+            b = self.compile_program(body)
+
+            def _for(env):
+                items1 = me.iter_values(ev1(env), line)
+                if n2 is not None:
+                    items2 = me.iter_values(ev2(env), line)
+                    if len(items1) != len(items2):
+                        raise JoltError("E0422", f"并行集合长度不等: {len(items1)} vs {len(items2)}", line)
+                    pairs = list(zip(items1, items2))
+                else:
+                    pairs = [(x,) for x in items1]
+                for row in pairs:
+                    scope = Env(env)
+                    scope.declare(n1, row[0], line)
+                    if n2 is not None:
+                        scope.declare(n2, row[1], line)
+                    if ew is not None and not truthy(ew(scope)):
+                        continue
+                    inner = Env(scope)
+                    try:
+                        for f in b:
+                            f(inner)
+                    except ContinueSig:
+                        continue
+                    except BreakSig:
+                        break
+            return _for
 
         if k == "break":
-            raise BreakSig()
+            def _break(env):
+                raise BreakSig()
+            return _break
 
         if k == "continue":
-            raise ContinueSig()
+            def _continue(env):
+                raise ContinueSig()
+            return _continue
 
         if k == "commit":
-            self.commit()
-            return
+            def _commit(env):
+                me.commit()
+            return _commit
 
         if k == "budget":
-            self.budget = s[1] * (1000 if s[1] < 1000 else 1)
-            return
+            n = s[1]
+
+            def _budget(env):
+                me.budget = n * (1000 if n < 1000 else 1)
+            return _budget
 
         if k == "mount":
             _, path, pattern, flags, target, line = s
-            arr = self.do_mount(path, pattern, flags, line)
-            env.declare(target, arr, line)
-            return
+
+            def _mount(env):
+                arr = me.do_mount(path, pattern, flags, line)
+                env.declare(target, arr, line)
+            return _mount
 
         raise JoltError("E0101", f"未知语句 {k}", 0)
-
-    def exec_for(self, s, env):
-        _, n1, n2, e1, e2, where, body, line = s
-
-        seq = self.eval(e1, env)
-        items1 = self.iter_values(seq, line)
-
-        if n2 is not None:
-            seq2 = self.eval(e2, env)
-            items2 = self.iter_values(seq2, line)
-            if len(items1) != len(items2):
-                raise JoltError("E0422", f"并行集合长度不等: {len(items1)} vs {len(items2)}", line)
-            pairs = list(zip(items1, items2))
-        else:
-            pairs = [(x,) for x in items1]
-
-        for row in pairs:
-            scope = Env(env)
-            scope.declare(n1, row[0], line)
-            if n2 is not None:
-                scope.declare(n2, row[1], line)
-            if where is not None and not truthy(self.eval(where, scope)):
-                continue
-            try:
-                self.run(body, Env(scope))
-            except ContinueSig:
-                continue
-            except BreakSig:
-                break
 
     # --- 类型 ---
     def check_type(self, typ, val, name, line):
@@ -1016,70 +1063,208 @@ class Interp:
             return a % b
         raise JoltError("E0101", f"未知运算符 {op}", line)
 
-    # --- 求值 ---
-    def eval(self, e, env):
+    # --- 表达式编译 ---
+    def compile_expr(self, e):
         k = e[0]
+        me = self
 
         if k == "num":
-            return e[1]
+            v = e[1]
+            return lambda env: v
         if k == "bool":
-            return e[1]
+            v = e[1]
+            return lambda env: v
         if k == "str":
-            return self.interp_str(e[1], env)
+            raw = e[1]
+            if "{" not in raw:
+                return lambda env: raw
+            return lambda env: me.interp_str(raw, env)
         if k == "var":
-            return env.get(e[1], e[2])
+            name, line = e[1], e[2]
+            return lambda env: env.get(name, line)
         if k == "range":
-            a = self.eval(e[1], env)
-            b = self.eval(e[2], env)
-            if not (isinstance(a, int) and isinstance(b, int)) or isinstance(a, bool) or isinstance(b, bool):
-                raise JoltError("E0301", "区间界必须是整数", e[1][-1] if isinstance(e[1], tuple) else 0)
-            return Range(a, b)
+            a = self.compile_expr(e[1])
+            b = self.compile_expr(e[2])
+
+            def _range(env):
+                x = a(env)
+                y = b(env)
+                if not (isinstance(x, int) and isinstance(y, int)) or isinstance(x, bool) or isinstance(y, bool):
+                    raise JoltError("E0301", "区间界必须是整数", 0)
+                return Range(x, y)
+            return _range
         if k == "listlit":
-            return [self.eval(x, env) for x in e[1]]
+            fs = [self.compile_expr(x) for x in e[1]]
+            return lambda env: [f(env) for f in fs]
         if k == "dictlit":
-            d = {}
-            for ke, ve in e[1]:
-                key = self.eval(ke, env)
-                if not is_key(key):
-                    raise JoltError("E0301", "map 的键只能是 string 或 int", 0)
-                d[key] = self.eval(ve, env)
-            return d
+            pairs = [(self.compile_expr(kk), self.compile_expr(vv)) for kk, vv in e[1]]
+
+            def _dict(env):
+                d = {}
+                for kf, vf in pairs:
+                    key = kf(env)
+                    if not is_key(key):
+                        raise JoltError("E0301", "map 的键只能是 string 或 int", 0)
+                    d[key] = vf(env)
+                return d
+            return _dict
         if k == "neg":
-            v = self.eval(e[1], env)
-            if not is_num(v):
+            a = self.compile_expr(e[1])
+
+            def _neg(env):
+                v = a(env)
+                if type(v) is int or type(v) is float:
+                    return -v
                 raise JoltError("E0301", "取负需要数字", 0)
-            return -v
+            return _neg
         if k == "not":
-            return not truthy(self.eval(e[1], env))
+            a = self.compile_expr(e[1])
+            return lambda env: not truthy(a(env))
         if k == "and":
-            a = self.eval(e[1], env)
-            if not truthy(a):
-                return False
-            return truthy(self.eval(e[2], env))
+            a = self.compile_expr(e[1])
+            b = self.compile_expr(e[2])
+
+            def _and(env):
+                if not truthy(a(env)):
+                    return False
+                return truthy(b(env))
+            return _and
         if k == "or":
-            a = self.eval(e[1], env)
-            if truthy(a):
-                return True
-            return truthy(self.eval(e[2], env))
+            a = self.compile_expr(e[1])
+            b = self.compile_expr(e[2])
+
+            def _or(env):
+                if truthy(a(env)):
+                    return True
+                return truthy(b(env))
+            return _or
         if k == "cmp":
-            return self.eval_cmp(e[1], self.eval(e[2], env), self.eval(e[3], env))
+            op = e[1]
+            a = self.compile_expr(e[2])
+            b = self.compile_expr(e[3])
+            if op == "==":
+                return lambda env: me.eq(a(env), b(env))
+            if op == "!=":
+                return lambda env: not me.eq(a(env), b(env))
+            return lambda env: me.eval_cmp(op, a(env), b(env))
         if k == "bin":
-            return self.op_bin(e[1], self.eval(e[2], env), self.eval(e[3], env), 0)
+            op = e[1]
+            a = self.compile_expr(e[2])
+            b = self.compile_expr(e[3])
+            if op == "+":
+                def _add(env):
+                    x = a(env)
+                    y = b(env)
+                    if type(x) is int and type(y) is int:
+                        return x + y
+                    return me.op_bin("+", x, y, 0)
+                return _add
+            if op == "-":
+                def _sub(env):
+                    x = a(env)
+                    y = b(env)
+                    if type(x) is int and type(y) is int:
+                        return x - y
+                    return me.op_bin("-", x, y, 0)
+                return _sub
+            if op == "*":
+                def _mul(env):
+                    x = a(env)
+                    y = b(env)
+                    if type(x) is int and type(y) is int:
+                        return x * y
+                    return me.op_bin("*", x, y, 0)
+                return _mul
+            return lambda env: me.op_bin(op, a(env), b(env), 0)
         if k == "wild":
-            return self.eval(e[1], env)
+            return self.compile_expr(e[1])
         if k == "index":
-            return self.index_get(self.eval(e[1], env), self.eval(e[2], env), 0)
+            a = self.compile_expr(e[1])
+            i = self.compile_expr(e[2])
+
+            def _index(env):
+                base = a(env)
+                idx = i(env)
+                # 最常见的「列表 + 整数下标」直接走快路径
+                if type(base) is list and type(idx) is int:
+                    n = len(base)
+                    if 1 <= idx <= n:
+                        return base[idx - 1]
+                return me.index_get(base, idx, 0)
+            return _index
         if k == "field":
-            base = self.eval(e[1], env)
+            a = self.compile_expr(e[1])
             name = e[2]
-            if isinstance(base, FileHandle):
-                try:
-                    return getattr(base, name)
-                except AttributeError:
-                    raise JoltError("E0305", f"文件句柄没有字段 .{name}", 0)
-            raise JoltError("E0305", f"{typename(base)} 没有字段 .{name}", 0)
+
+            def _field(env):
+                base = a(env)
+                if isinstance(base, FileHandle):
+                    try:
+                        return getattr(base, name)
+                    except AttributeError:
+                        raise JoltError("E0305", f"文件句柄没有字段 .{name}", 0)
+                raise JoltError("E0305", f"{typename(base)} 没有字段 .{name}", 0)
+            return _field
         if k == "call":
-            return self.call_builtin(e[1], e[2], e[3], env)
+            fname = e[1]
+            line = e[3]
+            fs = [self.compile_expr(x) for x in e[2]]
+
+            # 常用单参函数在编译期特化，绕开运行期的名字分派
+            if fname == "num" and len(fs) == 1:
+                g = fs[0]
+
+                def _num(env):
+                    v = g(env)
+                    if not isinstance(v, str):
+                        raise JoltError("E0301", f"num 第 1 个参数需要 string，实际 {typename(v)}", line)
+                    s = v.strip()
+                    try:
+                        return int(s)
+                    except ValueError:
+                        pass
+                    try:
+                        return float(s)
+                    except ValueError:
+                        return 0
+                return _num
+            if fname == "str" and len(fs) == 1:
+                g = fs[0]
+                return lambda env: to_str(g(env))
+            if fname == "len" and len(fs) == 1:
+                g = fs[0]
+
+                def _len(env):
+                    v = g(env)
+                    if isinstance(v, (str, list, dict)):
+                        return len(v)
+                    raise JoltError("E0301", f"len 不支持 {typename(v)}", line)
+                return _len
+
+            if fname == "has" and len(fs) == 2:
+                g0, g1 = fs
+
+                def _has(env):
+                    m = g0(env)
+                    key = g1(env)
+                    if type(m) is dict:
+                        return key in m
+                    raise JoltError("E0301", f"has 需要 map，实际 {typename(m)}", line)
+                return _has
+            if fname == "count" and len(fs) == 2:
+                g0, g1 = fs
+
+                def _count(env):
+                    s = g0(env)
+                    sub = g1(env)
+                    if isinstance(s, str) and isinstance(sub, str):
+                        return s.count(sub)
+                    raise JoltError("E0301", f"count 需要两个 string，实际 {typename(s)} 与 {typename(sub)}", line)
+                return _count
+
+            def _call(env):
+                return me.apply_builtin(fname, [f(env) for f in fs], line)
+            return _call
 
         raise JoltError("E0101", f"未知表达式 {k}", 0)
 
@@ -1138,9 +1323,7 @@ class Interp:
         return a == b
 
     # --- 内建函数 ---
-    def call_builtin(self, name, args, line, env):
-        vals = [self.eval(a, env) for a in args]
-
+    def apply_builtin(self, name, vals, line):
         def need(n):
             if len(vals) != n:
                 raise JoltError("E0306", f"{name} 需要 {n} 个参数，实际 {len(vals)}", line)
