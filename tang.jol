@@ -9,3 +9,4 @@ sc - "判断情感" text -> "positive"|"negative"|"neutral" mood
 put - join(slice(keys, 1, 3), " ") to screen
 put - mood to screen
 
+

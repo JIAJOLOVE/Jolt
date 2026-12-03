@@ -29,6 +29,36 @@ SYSTEM = (
 LAST_USAGE = {}
 
 
+def explain_http_error(code, body):
+    """把服务商返回的 JSON 报错翻成人话"""
+    msg, code_s = "", ""
+    try:
+        obj = json.loads(body)
+        err = obj.get("error") if isinstance(obj.get("error"), dict) else obj
+        msg = str(err.get("message") or "")
+        code_s = str(err.get("code") or err.get("type") or "")
+    except Exception:
+        msg = body.strip()[:160]
+
+    hints = {
+        400: "请求格式有问题，检查模型名和参数",
+        401: "API Key 无效或已过期——用 jolt setup 重新填",
+        402: "账户余额不足，去服务商后台充值",
+        403: "没有权限用这个模型，检查账号或模型名",
+        404: "Base URL 或模型名不对",
+        429: "请求太频繁或超出配额，稍等再试",
+        500: "服务端错误，稍后重试",
+        503: "服务暂时不可用，稍后重试",
+    }
+    head = f"HTTP {code}"
+    if code_s:
+        head += f" {code_s}"
+    if msg and msg not in code_s:
+        head += f"：{msg}"
+    hint = hints.get(code, "")
+    return head + (f"\n  → {hint}" if hint else "")
+
+
 def config_paths():
     """从低到高：用户级 → 项目级"""
     return [
@@ -102,8 +132,8 @@ class Provider:
             with urllib.request.urlopen(req, timeout=180) as resp:
                 payload = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as ex:
-            detail = ex.read().decode("utf-8", "replace")[:300]
-            raise RuntimeError(f"接口返回 {ex.code}: {detail}") from None
+            body = ex.read().decode("utf-8", "replace")
+            raise RuntimeError(explain_http_error(ex.code, body)) from None
         except urllib.error.URLError as ex:
             raise RuntimeError(f"连不上 {self.base}: {ex.reason}") from None
         LAST_USAGE.clear()
