@@ -2,25 +2,27 @@
 # -*- coding: utf-8 -*-
 """Jolt 的模型接入层。
 
-配置全部走环境变量，脚本本身不含任何密钥：
+省钱三条：
+  1. 标量出裸值——不要 JSON 包装，`1` 比 `{"value": true}` 少四个 token
+  2. 枚举出编号——`2` 比 `"negative"` 少两个 token，还不会被引号搞坏
+  3. 失败重试一次——模型不听话不该让脚本崩
+
+配置全部走环境变量或 ~/.jolt/config.json，脚本本身不含任何密钥：
 
     JOLT_API_KEY    必填，没有就走离线 mock
     JOLT_BASE_URL   默认 https://api.openai.com/v1（任何 OpenAI 兼容服务都行）
     JOLT_MODEL      默认 gpt-4o-mini
-    JOLT_MOCK=1     强制离线，即使有 key
-
-离线模式不是「什么都不做」——它按输出类型造一个确定的值，
-让脚本能端到端跑通、测试能断言。
+    JOLT_MOCK=1     强制离线
 """
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 
 SYSTEM = (
-    "你是一个被脚本调用的函数，不是聊天助手。\n"
-    "只输出一个 JSON 对象，形如 {\"value\": ...}，不要任何解释、不要代码围栏。\n"
-    "value 必须严格符合调用方给出的类型要求。"
+    "你是一个被脚本调用的函数，不是聊天助手。"
+    "只输出结果本身：不要解释、不要代码围栏、不要 JSON 包装。"
 )
 
 
@@ -70,7 +72,7 @@ class Provider:
             return "offline-mock"
         return f"{self.model} @ {self.base}"
 
-    def complete(self, user_prompt, schema_hint):
+    def complete(self, user_prompt):
         """返回模型输出的原始文本；离线时返回 None"""
         if self.offline:
             return None
@@ -81,6 +83,7 @@ class Provider:
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": 0,
+            "max_tokens": 1024,
         }
         data = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
@@ -120,52 +123,99 @@ def mock_value(typ, desc):
 
 def type_hint(typ):
     if isinstance(typ, tuple) and typ[0] == "enum":
-        return "必须是以下之一：" + " | ".join(json.dumps(v) for v in typ[1])
+        picks = " ".join(f"{i}={v}" for i, v in enumerate(typ[1], 1))
+        return f"只输出一个编号，不要别的字： {picks}"
     if isinstance(typ, tuple) and typ[0] == "list":
-        return f"字符串数组，形如 [\"...\", \"...\"]，元素类型 {typ[1]}"
+        return f"只输出一个 JSON 数组（元素是 {typ[1]}），不要包在对象里"
     return {
-        "string": "字符串",
-        "int": "整数",
-        "float": "数字",
-        "bool": "true 或 false",
-    }.get(typ, "字符串")
+        "string": "只输出文本本身，不要引号、不要解释",
+        "int": "只输出一个整数，不要单位、不要解释",
+        "float": "只输出一个数字，不要单位、不要解释",
+        "bool": "只输出 0 或 1（1=是，0=否），不要别的字",
+    }.get(typ, "只输出结果本身")
 
 
 def build_prompt(desc, materials, typ):
-    parts = []
-    if desc:
-        parts.append("任务：" + desc)
-    else:
-        parts.append("任务：处理下面的素材")
+    parts = ["任务：" + (desc or "处理下面的素材")]
     for i, (kind, text) in enumerate(materials, 1):
-        label = f"素材{i}"
-        if kind:
-            label += f"（{kind}）"
-        parts.append(f"\n【{label}】\n{text}")
-    parts.append(f"\n【输出要求】{type_hint(typ)}")
+        label = f"素材{i}" + (f"（{kind}）" if kind else "")
+        parts.append(f"【{label}】\n{text}")
+    parts.append("【输出】" + type_hint(typ))
     return "\n".join(parts)
 
 
-def parse_reply(raw, typ):
-    """从模型回复里取出 value 并校验类型"""
-    text = raw.strip()
+def _strip_fence(text):
+    text = text.strip()
     if text.startswith("```"):
-        text = text.split("\n", 1)[1] if "\n" in text else text
-        text = text.rsplit("```", 1)[0]
-    try:
-        obj = json.loads(text)
-    except json.JSONDecodeError:
-        start, end = text.find("{"), text.rfind("}")
-        if start < 0 or end <= start:
-            raise ValueError(f"模型没有返回 JSON: {text[:120]!r}") from None
-        obj = json.loads(text[start:end + 1])
-    if not isinstance(obj, dict) or "value" not in obj:
-        raise ValueError("模型返回的 JSON 缺少 value 字段")
-    return coerce(obj["value"], typ)
+        parts = text.split("```")
+        if len(parts) >= 2:
+            body = parts[1]
+            if "\n" in body:
+                body = body.split("\n", 1)[1]
+            text = body.strip()
+    return text
+
+
+def parse_reply(raw, typ):
+    """从模型回复里取出值并校验；尽量宽容，但绝不放行错类型"""
+    text = _strip_fence(raw)
+
+    if isinstance(typ, tuple) and typ[0] == "enum":
+        vals = typ[1]
+        m = re.search(r"\d+", text)
+        if m:
+            i = int(m.group())
+            if 1 <= i <= len(vals):
+                return vals[i - 1]
+            raise ValueError(f"编号 {i} 超出 1..{len(vals)}")
+        for v in vals:
+            if v in text:
+                return v
+        raise ValueError(f"期望编号 1..{len(vals)}，得到 {text[:60]!r}")
+
+    if isinstance(typ, tuple) and typ[0] == "list":
+        try:
+            obj = json.loads(text)
+        except json.JSONDecodeError:
+            a, b = text.find("["), text.rfind("]")
+            if a < 0 or b <= a:
+                raise ValueError(f"期望 JSON 数组，得到 {text[:60]!r}") from None
+            obj = json.loads(text[a:b + 1])
+        if not isinstance(obj, list):
+            raise ValueError(f"期望数组，得到 {type(obj).__name__}")
+        return [coerce(v, typ[1]) for v in obj]
+
+    if typ == "bool":
+        t = text.lower().strip()
+        if t in ("1", "true", "yes", "是", "对"):
+            return True
+        if t in ("0", "false", "no", "否", "错"):
+            return False
+        m = re.match(r"^([01])\b", t)
+        if m:
+            return m.group(1) == "1"
+        raise ValueError(f"期望 0 或 1，得到 {text[:40]!r}")
+
+    if typ == "int":
+        m = re.search(r"-?\d+", text)
+        if not m:
+            raise ValueError(f"期望整数，得到 {text[:40]!r}")
+        return int(m.group())
+
+    if typ == "float":
+        m = re.search(r"-?\d+(?:\.\d+)?", text)
+        if not m:
+            raise ValueError(f"期望数字，得到 {text[:40]!r}")
+        return float(m.group())
+
+    return text
 
 
 def coerce(value, typ):
+    """结构化类型内部的元素校验"""
     if isinstance(typ, tuple) and typ[0] == "enum":
+        if isinstance(value, int) and 1 <= value <= len(typ[1]):
+            return typ[1][value - 1]
         if not isinstance(value, str) or value not in typ[1]:
             raise ValueError(f"取值 {value!r} 不在允许集合 {typ[1]} 内")
         return value

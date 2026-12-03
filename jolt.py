@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 Jolt v0.1.0 — 最小离线解释器
@@ -967,17 +967,23 @@ def material_of(v, kind=None, lang=None):
 
 
 def run_sc(desc, materials, typ, role, line):
+    """调用一次模型；输出不合法就带着原因重试一次"""
     prompt = jolt_ai.build_prompt(desc, materials, typ)
-    try:
-        raw = PROVIDER.complete(prompt, jolt_ai.type_hint(typ))
-    except RuntimeError as ex:
-        raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
-    if raw is None:
-        return jolt_ai.mock_value(typ, desc)
-    try:
-        return jolt_ai.parse_reply(raw, typ)
-    except Exception as ex:
-        raise JoltError("E0903", f"sc 输出不符合类型: {ex}", line) from None
+    last = None
+    for _ in range(2):
+        try:
+            raw = PROVIDER.complete(prompt)
+        except RuntimeError as ex:
+            raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
+        if raw is None:
+            return jolt_ai.mock_value(typ, desc)
+        try:
+            return jolt_ai.parse_reply(raw, typ)
+        except Exception as ex:
+            last = ex
+            prompt = (jolt_ai.build_prompt(desc, materials, typ)
+                      + f"\n\n上一次输出不合法（{ex}）。请严格按要求，只输出结果本身。")
+    raise JoltError("E0903", f"sc 输出不符合类型（已重试一次）: {last}", line) from None
 
 
 class Env:

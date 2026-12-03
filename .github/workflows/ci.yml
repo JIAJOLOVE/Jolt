@@ -19,6 +19,9 @@ jobs:
       - name: 编译器 vs 解释器对拍
         run: python tools/check_jit.py
 
+      - name: AI 解析规则
+        run: python tools/check_ai_parse.py
+
       - name: 冒烟：跑 playground
         run: python jolt.py playground.jol
 
