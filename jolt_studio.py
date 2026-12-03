@@ -636,11 +636,28 @@ class Studio:
         """给脚本喂 stdin —— pythonw 启动时没有标准输入"""
         win = tk.Toplevel(self.root)
         win.title("程序输入（stdin）")
-        win.geometry("720x420")
+        win.geometry("720x440")
+        win.minsize(420, 260)
         win.configure(bg=BG)
+        dark_title(win.winfo_id())
+
+        # 按钮栏先占底部，输入框再伸展——否则按钮会被挤出窗口
+        bar2 = tk.Frame(win, bg=BG)
+        bar2.pack(side="bottom", fill="x", pady=8)
+        tk.Label(bar2, text="粘贴测试数据，Ctrl+Enter 确定",
+                 bg=BG, fg=MUTED, font=(self.ui, 9)).pack(side="left", padx=12)
+        tk.Button(bar2, text="取消", command=win.destroy, bg=PANEL, fg=FG,
+                  bd=0, padx=16, pady=4, activebackground=SEL,
+                  activeforeground=FG, font=(self.ui, 10),
+                  cursor="hand2").pack(side="right", padx=(0, 8))
+        tk.Button(bar2, text="确定", bg=ACCENT, fg="#101315",
+                  bd=0, padx=18, pady=4, activebackground=ACCENT,
+                  activeforeground="#101315", font=(self.ui, 10),
+                  cursor="hand2").pack(side="right", padx=(0, 10))
+
         txt = tk.Text(win, bg=BG, fg=FG, insertbackground=ACCENT, bd=0,
                       highlightthickness=0, font=(self.mono, 11),
-                      padx=10, pady=8, wrap="none")
+                      padx=10, pady=8, wrap="none", undo=True)
         txt.pack(fill="both", expand=True, padx=10, pady=(10, 0))
         txt.insert("1.0", self.stdin_text)
         txt.focus_set()
@@ -653,11 +670,10 @@ class Studio:
             if self.stdin_text.strip():
                 self.root.after(200, self.run_code)   # 给完输入自动跑一次
 
-        bar2 = tk.Frame(win, bg=BG)
-        bar2.pack(fill="x", pady=8)
-        tk.Button(bar2, text="确定", command=ok, bg=ACCENT, fg="#101315",
-                  bd=0, padx=18, pady=4,
-                  font=(self.ui, 10), cursor="hand2").pack(side="right", padx=12)
+        # 确定按钮要拿到 ok，所以绑在这里
+        for child in bar2.winfo_children():
+            if isinstance(child, tk.Button) and child.cget("text") == "确定":
+                child.config(command=ok)
         win.bind("<Control-Return>", lambda e: ok())
 
     def open_setup(self):
