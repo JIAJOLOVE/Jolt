@@ -405,6 +405,33 @@ class Parser:
         return ("block", decls + list(body), line)
 
     # --- sc ---
+    def visual_stmt(self, verb):
+        line = self.next().line
+        self.expect("-")
+        t = self.peek()
+        if t.kind == TK_NAME and t.val == "screen":
+            self.next()
+            src = ("screen",)
+        elif t.kind == TK_NAME and t.val == "window":
+            self.next()
+            title = self.next()
+            if title.kind != TK_STR:
+                raise JoltError("E0101", "window 后面要跟窗口标题字符串", title.line)
+            src = ("window", title.val)
+        else:
+            src = ("expr", self.postfix())
+        self.expect("->")
+        if verb == "shoot":
+            self.expect("image")
+            name = self.expect_name().val
+            return ("shoot", src, name, line)
+        typ = self.output_type()
+        name = None
+        nxt = self.peek()
+        if nxt.kind == TK_NAME and nxt.line == line:
+            name = self.next().val
+        return ("look", src, typ, name, line)
+
     def sc_stmt(self):
         line = self.expect("sc").line
         if self.at("-"):
@@ -533,6 +560,12 @@ class Parser:
             return self.expand_macro(t.val, args, t.line)
         if v == "sc":
             return self.sc_stmt()
+        if v == "shoot":
+            return self.visual_stmt("shoot")
+        if v == "look":
+            return self.visual_stmt("look")
+        if v == "act":
+            raise JoltError("E0901", "act 还没实现（键鼠操作暂不进入语言）", t.line)
         if v == "scw":
             raise JoltError("E0901", "scw 暂未实现", t.line)
 
@@ -1112,6 +1145,93 @@ def run_sc_each(desc, items, typ, role, line):
                               "ms": (time.time() - t0) * 1000.0})
 
 
+def window_bbox(title):
+    """按标题找窗口，返回 (left, top, right, bottom)"""
+    import ctypes
+    u = ctypes.windll.user32
+    hwnd = u.FindWindowW(None, title)
+    if not hwnd:
+        return None
+    r = ctypes.wintypes.RECT()
+    u.GetWindowRect(hwnd, ctypes.byref(r))
+    return (r.left, r.top, r.right, r.bottom)
+
+
+def grab_screen(title, line):
+    try:
+        from PIL import ImageGrab
+    except ImportError:
+        raise JoltError(
+            "E0301", "截图需要 Pillow：pip install pillow（或改用图片路径）", line) from None
+    import tempfile
+    bbox = None
+    if title:
+        bbox = window_bbox(title)
+        if not bbox:
+            raise JoltError("E0501", f"找不到窗口：{title}", line)
+    img = ImageGrab.grab(bbox=bbox)
+    path = os.path.join(tempfile.gettempdir(),
+                        f"jolt-shot-{int(time.time() * 1000)}.png")
+    img.save(path)
+    return path
+
+
+def capture_image(v, line):
+    """把 shoot 的源变成一张 png 路径"""
+    if isinstance(v, dict):
+        return v.get("path")
+    if isinstance(v, str):
+        if v.startswith("\x00screen"):
+            return grab_screen(None, line)
+        if v.startswith("\x00window:"):
+            return grab_screen(v.split(":", 1)[1], line)
+    return v
+
+
+def run_look(path, typ, line):
+    """看图：和 sc 一样走类型校验、重试和缓存"""
+    if not os.path.isfile(path):
+        raise JoltError("E0501", f"图片不存在: {path}", line)
+    import base64
+    import hashlib
+    with open(path, "rb") as f:
+        raw = f.read()
+    digest = hashlib.sha256(raw).hexdigest()
+
+    key = _cache_key("look", [(hashlib.sha256(str(typ).encode()).hexdigest(), digest)],
+                     typ, None)
+    hit_value, hit = _cache_get(key, typ)
+    if hit:
+        if HUD:
+            HUD("call", {"desc": f"look {os.path.basename(path)}"})
+            HUD("done_call", {"desc": f"look {os.path.basename(path)}", "usage": {},
+                              "ms": 0.0, "cached": True})
+        return hit_value
+
+    prompt = jolt_ai.build_prompt("看图", [], typ)
+    t0 = time.time()
+    if HUD:
+        HUD("call", {"desc": f"look {os.path.basename(path)}"})
+    try:
+        try:
+            raw_text = PROVIDER.complete_vision(prompt, base64.b64encode(raw).decode())
+        except RuntimeError as ex:
+            raise JoltError("E0902", f"look 调用失败: {ex}", line) from None
+        if raw_text is None:
+            return jolt_ai.mock_value(typ, "look")
+        try:
+            value = jolt_ai.parse_reply(raw_text, typ)
+        except Exception as ex:
+            raise JoltError("E0903", f"look 输出不符合类型: {ex}", line) from None
+        _cache_put(key, "look", value, typ)
+        return value
+    finally:
+        if HUD:
+            HUD("done_call", {"desc": f"look {os.path.basename(path)}",
+                              "usage": dict(jolt_ai.LAST_USAGE),
+                              "ms": (time.time() - t0) * 1000.0})
+
+
 def run_sc(desc, materials, typ, role, line):
     """查缓存 → 调用模型 → 写缓存；输出不合法就带着原因重试一次"""
     key = _cache_key(desc, materials, typ, role)
@@ -1238,6 +1358,16 @@ class Interp:
     def compile_program(self, stmts):
         return [self.compile_stmt(s) for s in stmts]
 
+    # --- shoot / look ---
+    def compile_visual_src(self, src):
+        kind = src[0]
+        if kind == "screen":
+            return lambda env: "\x00screen"
+        if kind == "window":
+            title = src[1]
+            return lambda env: "\x00window:" + title
+        return self.compile_expr(src[1])
+
     def compile_stmt(self, s):
         k = s[0]
         me = self
@@ -1313,6 +1443,29 @@ class Interp:
                     raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
                 cur[last - 1] = ev(env)
             return _index_set
+
+        if k == "shoot":
+            _, src, name, line = s
+            src_fn = self.compile_visual_src(src)
+
+            def _shoot(env):
+                path = capture_image(src_fn(env), line)
+                env.declare(name, path, line, typ="string")
+            return _shoot
+
+        if k == "look":
+            _, src, typ, name, line = s
+            src_fn = self.compile_visual_src(src)
+
+            def _look(env):
+                v = src_fn(env)
+                path = v.get("path") if isinstance(v, dict) else v
+                if not path:
+                    raise JoltError("E0301", "look 需要一个图像（先用 shoot 截图）", line)
+                res = run_look(path, typ, line)
+                if name:
+                    env.declare(name, res, line, typ=None)
+            return _look
 
         if k == "grid":
             _, base, name, dims, line = s

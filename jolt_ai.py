@@ -138,6 +138,42 @@ class Provider:
         return payload["choices"][0]["message"]["content"]
 
 
+    def complete_vision(self, user_prompt, image_b64, mime="image/png"):
+        """看图：图片按 data URL 塞进多模态消息"""
+        if self.offline:
+            return None
+        content = [
+            {"type": "text", "text": user_prompt},
+            {"type": "image_url",
+             "image_url": {"url": f"data:{mime};base64,{image_b64}"}},
+        ]
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": content},
+            ],
+            "temperature": 0,
+            "max_tokens": 1024,
+        }
+        data = json.dumps(body).encode("utf-8")
+        req = urllib.request.Request(
+            self.base + "/chat/completions", data=data,
+            headers={"Content-Type": "application/json",
+                     "Authorization": "Bearer " + self.key}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=180) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as ex:
+            body_txt = ex.read().decode("utf-8", "replace")
+            raise RuntimeError(explain_http_error(ex.code, body_txt)) from None
+        except urllib.error.URLError as ex:
+            raise RuntimeError(f"连不上 {self.base}: {ex.reason}") from None
+        LAST_USAGE.clear()
+        LAST_USAGE.update(payload.get("usage") or {})
+        return payload["choices"][0]["message"]["content"]
+
+
 def mock_value(typ, desc):
     """离线模式按类型造一个确定值"""
     if isinstance(typ, tuple) and typ[0] == "enum":

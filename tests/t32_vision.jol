@@ -1,0 +1,11 @@
+// 视觉：shoot 截图（0 token）→ look 看图（图像 token）
+shoot - screen -> image shot
+put - "截到了: " + shot to screen
+
+look - shot -> string 描述
+put - 描述 to screen
+
+// 也可以直接看一张已有图片
+shoot - "assets/jolt.png" -> image logo
+look - logo -> string logo_desc
+put - logo_desc to screen
