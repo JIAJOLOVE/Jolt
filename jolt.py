@@ -576,6 +576,14 @@ class Parser:
         else:
             typ = lt.val
         name = self.expect_name()
+        if self.at("["):
+            # 定长多维数组：int c[10][10]
+            dims = []
+            while self.at("["):
+                self.next()
+                dims.append(self.expr())
+                self.expect("]")
+            return ("grid", typ, name.val, dims, line)
         self.expect("=")
         e = self.expr()
         return ("decl", typ, name.val, e, line)
@@ -1288,6 +1296,29 @@ class Interp:
                     raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
                 cur[last - 1] = ev(env)
             return _index_set
+
+        if k == "grid":
+            _, base, name, dims, line = s
+            dim_ev = [self.compile_expr(d) for d in dims]
+
+            def _grid(env):
+                sizes = [dv(env) for dv in dim_ev]
+                total = 1
+                for sz in sizes:
+                    if not isinstance(sz, int) or isinstance(sz, bool) or sz < 1:
+                        raise JoltError("E0301", "数组维度必须是正整数", line)
+                    total *= sz
+                if total > 5_000_000:
+                    raise JoltError("E0301", f"数组太大：{total} 个元素", line)
+
+                def build(depth):
+                    if depth == len(sizes) - 1:
+                        return [0] * sizes[depth]
+                    return [build(depth + 1) for _ in range(sizes[depth])]
+
+                env.declare(name, build(0), line, typ=None)
+
+            return _grid
 
         if k == "aug":
             _, name, e, line = s

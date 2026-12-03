@@ -1543,6 +1543,10 @@ class Compiler:
                 _, path, pattern, flags, target, line = s
                 self.slot(target)
                 self.vartypes[target] = ("list", "file")
+            elif k == "grid":
+                _, base, name, dims, line = s
+                self.slot(name)
+                self.vartypes[name] = None
             elif k == "sc":
                 _, desc, mats, typ, name, role, line, kind, lang, each = s
                 if name:
@@ -1669,6 +1673,10 @@ class Compiler:
             e.xor_eax_eax()
             self.call_rt("printf")
             return
+
+        if k == "grid":
+            raise CodeGenError(
+                "编译器暂不支持定长多维数组（int a[N][M]），这个脚本请用解释器 jolt 运行")
 
         if k == "mount":
             _, path, pattern, flags, target, line = s
