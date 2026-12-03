@@ -2243,6 +2243,10 @@ def main(argv):
         import jolt_hud
         return jolt_hud.main(argv[2:]) or 0
 
+    if len(argv) >= 2 and argv[1] == "studio":
+        import jolt_studio
+        return jolt_studio.main(argv[2:]) or 0
+
     if len(argv) >= 2 and argv[1] == "cache":
         return cache_command(argv[2:])
 

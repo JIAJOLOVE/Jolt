@@ -58,6 +58,12 @@
         "command": "jolt.runTests",
         "title": "运行全部测试",
         "category": "Jolt"
+      },
+      {
+        "command": "jolt.configure",
+        "title": "配置模型",
+        "category": "Jolt",
+        "icon": "$(gear)"
       }
     ],
     "keybindings": [
@@ -80,10 +86,31 @@
     "configuration": {
       "title": "Jolt",
       "properties": {
+        "jolt.apiKey": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "模型 API Key。留空则走**离线 mock**（不联网也能跑通）。",
+          "scope": "machine"
+        },
+        "jolt.baseUrl": {
+          "type": "string",
+          "default": "https://api.openai.com/v1",
+          "markdownDescription": "OpenAI 兼容服务的 Base URL。DeepSeek 填 `https://api.deepseek.com/v1`。"
+        },
+        "jolt.model": {
+          "type": "string",
+          "default": "gpt-4o-mini",
+          "description": "模型名"
+        },
+        "jolt.python": {
+          "type": "string",
+          "default": "python",
+          "description": "Python 解释器路径（找到 jolt.cmd 时忽略）"
+        },
         "jolt.runner": {
           "type": "string",
           "default": "",
-          "description": "jolt.cmd 或 jolt.py 的路径。留空则自动在工作区根目录查找 jolt.cmd。"
+          "description": "自定义启动器路径，留空则自动找工作区里的 jolt.cmd"
         }
       }
     }

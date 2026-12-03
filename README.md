@@ -163,11 +163,29 @@ put - english to screen
 jolt hud examples\report.jol
 ```
 
-![控制窗](docs/hud.png)
-
 窗口实时显示：**当前用的是哪个模型**、调用了多少次、输入/输出 token、每次调用的描述符和耗时。
 
 脚本在后台线程里跑，界面在主线程——不挡住程序，也不打断输出。
+
+## 桌面应用：Jolt Studio
+
+不想装编辑器也行，一个窗口写完跑完：
+
+```powershell
+jolt studio
+jolt studio examples\hello.jol
+```
+
+![Jolt Studio](docs/studio.png)
+
+| 区域 | 内容 |
+|---|---|
+| 工具栏 | 打开 / 保存 / **运行 (Ctrl+Enter)** / 配置模型 / 清缓存 |
+| 编辑器 | 语法高亮：关键字、动词、类型、字符串、注释、数字 |
+| 输出 | 运行结果实时打印，退出码和耗时显示在右上 |
+| 状态栏 | 当前模型 + 本次运行的调用次数与 token |
+
+零依赖——全部用 tkinter，和命令行用的是同一个 `jolt.py`。
 
 ## 缓存：第二次跑 0 token
 
