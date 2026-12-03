@@ -169,6 +169,26 @@ jolt hud examples\report.jol
 
 脚本在后台线程里跑，界面在主线程——不挡住程序，也不打断输出。
 
+## 缓存：第二次跑 0 token
+
+同样的素材 + 同样的描述符 + 同一个模型，直接复用结果。
+
+![缓存命中](docs/hud-cache.png)
+
+```powershell
+jolt script.jol              # 首次：正常调用
+jolt script.jol              # 再跑：全部命中，0 token
+jolt script.jol --no-cache   # 强制重新调用
+jolt cache                   # 看缓存大小
+jolt cache clear             # 清空
+```
+
+缓存放在脚本旁边的 `.jol-cache/`，键是**素材内容 + 描述符 + 类型 + 模型名**的哈希。
+
+所以改一个文件重跑，**只有那一个文件会重新调模型**——其余全部命中。
+
+缓存读回来会重新过一遍类型校验，文件被手改坏也不会把垃圾喂给程序。
+
 ---
 
 ## 语言长什么样

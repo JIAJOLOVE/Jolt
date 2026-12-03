@@ -17,14 +17,65 @@ v0.1 支持: 声明、表达式、内建函数、if/else、for/where/并行/区�
 import sys
 import os
 import re
-import math
+import json
 import time
+import math
+import hashlib
 import fnmatch
 
 import jolt_ai
 
 PROVIDER = jolt_ai.Provider()
 HUD = None          # 控制窗注入的监听函数；None 时静默
+CACHE_ENABLED = True
+CACHE_DIR = None    # 由 main() 按脚本所在目录设置
+
+
+def _cache_key(desc, materials, typ, role):
+    """同一份素材 + 同一句描述符 + 同一个模型 = 同一个键"""
+    payload = json.dumps({
+        "v": 1,
+        "desc": desc or "",
+        "materials": [[k or "", t] for k, t in materials],
+        "type": repr(typ),
+        "role": role or "",
+        "model": PROVIDER.model,
+        "base": PROVIDER.base,
+        "offline": PROVIDER.offline,
+    }, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _cache_get(key, typ):
+    if not (CACHE_ENABLED and CACHE_DIR):
+        return None, False
+    try:
+        with open(os.path.join(CACHE_DIR, key + ".json"), "r", encoding="utf-8") as f:
+            value = json.load(f).get("value")
+    except (OSError, ValueError):
+        return None, False
+    # 缓存文件可能被手改坏，读回来也要过一遍类型校验
+    try:
+        return jolt_ai.coerce(value, typ), True
+    except Exception:
+        return None, False
+
+
+def _cache_put(key, desc, value, typ):
+    if not (CACHE_ENABLED and CACHE_DIR):
+        return
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        with open(os.path.join(CACHE_DIR, key + ".json"), "w",
+                  encoding="utf-8", newline="\n") as f:
+            json.dump({
+                "v": 1, "desc": desc, "type": repr(typ),
+                "model": PROVIDER.model,
+                "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "value": value,
+            }, f, ensure_ascii=False)
+    except OSError:
+        pass
 
 VERSION = "0.0.1"
 
@@ -969,7 +1020,15 @@ def material_of(v, kind=None, lang=None):
 
 
 def run_sc(desc, materials, typ, role, line):
-    """调用一次模型；输出不合法就带着原因重试一次"""
+    """查缓存 → 调用模型 → 写缓存；输出不合法就带着原因重试一次"""
+    key = _cache_key(desc, materials, typ, role)
+    hit_value, hit = _cache_get(key, typ)
+    if hit:
+        if HUD:
+            HUD("call", {"desc": desc})
+            HUD("done_call", {"desc": desc, "usage": {}, "ms": 0.0, "cached": True})
+        return hit_value
+
     prompt = jolt_ai.build_prompt(desc, materials, typ)
     last = None
     t0 = time.time()
@@ -982,13 +1041,18 @@ def run_sc(desc, materials, typ, role, line):
             except RuntimeError as ex:
                 raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
             if raw is None:
-                return jolt_ai.mock_value(typ, desc)
+                value = jolt_ai.mock_value(typ, desc)
+                _cache_put(key, desc, value, typ)
+                return value
             try:
-                return jolt_ai.parse_reply(raw, typ)
+                value = jolt_ai.parse_reply(raw, typ)
             except Exception as ex:
                 last = ex
                 prompt = (jolt_ai.build_prompt(desc, materials, typ)
                           + f"\n\n上一次输出不合法（{ex}）。请严格按要求，只输出结果本身。")
+                continue
+            _cache_put(key, desc, value, typ)
+            return value
         raise JoltError("E0903", f"sc 输出不符合类型（已重试一次）: {last}", line) from None
     finally:
         if HUD:
@@ -2020,6 +2084,39 @@ sc（AI 调用）尚未实现。
 """
 
 
+def cache_command(argv):
+    """jolt cache [clear] [目录]"""
+    here = os.path.abspath(argv[-1]) if argv and os.path.isdir(argv[-1]) else os.getcwd()
+    d = os.environ.get("JOLT_CACHE_DIR") or os.path.join(here, ".jol-cache")
+
+    if argv and argv[0] == "clear":
+        n = 0
+        if os.path.isdir(d):
+            for fn in os.listdir(d):
+                try:
+                    os.remove(os.path.join(d, fn))
+                    n += 1
+                except OSError:
+                    pass
+        print(f"已清空 {n} 条缓存: {d}")
+        return 0
+
+    if not os.path.isdir(d):
+        print(f"缓存目录还没生成: {d}")
+        print("跑一次带 sc 的脚本就会出现。")
+        return 0
+
+    files = [f for f in os.listdir(d) if f.endswith(".json")]
+    total = sum(os.path.getsize(os.path.join(d, f)) for f in files)
+    print(f"缓存目录: {d}")
+    print(f"条目:     {len(files)}")
+    print(f"大小:     {total / 1024:.1f} KB")
+    print()
+    print("清空: jolt cache clear")
+    print("跳过: jolt script.jol --no-cache")
+    return 0
+
+
 def main(argv):
     # 统一 UTF-8 + LF 输出，跨平台字节一致，便于管道与测试比对
     try:
@@ -2056,6 +2153,15 @@ def main(argv):
         import jolt_hud
         return jolt_hud.main(argv[2:]) or 0
 
+    if len(argv) >= 2 and argv[1] == "cache":
+        return cache_command(argv[2:])
+
+    # --no-cache 可以出现在任意位置
+    global CACHE_ENABLED
+    if any(a in ("--no-cache", "--nocache") for a in argv):
+        CACHE_ENABLED = False
+        argv = [a for a in argv if a not in ("--no-cache", "--nocache")]
+
     if len(argv) < 2:
         print(USAGE.format(ver=VERSION), file=sys.stderr)
         return 2
@@ -2064,6 +2170,10 @@ def main(argv):
     if not os.path.exists(path):
         print(f"E0500: 文件不存在: {path}", file=sys.stderr)
         return 1
+
+    global CACHE_DIR
+    CACHE_DIR = os.environ.get("JOLT_CACHE_DIR") or os.path.join(
+        os.path.dirname(os.path.abspath(path)), ".jol-cache")
 
     try:
         with open(path, "r", encoding="utf-8-sig") as fh:

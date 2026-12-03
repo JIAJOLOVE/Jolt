@@ -30,6 +30,7 @@
 |---|---|---|
 | `jolt x.jol` | `jolt.cmd` → `jolt.py` | 用解释器跑脚本 |
 | `jolt hud x.jol` | `jolt.py` → `jolt_hud.py` | 带实时控制窗跑脚本 |
+| `jolt cache` | `jolt.py` | 看缓存条目与大小；`jolt cache clear` 清空 |
 | `jolt setup` | `jolt.py` → `jolt_setup.py` | 弹窗配置模型 |
 | `jolt config` | `jolt.py` | 打印当前配置和配置文件位置 |
 | `python joltcc.py x.jol` | `joltcc.py` | 编译成机器码跑（算法子集） |

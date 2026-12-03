@@ -199,9 +199,15 @@ class Hud:
                 self.in_tok += it
                 self.out_tok += ot
                 self.lbl_state.config(text="运行中…", fg=ACCENT)
-                tok_txt = "—" if not u else f"{it + ot}"
+                cached = bool(info.get("cached"))
+                if cached:
+                    tok_txt = "缓存"
+                elif u:
+                    tok_txt = f"{it + ot}"
+                else:
+                    tok_txt = "—"
                 self._add_row(ts, info.get("desc") or "", tok_txt,
-                              info.get("ms") or 0.0)
+                              info.get("ms") or 0.0, cached)
             elif kind == "error":
                 self.lbl_state.config(text="出错：" + str(info.get("msg"))[:60], fg=ERR)
             elif kind == "done":
@@ -221,10 +227,12 @@ class Hud:
             text=f"调用 {self.calls} 次    输入 {self.in_tok}    "
                  f"输出 {self.out_tok}    用时 {time.time() - self.started:.2f}s")
 
-    def _add_row(self, ts, desc, tok, ms):
+    def _add_row(self, ts, desc, tok, ms, cached=False):
         stamp = time.strftime("%H:%M:%S", time.localtime(ts))
         short = desc if len(desc) <= 24 else desc[:23] + "…"
-        if isinstance(ms, (int, float)):
+        if cached:
+            ms_txt = "0"
+        elif isinstance(ms, (int, float)):
             ms_txt = "<1" if ms < 1 else f"{ms:.0f}"
         else:
             ms_txt = "—"
