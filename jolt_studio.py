@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Jolt Studio —— 一个窗口写完、跑完、看得到花了多少。
+"""Jolt Studio —— 编辑器 + 文件树 + 多标签 + 运行 + token 统计。
 
-    jolt studio            打开工作室
-    jolt studio 文件.jol   打开并载入
+    jolt studio              打开工作室
+    jolt studio 目录         左边的文件树从这个目录开始
+    jolt studio 文件.jol     打开并载入
 
-零依赖：编辑器、运行、输出、token 统计全部用 tkinter。
-不装 VS Code 也能用。
+零依赖，全部 tkinter。
 """
 import ctypes
 import io
@@ -51,6 +51,9 @@ BUILTINS = {"len", "count", "startswith", "endswith", "split", "split_ws",
             "round", "floor", "ceil", "sqrt", "sum", "avg", "sort", "reverse",
             "index", "has", "keys", "values"}
 
+SKIP_DIRS = {".git", ".jol-cache", "__pycache__", "dist", "node_modules",
+             ".vscode", ".github"}
+
 
 def enable_dpi():
     try:
@@ -76,10 +79,23 @@ def dark_title(hwnd):
         pass
 
 
-class Studio:
-    def __init__(self, path=None):
+class Tab:
+    """一个打开的文件"""
+
+    def __init__(self, path, frame, text, numbers):
         self.path = path
+        self.frame = frame
+        self.text = text
+        self.numbers = numbers
+        self.dirty = False
+
+
+class Studio:
+    def __init__(self, target=None):
         self.q = queue.Queue()
+        self.tabs = {}            # 绝对路径 -> Tab
+        self.order = []           # 标签顺序
+        self.root_dir = None
         self.running = False
         self.calls = 0
         self.tok_in = 0
@@ -88,8 +104,8 @@ class Studio:
 
         self.root = tk.Tk()
         self.root.title("Jolt Studio")
-        self.root.geometry("1040x720")
-        self.root.minsize(760, 520)
+        self.root.geometry("1180x760")
+        self.root.minsize(900, 560)
         self.root.configure(bg=BG)
         dark_title(self.root.winfo_id())
 
@@ -97,25 +113,19 @@ class Studio:
         self.mono = self._pick("Cascadia Mono", "Consolas", "Courier New")
 
         self._build()
-        if path and os.path.isfile(path):
-            self.load(path)
-        else:
-            self._starter()
+        self._bind_keys()
+
+        if target:
+            if os.path.isdir(target):
+                self._set_root(target)
+            elif os.path.isfile(target):
+                self._set_root(os.path.dirname(os.path.abspath(target)))
+                self.open_path(target)
+        if not self.tabs:
+            self.new_file()
         if os.environ.get("JOLT_STUDIO_AUTORUN") == "1":
             self.root.after(500, self.run_code)
         self.root.after(80, self._poll)
-
-    def _starter(self):
-        demo = ('// 欢迎使用 Jolt Studio\n'
-                '// 改点东西，按 Ctrl+Enter 运行。\n\n'
-                'string text = "这家店的汤太咸了，但老板人很好"\n\n'
-                'sc - "提取关键词" text -> list[string] keys\n'
-                'sc - "判断情感" text -> "positive"|"negative"|"neutral" mood\n\n'
-                'put - join(slice(keys, 1, 3), " ") to screen\n'
-                'put - mood to screen\n')
-        self.editor.insert("1.0", demo)
-        self.editor.edit_modified(False)
-        self.highlight()
 
     def _pick(self, *names):
         fams = set(tkfont.families(self.root))
@@ -126,6 +136,7 @@ class Studio:
 
     # ---------------- 界面 ----------------
     def _build(self):
+        # 工具栏
         bar = tk.Frame(self.root, bg=PANEL, height=44)
         bar.pack(fill="x")
         bar.pack_propagate(False)
@@ -140,35 +151,62 @@ class Studio:
             b.pack(side="left", padx=(8, 0), pady=7)
             return b
 
+        btn("新建", self.new_file)
         btn("打开", self.open_file)
+        btn("打开文件夹", self.open_folder)
         btn("保存", self.save_file)
         btn("运行  Ctrl+Enter", self.run_code, accent=True)
         btn("配置模型", self.open_setup)
-        btn("清缓存", self.clear_cache)
+        self.lbl_title = tk.Label(bar, text="", bg=PANEL, fg=MUTED,
+                                  font=(self.ui, 9))
+        self.lbl_title.pack(side="right", padx=12)
 
-        self.lbl_path = tk.Label(bar, text="未命名", bg=PANEL, fg=MUTED,
-                                 font=(self.ui, 9))
-        self.lbl_path.pack(side="right", padx=12)
-
-        # 状态栏先占位（底部），主体再伸展
+        # 状态栏（先占位）
         foot = tk.Frame(self.root, bg=PANEL, height=28)
         foot.pack(side="bottom", fill="x")
         foot.pack_propagate(False)
         self.lbl_model = tk.Label(foot, text="", bg=PANEL, fg=MUTED,
                                   font=(self.ui, 9))
         self.lbl_model.pack(side="left", padx=12)
+        self.lbl_pos = tk.Label(foot, text="行 1, 列 1", bg=PANEL, fg=MUTED,
+                                font=(self.ui, 9))
+        self.lbl_pos.pack(side="left", padx=12)
         self.lbl_stats = tk.Label(foot, text="", bg=PANEL, fg=MUTED,
                                   font=(self.ui, 9))
         self.lbl_stats.pack(side="right", padx=12)
 
-        body = tk.Frame(self.root, bg=BG)
-        body.pack(fill="both", expand=True)
+        # 主体：左树 + 右编辑
+        split = tk.PanedWindow(self.root, orient="horizontal", bg=LINE,
+                               sashwidth=4, bd=0, showhandle=False)
+        split.pack(fill="both", expand=True)
 
-        # 输出面板也先占位，编辑器最后伸展
-        out_wrap = tk.Frame(body, bg=BG, height=190)
+        side = tk.Frame(split, bg=PANEL, width=240)
+        side.pack_propagate(False)
+        tk.Label(side, text="资源管理器", bg=PANEL, fg=MUTED,
+                 font=(self.ui, 9), anchor="w").pack(fill="x", padx=12, pady=(8, 4))
+        style = ttk.Style()
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure("Side.Treeview", background=PANEL, fieldbackground=PANEL,
+                        foreground=FG, borderwidth=0, rowheight=24,
+                        font=(self.ui, 10))
+        style.map("Side.Treeview", background=[("selected", SEL)])
+        self.tree = ttk.Treeview(side, show="tree", style="Side.Treeview")
+        self.tree.pack(fill="both", expand=True)
+        self.tree.bind("<<TreeviewOpen>>", self._on_tree_open)
+        self.tree.bind("<Double-1>", self._on_tree_double)
+        self.tree.bind("<Return>", self._on_tree_double)
+        split.add(side, minsize=160)
+
+        right = tk.Frame(split, bg=BG)
+        split.add(right, minsize=520)
+
+        # 输出（右侧底部先占位）
+        out_wrap = tk.Frame(right, bg=BG, height=180)
         out_wrap.pack(side="bottom", fill="x")
         out_wrap.pack_propagate(False)
-
         head = tk.Frame(out_wrap, bg=BG)
         head.pack(fill="x", padx=12, pady=(6, 2))
         tk.Label(head, text="输出", bg=BG, fg=MUTED,
@@ -176,66 +214,247 @@ class Studio:
         self.lbl_state = tk.Label(head, text="就绪", bg=BG, fg=MUTED,
                                   font=(self.ui, 9))
         self.lbl_state.pack(side="right")
-
-        self.out = tk.Text(out_wrap, bg=PANEL, fg=FG, bd=0,
-                           highlightthickness=0, wrap="word",
-                           font=(self.mono, 10), padx=12, pady=8, height=6)
+        self.out = tk.Text(out_wrap, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
+                           wrap="word", font=(self.mono, 10), padx=12, pady=8,
+                           height=6, state="disabled")
         self.out.pack(fill="both", expand=True, padx=12, pady=(0, 8))
-        self.out.tag_configure("err", foreground=ERR)
-        self.out.tag_configure("ok", foreground=ACCENT)
+        tk.Frame(right, bg=LINE, height=1).pack(side="bottom", fill="x")
 
-        tk.Frame(body, bg=LINE, height=1).pack(side="bottom", fill="x")
-
-        # 编辑器
-        wrap = tk.Frame(body, bg=BG)
-        wrap.pack(side="top", fill="both", expand=True)
-
-        self.editor = tk.Text(wrap, bg=BG, fg=FG, insertbackground=ACCENT,
-                              bd=0, highlightthickness=0, wrap="none",
-                              font=(self.mono, 11), undo=True,
-                              selectbackground=SEL, padx=12, pady=10)
-        self.editor.pack(side="left", fill="both", expand=True)
-
-        sb = tk.Scrollbar(wrap, command=self.editor.yview, width=12,
-                          bg=PANEL, troughcolor=BG, bd=0)
-        sb.pack(side="right", fill="y")
-        self.editor.config(yscrollcommand=sb.set)
-
-        self.editor.tag_configure("kw", foreground="#c792ea")
-        self.editor.tag_configure("verb", foreground=ACCENT, font=(self.mono, 11, "bold"))
-        self.editor.tag_configure("type", foreground="#82aaff")
-        self.editor.tag_configure("kind", foreground=WARN)
-        self.editor.tag_configure("builtin", foreground="#a5d6a7")
-        self.editor.tag_configure("str", foreground="#c3e88d")
-        self.editor.tag_configure("cmt", foreground="#5f6672", font=(self.mono, 10, "italic"))
-        self.editor.tag_configure("num", foreground="#f78c6c")
-        self.editor.bind("<<Modified>>", self._on_modified)
-        self.editor.bind("<Control-Return>", lambda e: (self.run_code(), "break")[1])
-        self.editor.bind("<Control-s>", lambda e: (self.save_file(), "break")[1])
+        # 标签页
+        style.configure("TNotebook", background=BG, borderwidth=0)
+        style.configure("TNotebook.Tab", background=PANEL, foreground=MUTED,
+                        padding=(12, 5), borderwidth=0, font=(self.ui, 9))
+        style.map("TNotebook.Tab",
+                  background=[("selected", BG)],
+                  foreground=[("selected", FG)])
+        self.nb = ttk.Notebook(right, style="TNotebook")
+        self.nb.pack(fill="both", expand=True)
+        self.nb.bind("<<NotebookTabChanged>>", lambda e: self._on_tab_changed())
 
         self._refresh_model()
 
-    def _refresh_model(self):
-        p = jolt_ai.Provider()
-        self.lbl_model.config(
-            text=("离线 mock · 未配置 API Key" if p.offline
-                  else f"{p.model} @ {p.base}"),
-            fg=WARN if p.offline else ACCENT)
+    def _bind_keys(self):
+        r = self.root
+        r.bind("<Control-n>", lambda e: (self.new_file(), "break")[1])
+        r.bind("<Control-o>", lambda e: (self.open_file(), "break")[1])
+        r.bind("<Control-s>", lambda e: (self.save_file(), "break")[1])
+        r.bind("<Control-w>", lambda e: (self.close_tab(), "break")[1])
+        r.bind("<Control-Return>", lambda e: (self.run_code(), "break")[1])
 
-    # ---------------- 高亮 ----------------
-    def _on_modified(self, _evt=None):
-        if self.editor.edit_modified():
-            self.editor.edit_modified(False)
-            self.highlight()
+    # ---------------- 文件树 ----------------
+    def _set_root(self, d):
+        self.root_dir = os.path.abspath(d)
+        self.tree.delete(*self.tree.get_children())
+        node = self.tree.insert("", "end", text="  " + os.path.basename(self.root_dir) or self.root_dir,
+                                open=True, values=[self.root_dir])
+        self._fill_node(node, self.root_dir)
+        self.lbl_title.config(text=self.root_dir)
 
-    def highlight(self):
-        text = self.editor.get("1.0", "end-1c")
+    def _fill_node(self, node, path):
+        try:
+            entries = sorted(os.listdir(path),
+                             key=lambda n: (not os.path.isdir(os.path.join(path, n)), n.lower()))
+        except OSError:
+            return
+        for name in entries:
+            if name in SKIP_DIRS or name.startswith("."):
+                continue
+            full = os.path.join(path, name)
+            is_dir = os.path.isdir(full)
+            if not is_dir and not name.endswith(".jol"):
+                continue
+            child = self.tree.insert(node, "end",
+                                     text=("  " if is_dir else "    ") + name,
+                                     values=[full], open=False)
+            if is_dir:
+                self.tree.insert(child, "end", text="…", values=[""])  # 占位，展开时才填
+
+    def _on_tree_open(self, _evt=None):
+        node = self.tree.focus()
+        if not node:
+            return
+        vals = self.tree.item(node, "values")
+        if not vals or not vals[0]:
+            return
+        path = vals[0]
+        kids = self.tree.get_children(node)
+        if len(kids) == 1 and self.tree.item(kids[0], "text") == "…":
+            self.tree.delete(kids[0])
+            self._fill_node(node, path)
+
+    def _on_tree_double(self, _evt=None):
+        node = self.tree.focus()
+        if not node:
+            return
+        vals = self.tree.item(node, "values")
+        if not vals or not vals[0]:
+            return
+        path = vals[0]
+        if os.path.isfile(path):
+            self.open_path(path)
+        else:
+            self.tree.item(node, open=not self.tree.item(node, "open"))
+            self._on_tree_open()
+
+    def open_folder(self):
+        d = filedialog.askdirectory(title="打开文件夹")
+        if d:
+            self._set_root(d)
+
+    # ---------------- 标签 ----------------
+    def _current(self):
+        cur = self.nb.select()
+        for t in self.tabs.values():
+            if str(t.frame) == cur:
+                return t
+        return None
+
+    def _on_tab_changed(self):
+        t = self._current()
+        if t:
+            t.text.focus_set()
+            self._update_pos(t)
+            self._mark_title()
+
+    def _tab_label(self, t):
+        name = os.path.basename(t.path) if t.path else "未命名"
+        return ("● " + name) if t.dirty else name
+
+    def new_file(self):
+        t = self._add_tab(None, "")
+        if t and len(self.tabs) == 1:
+            demo = ('// 欢迎使用 Jolt Studio\n'
+                    '// 改点东西，按 Ctrl+Enter 运行。\n\n'
+                    'string text = "这家店的汤太咸了，但老板人很好"\n\n'
+                    'sc - "提取关键词" text -> list[string] keys\n'
+                    'sc - "判断情感" text -> "positive"|"negative"|"neutral" mood\n\n'
+                    'put - join(slice(keys, 1, 3), " ") to screen\n'
+                    'put - mood to screen\n')
+            t.text.insert("1.0", demo)
+            t.text.edit_modified(False)
+            t.dirty = False
+            self.highlight(t)
+            self._renumber(t)
+
+    def open_file(self):
+        p = filedialog.askopenfilename(
+            title="打开 .jol", filetypes=[("Jolt", "*.jol"), ("全部", "*.*")])
+        if p:
+            self.open_path(p)
+
+    def open_path(self, path):
+        path = os.path.abspath(path)
+        if path in self.tabs:
+            t = self.tabs[path]
+            self.nb.select(t.frame)
+            return
+        try:
+            with open(path, "r", encoding="utf-8-sig") as f:
+                src = f.read()
+        except OSError as ex:
+            messagebox.showerror("Jolt", f"打不开：{ex}")
+            return
+        self._add_tab(path, src)
+
+    def _add_tab(self, path, src):
+        frame = tk.Frame(self.nb, bg=BG)
+        wrap = tk.Frame(frame, bg=BG)
+        wrap.pack(fill="both", expand=True)
+
+        numbers = tk.Text(wrap, width=4, bg=BG, fg="#4a4f58", bd=0,
+                          highlightthickness=0, font=(self.mono, 11),
+                          padx=4, pady=10, takefocus=0, state="disabled")
+        numbers.pack(side="left", fill="y")
+
+        text = tk.Text(wrap, bg=BG, fg=FG, insertbackground=ACCENT, bd=0,
+                       highlightthickness=0, wrap="none", font=(self.mono, 11),
+                       undo=True, selectbackground=SEL, padx=10, pady=10)
+        text.pack(side="left", fill="both", expand=True)
+
+        sb = tk.Scrollbar(wrap, command=text.yview, width=12, bg=PANEL,
+                          troughcolor=BG, bd=0)
+        sb.pack(side="right", fill="y")
+        text.config(yscrollcommand=lambda a, b: (sb.set(a, b), self._sync_scroll(text, numbers)))
+
+        t = Tab(path, frame, text, numbers)
+        for tag, opt in (
+                ("kw", {"foreground": "#c792ea"}),
+                ("verb", {"foreground": ACCENT, "font": (self.mono, 11, "bold")}),
+                ("type", {"foreground": "#82aaff"}),
+                ("kind", {"foreground": WARN}),
+                ("builtin", {"foreground": "#a5d6a7"}),
+                ("str", {"foreground": "#c3e88d"}),
+                ("cmt", {"foreground": "#5f6672", "font": (self.mono, 10, "italic")}),
+                ("num", {"foreground": "#f78c6c"})):
+            text.tag_configure(tag, **opt)
+
+        text.insert("1.0", src)
+        text.edit_modified(False)
+        text.bind("<<Modified>>", lambda e, tb=t: self._on_modified(tb))
+        text.bind("<KeyRelease>", lambda e, tb=t: self._update_pos(tb))
+        text.bind("<ButtonRelease-1>", lambda e, tb=t: self._update_pos(tb))
+
+        self.nb.add(frame, text=self._tab_label(t))
+        self.tabs[path] = t
+        self.order.append(path)
+        self.nb.select(frame)
+        self._renumber(t)
+        self.highlight(t)
+        self._update_pos(t)
+        self._mark_title()
+        return t
+
+    def close_tab(self):
+        t = self._current()
+        if not t:
+            return
+        if t.dirty:
+            r = messagebox.askyesnocancel("Jolt", f"{os.path.basename(t.path or '未命名')} 还没保存，关闭吗？")
+            if r is None:
+                return
+            if r:
+                self.save_file()
+        idx = self.nb.index(t.frame)
+        self.nb.forget(t.frame)
+        self.tabs.pop(t.path, None)
+        if t.path in self.order:
+            self.order.remove(t.path)
+        if not self.tabs:
+            self.new_file()
+
+    # ---------------- 编辑 ----------------
+    def _on_modified(self, t):
+        if not t.text.edit_modified():
+            return
+        t.text.edit_modified(False)
+        if not t.dirty:
+            t.dirty = True
+            self.nb.tab(t.frame, text=self._tab_label(t))
+        self.highlight(t)
+        self._renumber(t)
+
+    def _renumber(self, t):
+        n = int(t.text.index("end-1c").split(".")[0])
+        t.numbers.config(state="normal")
+        t.numbers.delete("1.0", "end")
+        t.numbers.insert("1.0", "\n".join(str(i) for i in range(1, n + 1)))
+        t.numbers.config(state="disabled")
+        self._sync_scroll(t.text, t.numbers)
+
+    def _sync_scroll(self, text, numbers):
+        try:
+            numbers.yview_moveto(text.yview()[0])
+        except tk.TclError:
+            pass
+
+    def highlight(self, t):
+        text = t.text.get("1.0", "end-1c")
         for tag in ("kw", "verb", "type", "kind", "builtin", "str", "cmt", "num"):
-            self.editor.tag_remove(tag, "1.0", "end")
+            t.text.tag_remove(tag, "1.0", "end")
 
-        def mark(tag, pattern, flags=0):
-            for m in re.finditer(pattern, text, flags):
-                self.editor.tag_add(tag, f"1.0+{m.start()}c", f"1.0+{m.end()}c")
+        def mark(tag, pattern):
+            for m in re.finditer(pattern, text):
+                t.text.tag_add(tag, f"1.0+{m.start()}c", f"1.0+{m.end()}c")
 
         mark("cmt", r"//[^\n]*")
         mark("str", r'"(?:[^"\\]|\\.)*"')
@@ -245,45 +464,40 @@ class Studio:
                 mark(tag, r"\b(" + "|".join(sorted(words)) + r")\b")
         mark("num", r"\b\d+(?:\.\d+)?\b")
 
-    # ---------------- 文件 ----------------
-    def load(self, path):
+    def _update_pos(self, t):
         try:
-            with open(path, "r", encoding="utf-8-sig") as f:
-                src = f.read()
-        except OSError as ex:
-            messagebox.showerror("Jolt", f"打不开：{ex}")
-            return
-        self.path = path
-        self.editor.delete("1.0", "end")
-        self.editor.insert("1.0", src)
-        self.lbl_path.config(text=os.path.basename(path))
-        self.editor.edit_modified(False)
-        self.highlight()
-        self.root.title(f"Jolt Studio — {os.path.basename(path)}")
+            line, col = t.text.index("insert").split(".")
+            self.lbl_pos.config(text=f"行 {line}, 列 {int(col) + 1}")
+        except (tk.TclError, ValueError):
+            pass
 
-    def open_file(self):
-        p = filedialog.askopenfilename(
-            title="打开 .jol", filetypes=[("Jolt", "*.jol"), ("全部", "*.*")])
-        if p:
-            self.load(p)
+    def _mark_title(self):
+        t = self._current()
+        self.root.title("Jolt Studio" + (f" — {os.path.basename(t.path)}" if t and t.path else ""))
 
+    # ---------------- 保存 ----------------
     def save_file(self):
-        if not self.path:
+        t = self._current()
+        if not t:
+            return
+        if not t.path:
             p = filedialog.asksaveasfilename(
                 title="另存为", defaultextension=".jol",
                 filetypes=[("Jolt", "*.jol")])
             if not p:
                 return
-            self.path = p
-            self.lbl_path.config(text=os.path.basename(p))
-        src = self.editor.get("1.0", "end-1c")
+            t.path = os.path.abspath(p)
+            self.tabs[t.path] = t
+            self.order.append(t.path)
         try:
-            with open(self.path, "w", encoding="utf-8", newline="\n") as f:
-                f.write(src + "\n")
+            with open(t.path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(t.text.get("1.0", "end-1c") + "\n")
         except OSError as ex:
             messagebox.showerror("Jolt", f"写不了：{ex}")
             return
-        self.root.title(f"Jolt Studio — {os.path.basename(self.path)}")
+        t.dirty = False
+        self.nb.tab(t.frame, text=self._tab_label(t))
+        self._mark_title()
 
     # ---------------- 运行 ----------------
     def _writer(self):
@@ -303,13 +517,14 @@ class Studio:
     def run_code(self):
         if self.running:
             return
-        if not self.path:
-            self.save_file()
-            if not self.path:
-                return
+        t = self._current()
+        if not t:
+            return
         self.save_file()
+        if not t.path:
+            return
 
-        self.out.delete("1.0", "end")
+        self._out_clear()
         self.calls = 0
         self.tok_in = self.tok_out = 0
         self.started = time.time()
@@ -317,12 +532,12 @@ class Studio:
         self.lbl_state.config(text="运行中…", fg=WARN)
         self._refresh_stats()
 
-        script = self.path
+        script = t.path
         q = self.q
 
         def worker():
             code = 0
-            old_stdout = sys.stdout
+            old = sys.stdout
             try:
                 jolt.HUD = lambda kind, info: q.put(("hud", (kind, info)))
                 sys.stdout = self._writer()
@@ -331,14 +546,24 @@ class Studio:
                 code = ex.code or 0
             except Exception as ex:
                 q.put(("out", f"\n{ex}\n"))
-                q.put(("err", str(ex)))
                 code = 1
             finally:
                 jolt.HUD = None
-                sys.stdout = old_stdout
+                sys.stdout = old
             q.put(("done", code))
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _out_clear(self):
+        self.out.config(state="normal")
+        self.out.delete("1.0", "end")
+        self.out.config(state="disabled")
+
+    def _out_write(self, s):
+        self.out.config(state="normal")
+        self.out.insert("end", s)
+        self.out.see("end")
+        self.out.config(state="disabled")
 
     def _poll(self):
         dirty = False
@@ -348,8 +573,7 @@ class Studio:
             except queue.Empty:
                 break
             if kind == "out":
-                self.out.insert("end", payload)
-                self.out.see("end")
+                self._out_write(payload)
             elif kind == "hud":
                 ev, info = payload
                 if ev == "done_call":
@@ -371,30 +595,22 @@ class Studio:
         self.root.after(80, self._poll)
 
     def _refresh_stats(self):
-        if self.calls or self.tok_in or self.tok_out:
-            self.lbl_stats.config(
-                text=f"调用 {self.calls} · 输入 {self.tok_in} · 输出 {self.tok_out}")
-        else:
-            self.lbl_stats.config(text="")
+        self.lbl_stats.config(
+            text=(f"调用 {self.calls} · 输入 {self.tok_in} · 输出 {self.tok_out}"
+                  if self.calls else ""))
 
-    # ---------------- 其它命令 ----------------
+    def _refresh_model(self):
+        p = jolt_ai.Provider()
+        self.lbl_model.config(
+            text=("离线 mock · 未配置 API Key" if p.offline
+                  else f"{p.model} @ {p.base}"),
+            fg=WARN if p.offline else ACCENT)
+
     def open_setup(self):
         subprocess.Popen([sys.executable,
                           os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                        "jolt_setup.py")])
         self.root.after(1200, self._refresh_model)
-
-    def clear_cache(self):
-        d = os.path.join(os.path.dirname(os.path.abspath(self.path or ".")), ".jol-cache")
-        n = 0
-        if os.path.isdir(d):
-            for fn in os.listdir(d):
-                try:
-                    os.remove(os.path.join(d, fn))
-                    n += 1
-                except OSError:
-                    pass
-        self.lbl_state.config(text=f"已清 {n} 条缓存", fg=MUTED)
 
 
 def main(argv):
@@ -402,8 +618,7 @@ def main(argv):
         print("这个 Python 没带 tkinter，无法启动工作室。", file=sys.stderr)
         return 2
     enable_dpi()
-    path = argv[0] if argv else None
-    Studio(path).root.mainloop()
+    Studio(argv[0] if argv else None).root.mainloop()
     return 0
 
 
