@@ -542,7 +542,7 @@ class Parser:
             e = self.expr()
             return ("aug", name, e, t.line)
 
-        # 下标赋值: xs[2] = 值
+        # 下标赋值: xs[2] = 值；不带 = 则是定长数组声明 c[10][10]
         if t.kind == TK_NAME and self.peek(1).val == "[":
             name = self.next().val
             idxs = []
@@ -550,6 +550,8 @@ class Parser:
                 self.next()
                 idxs.append(self.expr())
                 self.expect("]")
+            if not self.at("="):
+                return ("grid", "int", name, idxs, t.line)
             self.expect("=")
             val = self.expr()
             return ("index_set", name, idxs, val, t.line)
@@ -1183,6 +1185,14 @@ class Env:
             e = e.parent
         raise JoltError("E0201", f"未定义变量 {name}", line)
 
+    def has(self, name):
+        e = self
+        while e is not None:
+            if name in e.vars:
+                return True
+            e = e.parent
+        return False
+
     def set(self, name, val, line=0):
         e = self
         while e is not None:
@@ -1261,6 +1271,13 @@ class Interp:
             cache = [None, False]
 
             def _assign(env):
+                if not env.has(name):
+                    # 没声明过：当成声明，类型从值推出来
+                    val = ev(env)
+                    t = typename(val)
+                    env.declare(name, val, line, typ=t)
+                    cache[0], cache[1] = t, True
+                    return
                 if not cache[1]:
                     cache[0] = env.get_type(name, line)
                     cache[1] = True

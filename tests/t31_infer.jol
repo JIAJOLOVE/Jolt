@@ -1,0 +1,21 @@
+// 不写类型，右边能看出来就行
+
+c[5][5]                 // 定长数组，省略 int
+c[1][1] = 7
+c[5][5] = 9
+put - str(c[1][1]) + " " + str(c[5][5]) to screen
+
+x = 42                  // 推出 int
+put - str(x + 1) to screen
+
+s = "你好"              // 推出 string
+put - s to screen
+
+ok = true               // 推出 bool
+if ok { put - "ok" to screen }
+
+xs = [3, 1, 2]          // 推出 list
+put - join(sort(xs), ",") to screen
+
+x = 100                 // 已经存在，就是赋值
+put - str(x) to screen
