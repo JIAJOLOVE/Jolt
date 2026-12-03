@@ -18,11 +18,13 @@ import sys
 import os
 import re
 import math
+import time
 import fnmatch
 
 import jolt_ai
 
 PROVIDER = jolt_ai.Provider()
+HUD = None          # 控制窗注入的监听函数；None 时静默
 
 VERSION = "0.0.1"
 
@@ -970,20 +972,29 @@ def run_sc(desc, materials, typ, role, line):
     """调用一次模型；输出不合法就带着原因重试一次"""
     prompt = jolt_ai.build_prompt(desc, materials, typ)
     last = None
-    for _ in range(2):
-        try:
-            raw = PROVIDER.complete(prompt)
-        except RuntimeError as ex:
-            raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
-        if raw is None:
-            return jolt_ai.mock_value(typ, desc)
-        try:
-            return jolt_ai.parse_reply(raw, typ)
-        except Exception as ex:
-            last = ex
-            prompt = (jolt_ai.build_prompt(desc, materials, typ)
-                      + f"\n\n上一次输出不合法（{ex}）。请严格按要求，只输出结果本身。")
-    raise JoltError("E0903", f"sc 输出不符合类型（已重试一次）: {last}", line) from None
+    t0 = time.time()
+    if HUD:
+        HUD("call", {"desc": desc})
+    try:
+        for _ in range(2):
+            try:
+                raw = PROVIDER.complete(prompt)
+            except RuntimeError as ex:
+                raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
+            if raw is None:
+                return jolt_ai.mock_value(typ, desc)
+            try:
+                return jolt_ai.parse_reply(raw, typ)
+            except Exception as ex:
+                last = ex
+                prompt = (jolt_ai.build_prompt(desc, materials, typ)
+                          + f"\n\n上一次输出不合法（{ex}）。请严格按要求，只输出结果本身。")
+        raise JoltError("E0903", f"sc 输出不符合类型（已重试一次）: {last}", line) from None
+    finally:
+        if HUD:
+            HUD("done_call", {"desc": desc,
+                              "usage": dict(jolt_ai.LAST_USAGE),
+                              "ms": (time.time() - t0) * 1000.0})
 
 
 class Env:
@@ -2040,6 +2051,10 @@ def main(argv):
     if len(argv) >= 2 and argv[1] == "setup":
         import jolt_setup
         return jolt_setup.main(argv[2:]) or 0
+
+    if len(argv) >= 2 and argv[1] == "hud":
+        import jolt_hud
+        return jolt_hud.main(argv[2:]) or 0
 
     if len(argv) < 2:
         print(USAGE.format(ver=VERSION), file=sys.stderr)

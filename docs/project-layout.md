@@ -12,6 +12,7 @@
 | `joltcc.py` | **原生编译器**。把 `.jol` 直接编成 x86-64 机器码，写进可执行内存后调用 | 改编译器时改 |
 | `jolt_ai.py` | **模型接入层**。组请求、发 HTTP、解析 JSON、按类型校验、离线 mock | 接新服务商时改 |
 | `jolt_setup.py` | **配置向导**。GUI（tkinter）和 `--cli` 两种形态 | 加预设时改 |
+| `jolt_hud.py` | **实时控制窗**。显示当前模型、调用次数、token、耗时 | 想加新指标时改 |
 | `jolt.cmd` | **Windows 启动器**。找 Python、转发参数。`jolt x.jol` 就是它 | 很少动 |
 | `jolt-run.cmd` | 右键菜单「Run Jolt」调用的包装，跑完 `pause` | 很少动 |
 | `jolt-setup.cmd` | 右键菜单「配置 Jolt 模型」调用的包装 | 很少动 |
@@ -28,6 +29,7 @@
 | 命令 | 背后是谁 | 干什么 |
 |---|---|---|
 | `jolt x.jol` | `jolt.cmd` → `jolt.py` | 用解释器跑脚本 |
+| `jolt hud x.jol` | `jolt.py` → `jolt_hud.py` | 带实时控制窗跑脚本 |
 | `jolt setup` | `jolt.py` → `jolt_setup.py` | 弹窗配置模型 |
 | `jolt config` | `jolt.py` | 打印当前配置和配置文件位置 |
 | `python joltcc.py x.jol` | `joltcc.py` | 编译成机器码跑（算法子集） |

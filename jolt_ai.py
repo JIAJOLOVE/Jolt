@@ -25,6 +25,9 @@ SYSTEM = (
     "只输出结果本身：不要解释、不要代码围栏、不要 JSON 包装。"
 )
 
+# 最近一次调用的用量，给控制窗读
+LAST_USAGE = {}
+
 
 def config_paths():
     """从低到高：用户级 → 项目级"""
@@ -103,6 +106,8 @@ class Provider:
             raise RuntimeError(f"接口返回 {ex.code}: {detail}") from None
         except urllib.error.URLError as ex:
             raise RuntimeError(f"连不上 {self.base}: {ex.reason}") from None
+        LAST_USAGE.clear()
+        LAST_USAGE.update(payload.get("usage") or {})
         return payload["choices"][0]["message"]["content"]
 
 

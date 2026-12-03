@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Jolt 控制窗：实时显示用的是哪个模型、调了几次、花了多少 token。
+
+    jolt hud script.jol
+
+脚本在后台线程里跑，界面在主线程——Tk 只能这样用。
+每次 sc 调用会往队列里塞一条事件，界面每 120ms 取一次。
+"""
+import queue
+import sys
+import threading
+import time
+
+import jolt_ai
+
+try:
+    import tkinter as tk
+    from tkinter import ttk
+except ImportError:
+    tk = None
+
+BG = "#1e1f22"
+FG = "#e6e6e6"
+MUTED = "#8a8f98"
+ACCENT = "#5bc0be"
+WARN = "#e0a458"
+ERR = "#e06c75"
+
+
+class Hud:
+    def __init__(self, script, provider):
+        self.script = script
+        self.provider = provider
+        self.q = queue.Queue()
+        self.calls = 0
+        self.in_tok = 0
+        self.out_tok = 0
+        self.started = time.time()
+        self.busy = False
+        self.rows = []
+
+        self.root = tk.Tk()
+        self.root.title("Jolt 控制窗")
+        self.root.geometry("560x460")
+        self.root.configure(bg=BG)
+        self.root.attributes("-topmost", True)
+
+        self._build()
+        self.root.after(120, self._poll)
+
+    # ---------- 界面 ----------
+    def _build(self):
+        pad = {"padx": 14}
+
+        head = tk.Frame(self.root, bg=BG)
+        head.pack(fill="x", pady=(12, 0), **pad)
+
+        tk.Label(head, text="模型", bg=BG, fg=MUTED,
+                 font=("Microsoft YaHei UI", 9)).pack(anchor="w")
+        model_text = self.provider.model
+        if self.provider.offline:
+            model_text += "   （离线 mock）"
+        self.lbl_model = tk.Label(
+            head, text=model_text, bg=BG,
+            fg=WARN if self.provider.offline else ACCENT,
+            font=("Consolas", 13, "bold"))
+        self.lbl_model.pack(anchor="w")
+
+        self.lbl_base = tk.Label(
+            head, text=self.provider.base, bg=BG, fg=MUTED,
+            font=("Consolas", 9))
+        self.lbl_base.pack(anchor="w")
+
+        self.lbl_state = tk.Label(
+            self.root, text="准备中…", bg=BG, fg=WARN,
+            font=("Microsoft YaHei UI", 10))
+        self.lbl_state.pack(anchor="w", pady=(10, 0), **pad)
+
+        self.lbl_stats = tk.Label(
+            self.root, text="调用 0 次   输入 0   输出 0", bg=BG, fg=FG,
+            font=("Consolas", 10))
+        self.lbl_stats.pack(anchor="w", pady=(2, 8), **pad)
+
+        tk.Frame(self.root, bg="#33353a", height=1).pack(fill="x", padx=14)
+
+        tk.Label(self.root, text="最近调用", bg=BG, fg=MUTED,
+                 font=("Microsoft YaHei UI", 9)).pack(anchor="w", pady=(8, 2), **pad)
+
+        wrap = tk.Frame(self.root, bg=BG)
+        wrap.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+
+        style = ttk.Style()
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure("Jolt.Treeview", background=BG, fieldbackground=BG,
+                        foreground=FG, borderwidth=0, rowheight=22,
+                        font=("Consolas", 9))
+        style.configure("Jolt.Treeview.Heading", background=BG, foreground=MUTED,
+                        borderwidth=0, font=("Microsoft YaHei UI", 9))
+        style.map("Jolt.Treeview", background=[("selected", "#2f3237")])
+
+        cols = ("t", "desc", "tok", "ms")
+        self.tree = ttk.Treeview(wrap, columns=cols, show="headings",
+                                 style="Jolt.Treeview")
+        for c, w, txt in (("t", 60, "时间"), ("desc", 300, "描述符"),
+                          ("tok", 90, "token"), ("ms", 70, "耗时")):
+            self.tree.heading(c, text=txt)
+            self.tree.column(c, width=w, anchor="w" if c in ("t", "desc") else "e")
+        self.tree.pack(fill="both", expand=True)
+
+        foot = tk.Frame(self.root, bg=BG)
+        foot.pack(fill="x", pady=(0, 10), **pad)
+        self.lbl_foot = tk.Label(
+            foot, text="离线 mock 模式（未配置 API Key）" if self.provider.offline
+            else "就绪", bg=BG, fg=MUTED, font=("Microsoft YaHei UI", 9))
+        self.lbl_foot.pack(anchor="w")
+
+    # ---------- 线程安全的事件入口 ----------
+    def emit(self, kind, info):
+        self.q.put((kind, dict(info), time.time()))
+
+    def _poll(self):
+        dirty = False
+        while True:
+            try:
+                kind, info, ts = self.q.get_nowait()
+            except queue.Empty:
+                break
+            dirty = True
+            if kind == "call":
+                self.busy = True
+                self.calls += 1
+                self.lbl_state.config(text=f"调用中…  {info.get('desc') or ''}", fg=WARN)
+            elif kind == "done_call":
+                self.busy = False
+                u = info.get("usage") or {}
+                it = int(u.get("prompt_tokens") or 0)
+                ot = int(u.get("completion_tokens") or 0)
+                self.in_tok += it
+                self.out_tok += ot
+                self.lbl_state.config(text="运行中…", fg=ACCENT)
+                tok_txt = "—" if not u else f"{it + ot}"
+                self._add_row(ts, info.get("desc") or "", tok_txt,
+                              info.get("ms") or 0.0)
+            elif kind == "error":
+                self.lbl_state.config(text="出错：" + str(info.get("msg"))[:60], fg=ERR)
+            elif kind == "done":
+                code = info.get("code", 0)
+                ok = code == 0
+                self.lbl_state.config(
+                    text=("完成" if ok else f"结束（退出码 {code}）"),
+                    fg=ACCENT if ok else ERR)
+                self.lbl_stats.config(
+                    text=f"调用 {self.calls} 次   输入 {self.in_tok}   "
+                         f"输出 {self.out_tok}   共 {time.time() - self.started:.2f}s")
+
+        if dirty and self.lbl_state.cget("text") != "完成":
+            self.lbl_stats.config(
+                text=f"调用 {self.calls} 次   输入 {self.in_tok}   输出 {self.out_tok}")
+        self.root.after(120, self._poll)
+
+    def _add_row(self, ts, desc, tok, ms):
+        stamp = time.strftime("%H:%M:%S", time.localtime(ts))
+        short = desc if len(desc) <= 40 else desc[:39] + "…"
+        if isinstance(ms, (int, float)):
+            ms_txt = "<1" if ms < 1 else f"{ms:.0f}"
+        else:
+            ms_txt = "—"
+        self.tree.insert("", 0, values=(stamp, short, tok, ms_txt))
+        kids = self.tree.get_children()
+        for extra in kids[40:]:
+            self.tree.delete(extra)
+
+
+def main(argv):
+    if not argv:
+        print("用法: jolt hud script.jol", file=sys.stderr)
+        return 2
+    if tk is None:
+        print("这个 Python 没有 tkinter，直接跑脚本。", file=sys.stderr)
+        import jolt
+        return jolt.main(["jolt"] + argv)
+
+    import jolt
+
+    script = argv[0]
+    provider = jolt_ai.Provider()
+    hud = Hud(script, provider)
+
+    def worker():
+        code = 0
+        try:
+            jolt.HUD = hud.emit
+            code = jolt.main(["jolt"] + argv) or 0
+        except SystemExit as ex:
+            code = ex.code or 0
+        except Exception as ex:  # 让异常显示在窗口里，而不是消失
+            hud.emit("error", {"msg": ex})
+            code = 1
+        finally:
+            jolt.HUD = None
+        hud.emit("done", {"code": code})
+
+    threading.Thread(target=worker, daemon=True).start()
+    hud.root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

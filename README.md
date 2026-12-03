@@ -157,6 +157,18 @@ put - english to screen
 
 想强制离线：`$env:JOLT_MOCK = "1"`。
 
+## 实时控制窗
+
+```powershell
+jolt hud examples\report.jol
+```
+
+![控制窗](docs/hud.png)
+
+窗口实时显示：**当前用的是哪个模型**、调用了多少次、输入/输出 token、每次调用的描述符和耗时。
+
+脚本在后台线程里跑，界面在主线程——不挡住程序，也不打断输出。
+
 ---
 
 ## 语言长什么样
