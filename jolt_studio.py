@@ -540,10 +540,13 @@ class Studio:
         def worker():
             code = 0
             old = sys.stdout
+            old_err = sys.stderr
             old_in = sys.stdin
             try:
                 jolt.HUD = lambda kind, info: q.put(("hud", (kind, info)))
-                sys.stdout = self._writer()
+                w = self._writer()
+                sys.stdout = w
+                sys.stderr = w          # 错误也要进输出面板，不能只显示退出码
                 sys.stdin = io.StringIO(self.stdin_text)
                 code = jolt.main(["jolt", script]) or 0
             except SystemExit as ex:
@@ -554,6 +557,7 @@ class Studio:
             finally:
                 jolt.HUD = None
                 sys.stdout = old
+                sys.stderr = old_err
                 sys.stdin = old_in
             q.put(("done", code))
 
@@ -566,7 +570,10 @@ class Studio:
 
     def _out_write(self, s):
         self.out.config(state="normal")
+        start = self.out.index("end-1c")
         self.out.insert("end", s)
+        if s.lstrip().startswith("jolt:") or re.search(r"\bE0\d{3}\b", s):
+            self.out.tag_add("err", start, "end-1c")
         self.out.see("end")
         self.out.config(state="disabled")
 

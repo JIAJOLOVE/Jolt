@@ -54,3 +54,14 @@ for i in 1..n {
 }
 
 put - str(ans) to screen
+
+
+
+
+
+
+
+
+
+
+
