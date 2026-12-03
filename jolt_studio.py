@@ -99,9 +99,23 @@ class Studio:
         self._build()
         if path and os.path.isfile(path):
             self.load(path)
+        else:
+            self._starter()
         if os.environ.get("JOLT_STUDIO_AUTORUN") == "1":
             self.root.after(500, self.run_code)
         self.root.after(80, self._poll)
+
+    def _starter(self):
+        demo = ('// 欢迎使用 Jolt Studio\n'
+                '// 改点东西，按 Ctrl+Enter 运行。\n\n'
+                'string text = "这家店的汤太咸了，但老板人很好"\n\n'
+                'sc - "提取关键词" text -> list[string] keys\n'
+                'sc - "判断情感" text -> "positive"|"negative"|"neutral" mood\n\n'
+                'put - join(slice(keys, 1, 3), " ") to screen\n'
+                'put - mood to screen\n')
+        self.editor.insert("1.0", demo)
+        self.editor.edit_modified(False)
+        self.highlight()
 
     def _pick(self, *names):
         fams = set(tkfont.families(self.root))
