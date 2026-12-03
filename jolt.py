@@ -2248,6 +2248,11 @@ def main(argv):
         print(f"BASE_URL: {p.base}")
         print(f"MODEL:    {p.model}")
         print(f"API_KEY:  {'已设置' if p.key else '未设置（走离线 mock）'}")
+        if os.environ.get("JOLT_API_KEY"):
+            print("来源:     环境变量 JOLT_API_KEY（它会覆盖配置文件，改文件不会生效）")
+        elif os.path.isfile(jolt_ai.config_paths()[0]) or os.path.isfile(
+                jolt_ai.config_paths()[1]):
+            print("来源:     配置文件")
         print()
         print("改配置: jolt setup")
         return 0
