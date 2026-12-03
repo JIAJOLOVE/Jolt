@@ -30,6 +30,8 @@ DEFAULT = [
     "tests/t20_str.jol",
     "tests/t24_sc_native.jol",
     "tests/t25_strops.jol",
+    "tests/t26_float.jol",
+    "tests/t27_floatcmp.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",

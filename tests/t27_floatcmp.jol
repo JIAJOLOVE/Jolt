@@ -1,0 +1,7 @@
+float a = 2.5
+float b = 1.5
+if a > b { put - "a>b" to screen }
+if a < b { put - "a<b" to screen } else { put - "not a<b" to screen }
+if a >= 2.5 { put - "a>=2.5" to screen }
+if 1.0 != a { put - "1!=a" to screen }
+if 0.5 < a { put - "0.5<a" to screen }

@@ -25,6 +25,7 @@ Jolt 原生编译器
 import ctypes
 import fnmatch
 import os
+import struct
 import sys
 
 import jolt
@@ -108,7 +109,19 @@ class Emitter:
 
     # 杂项
     def mov_rax_rcx(self):    self.b(0x48, 0x89, 0xC8)
-    def mov_rdx_rax(self):    self.b(0x48, 0x89, 0xC2)
+
+    # 双精度（值按位塞在 rax 里，用时搬到 xmm）
+    def movq_xmm0_rax(self):  self.b(0x66, 0x48, 0x0F, 0x6E, 0xC0)
+    def movq_xmm1_rax(self):  self.b(0x66, 0x48, 0x0F, 0x6E, 0xC8)
+    def movq_rax_xmm0(self):  self.b(0x66, 0x48, 0x0F, 0x7E, 0xC0)
+    def cvtsi2sd_xmm0(self):  self.b(0xF2, 0x48, 0x0F, 0x2A, 0xC0)
+    def cvtsi2sd_xmm1(self):  self.b(0xF2, 0x48, 0x0F, 0x2A, 0xC8)
+    def cvttsd2si_rax(self):  self.b(0xF2, 0x48, 0x0F, 0x2C, 0xC0)
+    def comisd_xmm0_xmm1(self): self.b(0x66, 0x0F, 0x2F, 0xC1)
+
+    def fop(self, op):
+        code = {"+": 0x58, "-": 0x5C, "--": 0x5C, "*": 0x59, "/": 0x5E}[op]
+        self.b(0xF2, 0x0F, code, 0xC1)         # addsd/subsd/mulsd/divsd xmm0, xmm1    def mov_rdx_rax(self):    self.b(0x48, 0x89, 0xC2)
     def cmp_rax_imm8(self, v): self.b(0x48, 0x83, 0xF8, v & 0xFF)
     def shl_rax_3(self):      self.b(0x48, 0xC1, 0xE0, 0x03)
     def mov_r8_imm(self, v):  self.b(0x49, 0xB8); self.i64(v)
@@ -147,7 +160,8 @@ class Emitter:
     def inc_rax(self):       self.b(0x48, 0x83, 0xC0, 0x01)
     def setcc_al(self, cc):
         self.b(0x0F, {"e": 0x94, "ne": 0x95, "l": 0x9C,
-                      "g": 0x9F, "le": 0x9E, "ge": 0x9D}[cc], 0xC0)
+                      "g": 0x9F, "le": 0x9E, "ge": 0x9D,
+                      "b": 0x92, "a": 0x97, "be": 0x96, "ae": 0x93}[cc], 0xC0)
     def movzx_eax_al(self):  self.b(0x0F, 0xB6, 0xC0)
 
     # 跳转
@@ -235,6 +249,9 @@ class Compiler:
         self.join_str_ref = [0]
         self.split_ref = [0]
         self.sum_ref = [0]
+        self.dtoa_ref = [0]
+        self.fmt_g = 0
+        self.suffix_dot0 = 0
         self.mode_rb = 0
         self.mode_wb = 0
         self.mode_ab = 0
@@ -267,6 +284,8 @@ class Compiler:
         self.fmt_int = e.data_cstr("%lld\n")
         self.fmt_str = e.data_cstr("%s\n")
         self.fmt_lld = e.data_cstr("%lld")
+        self.fmt_g = e.data_cstr("%.15g")
+        self.suffix_dot0 = e.data_cstr(".0")
         self.cstr_true = e.data_cstr("true")
         self.cstr_false = e.data_cstr("false")
         self.mode_rb = e.data_cstr("rb")
@@ -317,6 +336,7 @@ class Compiler:
         self.emit_join(e, False)
         self.emit_split(e)
         self.emit_sum(e)
+        self.emit_dtoa(e)
         return frame
 
     # --- replace(s, old, new) -> char* ---
@@ -464,6 +484,23 @@ class Compiler:
         DONE = e.pos()
         e.patch_jump(j_done, DONE)
         e.add_rsp(160)
+        e.pop_rbp()
+        e.ret()
+
+    # --- double -> 文本：交给宿主格式化（msvcrt 的变参双精度在这条路上读不到） ---
+    def emit_dtoa(self, e):
+        self.dtoa_ref[0] = e.pos()
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(64)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # bits
+        e.load_rcx(-8)
+        e.b(0x49, 0xBB)                            # mov r11, <宿主格式化>
+        p = e.pos()
+        e.i64(0)
+        e.patches.append((p, "fmt", None))
+        e.call_r11()
+        e.add_rsp(64)
         e.pop_rbp()
         e.ret()
 
@@ -1621,8 +1658,11 @@ class Compiler:
             self.expr(s[1])
             if t == "bool":
                 self.emit_bool_to_str()
+            elif t == "float":
+                e.mov_rcx_rax()
+                self.call_code(self.dtoa_ref)
             e.mov_rdx_rax()
-            fmt = self.fmt_str if t in ("string", "bool") else self.fmt_int
+            fmt = self.fmt_str if t in ("string", "bool", "float") else self.fmt_int
             p = e.pos()
             e.mov_rcx_imm(0)
             e.patches.append((p + 2, "data", fmt))
@@ -1815,7 +1855,7 @@ class Compiler:
     def expr_type(self, x):
         k = x[0]
         if k == "num":
-            return "int"
+            return "float" if isinstance(x[1], float) else "int"
         if k == "str":
             return "string"
         if k == "bool":
@@ -1833,6 +1873,8 @@ class Compiler:
             if op == "+":
                 if self.expr_type(x[2]) == "string" or self.expr_type(x[3]) == "string":
                     return "string"
+            if "float" in (self.expr_type(x[2]), self.expr_type(x[3])):
+                return "float"
             return "int"
         if k == "call":
             name = x[1]
@@ -2140,10 +2182,12 @@ class Compiler:
         k = x[0]
 
         if k == "num":
-            if isinstance(x[1], float):
-                raise CodeGenError(
-                    f"编译器暂不支持浮点（{x[1]}），这个脚本请用解释器 jolt 运行")
-            e.mov_rax_imm(x[1])
+            v = x[1]
+            if isinstance(v, float):
+                bits = struct.unpack("<Q", struct.pack("<d", v))[0]
+                e.mov_rax_imm(bits)
+            else:
+                e.mov_rax_imm(v)
             return
 
         if k == "bool":
@@ -2158,6 +2202,29 @@ class Compiler:
         if k == "bin":
             op = x[1]
             t = self.expr_type(x)
+            if t == "float":
+                # 两边都先转成 double 的位模式存进栈，再搬进 xmm 运算
+                self.expr(x[2], d)
+                if self.expr_type(x[2]) == "int":
+                    e.cvtsi2sd_xmm0()
+                else:
+                    e.movq_xmm0_rax()
+                e.movq_rax_xmm0()
+                e.store_rax(self.temp(d))
+                self.expr(x[3], d + 1)
+                if self.expr_type(x[3]) == "int":
+                    e.cvtsi2sd_xmm0()
+                else:
+                    e.movq_xmm0_rax()
+                e.movq_rax_xmm0()
+                e.store_rax(self.temp(d + 1))
+                e.load_rax(self.temp(d))
+                e.movq_xmm0_rax()
+                e.load_rax(self.temp(d + 1))
+                e.movq_xmm1_rax()
+                e.fop(op)
+                e.movq_rax_xmm0()
+                return
             self.expr(x[2], d)
             if self.expr_type(x[2]) == "bool":
                 self.emit_bool_to_str()
@@ -2229,6 +2296,24 @@ class Compiler:
                 self.call_rt("strcmp")
                 e.b(0x83, 0xF8, 0x00)          # cmp eax, 0
                 e.setcc_al(CMP_CC[op])
+                e.movzx_eax_al()
+                return
+            if "float" in (ta, tb):
+                # 浮点不能比位模式，必须走 comisd
+                e.store_rax(self.temp(d + 1))
+                e.load_rax(self.temp(d))
+                if ta == "int":
+                    e.cvtsi2sd_xmm0()
+                else:
+                    e.movq_xmm0_rax()
+                e.load_rax(self.temp(d + 1))
+                if tb == "int":
+                    e.cvtsi2sd_xmm1()
+                else:
+                    e.movq_xmm1_rax()
+                e.comisd_xmm0_xmm1()
+                e.setcc_al({"==": "e", "!=": "ne", ">": "a",
+                            "<": "b", ">=": "ae", "<=": "be"}[op])
                 e.movzx_eax_al()
                 return
             e.mov_rbx_rax()
@@ -2444,9 +2529,14 @@ class Compiler:
                 self.call_rt("strtoll")
                 return
             if name == "str":
+                at = self.expr_type(args[0])
                 self.expr(args[0], d)
-                if self.expr_type(args[0]) == "bool":
+                if at == "bool":
                     self.emit_bool_to_str()
+                    return
+                if at == "float":
+                    e.mov_rcx_rax()
+                    self.call_code(self.dtoa_ref)
                     return
                 e.store_rax(self.temp(d))
                 e.mov_rax_imm(32)
@@ -2515,6 +2605,25 @@ for _name in ("printf", "malloc", "free", "strlen", "strcmp",
         raise OSError(f"msvcrt 缺少函数: {_name}")
 
 
+FMT_DOUBLE = None
+
+
+def make_fmt_double():
+    """把 double 的位模式格式化成文本，和解释器的 .15g + 补 .0 对齐"""
+    keep = []
+
+    def _cb(bits):
+        v = struct.unpack("<d", struct.pack("<Q", bits & 0xFFFFFFFFFFFFFFFF))[0]
+        text = format(v, ".15g")
+        if "." not in text and "e" not in text and "E" not in text:
+            text += ".0"
+        buf = ctypes.create_string_buffer(text.encode("utf-8"))
+        keep.append(buf)
+        return ctypes.addressof(buf)
+
+    return ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_uint64)(_cb)
+
+
 HOST_KEEP = []
 HOST_TYPE = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_int,
                              ctypes.POINTER(ctypes.c_char_p), ctypes.c_int)
@@ -2554,6 +2663,9 @@ def compile_and_run(path, dump=False):
     cg.script_dir = os.path.dirname(os.path.abspath(path))
     cg.compile(ast)
 
+    global FMT_DOUBLE
+    FMT_DOUBLE = make_fmt_double()
+
     # sc 走宿主：机器码只负责把素材指针递过去
     jolt.CACHE_DIR = os.path.join(cg.script_dir, ".jol-cache")
     host = make_host(cg.sc_sites) if cg.sc_sites else None
@@ -2581,6 +2693,8 @@ def compile_and_run(path, dump=False):
             value = buf + arg[0]
         elif kind == "host":
             value = ctypes.cast(host, ctypes.c_void_p).value
+        elif kind == "fmt":
+            value = ctypes.cast(FMT_DOUBLE, ctypes.c_void_p).value
         else:
             raise AssertionError(kind)
         code[at:at + 8] = int(value & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")

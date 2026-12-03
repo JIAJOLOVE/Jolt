@@ -1,0 +1,14 @@
+float a = 1.5
+float b = 2.25
+put - str(a + b) to screen
+put - str(a * 4.0) to screen
+put - str(b -- a) to screen
+put - str(b / a) to screen
+
+int n = 3
+put - str(n + 0.5) to screen
+put - str(1.0 / n) to screen
+
+float c = 3.0
+put - str(c) to screen
+put - str(2.5) to screen
