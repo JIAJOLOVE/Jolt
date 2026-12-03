@@ -205,9 +205,12 @@ class Studio:
         right = tk.Frame(split, bg=BG)
         split.add(right, minsize=520)
 
-        # 输出（右侧底部先占位）
-        out_wrap = tk.Frame(right, bg=BG, height=180)
-        out_wrap.pack(side="bottom", fill="x")
+        # 上下可拖：上面编辑器，下面输出。小窗时也不会把输出挤没
+        vpane = tk.PanedWindow(right, orient="vertical", bg=LINE,
+                               sashwidth=4, bd=0, showhandle=False)
+        vpane.pack(fill="both", expand=True)
+
+        out_wrap = tk.Frame(vpane, bg=BG, height=170)
         out_wrap.pack_propagate(False)
         head = tk.Frame(out_wrap, bg=BG)
         head.pack(fill="x", padx=12, pady=(6, 2))
@@ -218,11 +221,10 @@ class Studio:
         self.lbl_state.pack(side="right")
         self.out = tk.Text(out_wrap, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
                            wrap="word", font=(self.mono, 10), padx=12, pady=8,
-                           height=6, state="disabled")
+                           height=5, state="disabled")
         self.out.pack(fill="both", expand=True, padx=12, pady=(0, 8))
         self.out.tag_configure("err", foreground=ERR)     # 红：跑不下去
         self.out.tag_configure("warn", foreground=WARN)   # 黄：能跑但可疑
-        tk.Frame(right, bg=LINE, height=1).pack(side="bottom", fill="x")
 
         # 标签页
         style.configure("TNotebook", background=BG, borderwidth=0)
@@ -231,9 +233,11 @@ class Studio:
         style.map("TNotebook.Tab",
                   background=[("selected", BG)],
                   foreground=[("selected", FG)])
-        self.nb = ttk.Notebook(right, style="TNotebook")
-        self.nb.pack(fill="both", expand=True)
+        self.nb = ttk.Notebook(vpane, style="TNotebook")
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self._on_tab_changed())
+
+        vpane.add(self.nb, minsize=200, stretch="always")
+        vpane.add(out_wrap, minsize=90, stretch="never")
 
         self._refresh_model()
 
