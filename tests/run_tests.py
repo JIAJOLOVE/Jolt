@@ -75,6 +75,10 @@ CASES = [
         "hi\n3\n3\n3-1-2\n6 2.0\n3,1\n3\n0\n2,1,3\n2 2\n7  |\n"
         "ABcda-a\n5 3 2 3\n3.0\n42 3.5\n"
     )),
+    ("t23_each.jol", (
+        "批量返回 3 条\n[mock]\n[mock]\n[mock]\n逐个调用完成 3 条\n"
+    )),
+    ("t21_sc.jol", "title = [mock]\nok\nsentiment = positive\nn = 0\n"),
     ("t11_map.jol", (
         "3\n"
         "1 3\n"
@@ -104,6 +108,7 @@ def run_one(name, expected, stdin_text=None):
         path = os.path.join(ROOT, name)
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
+    env["JOLT_MOCK"] = "1"          # 测试一律离线，结果可断言
     proc = subprocess.run(
         [sys.executable, "-X", "utf8", JOLT, path],
         capture_output=True,

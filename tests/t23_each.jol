@@ -1,0 +1,17 @@
+// 批量：一次请求处理多份素材，而不是循环里调 N 次
+mount_dir - fixture - * - order -> array F
+
+sc - "分析:安全,一句话" each F[*][*] code in C -> list[string] 结论
+
+put - "批量返回 " + str(len(结论)) + " 条" to screen
+for line in 结论 {
+    put - line to screen
+}
+
+// 对照：循环写法会发 N 次请求，每次都要重发描述符和系统提示词
+list[string] one_by_one = []
+for f in F[*][*] {
+    sc - "分析:安全,一句话" f code in C -> string one
+    one_by_one += one
+}
+put - "逐个调用完成 " + str(len(one_by_one)) + " 条" to screen

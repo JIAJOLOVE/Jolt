@@ -59,6 +59,7 @@ map m = {}
 | `read` | 文本文件路径 | `string` | **0**（宿主读盘） |
 | `shoot` | `screen` / `window "标题"` / `"图片"` | `image` | **0**（宿主截图） |
 | `sc` | 描述符 + 素材 | 任意类型 | 文本 token |
+| `sc … each <列表>` | 一次请求处理 N 份素材 | 文本 token ×1（省掉 N−1 次描述符） |
 | `look` | 视觉源 / `image` | 任意类型 | 图像 token |
 | `put` | 值 | 屏幕 / 文件 | **0** |
 | `act` | `click` / `type` / `key` / `wait` | — | **0** |

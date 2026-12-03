@@ -413,6 +413,11 @@ class Parser:
         if self.peek().kind == TK_STR:
             desc = self.next().val
 
+        each = False
+        if self.peek().kind == TK_NAME and self.peek().val == "each":
+            self.next()
+            each = True
+
         mats = []
         if self.peek().val != "->":
             mats.append(self.postfix())
@@ -440,7 +445,7 @@ class Parser:
         if self.at("@"):
             self.next()
             role = self.expect_name().val
-        return ("sc", desc, mats, typ, name, role, line, kind, lang)
+        return ("sc", desc, mats, typ, name, role, line, kind, lang, each)
 
     def output_type(self):
         t = self.peek()
@@ -916,9 +921,22 @@ _BITOPS = {
 
 
 def has_decl(stmts):
-    """块内是否有顶层声明。没有就不必为它新建作用域。"""
+    """块内是否会新建变量。会的话每轮循环得给一个独立作用域，否则第二轮就撞重名。
+
+    sc 也是声明——它带返回值名字时会在运行时建变量，这点原来漏了。
+    """
     for s in stmts:
-        if s[0] in ("decl", "mount"):
+        k = s[0]
+        if k in ("decl", "mount"):
+            return True
+        if k == "sc" and s[4]:
+            return True
+        if k == "block" and has_decl(s[1]):
+            return True
+        if k == "if":
+            if has_decl(s[2]) or (s[3] is not None and has_decl(s[3])):
+                return True
+        if k == "for" and has_decl(s[6]):
             return True
     return False
 
@@ -1002,6 +1020,17 @@ KIND_BY_EXT = {    ".txt": "wenben", ".md": "wenben", ".rst": "wenben", ".log": 
 }
 
 
+def flatten_leaves(v, out=None):
+    """把 F[*][*] 这种二维结构摊平成叶子列表"""
+    out = [] if out is None else out
+    if isinstance(v, list):
+        for x in v:
+            flatten_leaves(x, out)
+    else:
+        out.append(v)
+    return out
+
+
 def material_of(v, kind=None, lang=None):
     """把素材值转成 (种类, 文本)；显式 kind 优先，否则按扩展名判"""
     if hasattr(v, "read") and hasattr(v, "ext"):
@@ -1010,13 +1039,67 @@ def material_of(v, kind=None, lang=None):
         return (k, v.read())
     if isinstance(v, list):
         parts = []
-        for x in v:
+        for x in flatten_leaves(v):
             if hasattr(x, "read") and hasattr(x, "path"):
                 parts.append(f"--- {x.path} ---\n{x.read()}")
             else:
                 parts.append(str(x))
         return (kind, "\n".join(parts))
     return (kind, str(v))
+
+
+def run_sc_each(desc, items, typ, role, line):
+    """一次请求处理多份素材，返回等长列表"""
+    n = len(items)
+    if n == 0:
+        return []
+    elem = typ[1] if isinstance(typ, tuple) else "string"
+    list_typ = ("list", elem)
+
+    key = _cache_key(desc, items, ("batch", elem), role)
+    hit_value, hit = _cache_get(key, list_typ)
+    if hit:
+        if HUD:
+            HUD("call", {"desc": f"{desc} ×{n}"})
+            HUD("done_call", {"desc": f"{desc} ×{n}", "usage": {},
+                              "ms": 0.0, "cached": True})
+        return hit_value
+
+    prompt = jolt_ai.build_batch_prompt(desc, items, elem)
+    last = None
+    t0 = time.time()
+    if HUD:
+        HUD("call", {"desc": f"{desc} ×{n}"})
+    try:
+        for _ in range(2):
+            try:
+                raw = PROVIDER.complete(prompt)
+            except RuntimeError as ex:
+                raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
+            if raw is None:
+                value = [jolt_ai.mock_value(elem, desc)] * n
+                _cache_put(key, desc, value, list_typ)
+                return value
+            try:
+                value = jolt_ai.parse_reply(raw, list_typ)
+            except Exception as ex:
+                last = ex
+                prompt = (jolt_ai.build_batch_prompt(desc, items, elem)
+                          + f"\n\n上一次输出不合法（{ex}）。请只输出 {n} 个元素的 JSON 数组。")
+                continue
+            if len(value) != n:
+                last = ValueError(f"需要 {n} 个元素，实际 {len(value)}")
+                prompt = (jolt_ai.build_batch_prompt(desc, items, elem)
+                          + f"\n\n上一次输出了 {len(value)} 个元素，必须是 {n} 个。")
+                continue
+            _cache_put(key, desc, value, list_typ)
+            return value
+        raise JoltError("E0903", f"sc each 输出不符合类型（已重试一次）: {last}", line) from None
+    finally:
+        if HUD:
+            HUD("done_call", {"desc": f"{desc} ×{n}",
+                              "usage": dict(jolt_ai.LAST_USAGE),
+                              "ms": (time.time() - t0) * 1000.0})
 
 
 def run_sc(desc, materials, typ, role, line):
@@ -1356,13 +1439,20 @@ class Interp:
             return _mount
 
         if k == "sc":
-            _, desc, mats, typ, name, role, line, kind, lang = s
+            _, desc, mats, typ, name, role, line, kind, lang, each = s
             mat_fns = [self.compile_expr(m) for m in mats]
 
             def _sc(env):
-                vals = [fn(env) for fn in mat_fns]
-                materials = [material_of(v, kind, lang) for v in vals]
-                res = run_sc(desc, materials, typ, role, line)
+                if each:
+                    seq = mat_fns[0](env)
+                    if not isinstance(seq, list):
+                        raise JoltError("E0301", "sc each 需要列表素材", line)
+                    items = [material_of(v, kind, lang) for v in flatten_leaves(seq)]
+                    res = run_sc_each(desc, items, typ, role, line)
+                else:
+                    vals = [fn(env) for fn in mat_fns]
+                    materials = [material_of(v, kind, lang) for v in vals]
+                    res = run_sc(desc, materials, typ, role, line)
                 if name:
                     t = None if isinstance(typ, tuple) else typ
                     env.declare(name, res, line, typ=t)

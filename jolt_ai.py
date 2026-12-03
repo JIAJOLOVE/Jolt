@@ -149,6 +149,19 @@ def build_prompt(desc, materials, typ):
     return "\n".join(parts)
 
 
+def build_batch_prompt(desc, items, elem_type):
+    """批量：一次请求处理 N 份素材，返回等长数组"""
+    n = len(items)
+    parts = [f"任务：{desc or '处理下面的素材'}",
+             f"共 {n} 份素材，逐份处理，按顺序输出长度为 {n} 的 JSON 数组。"]
+    for i, (kind, text) in enumerate(items, 1):
+        label = f"{i}" + (f"（{kind}）" if kind else "")
+        parts.append(f"【{label}】\n{text}")
+    parts.append(f"【输出】只输出一个 JSON 数组，恰好 {n} 个元素，"
+                 f"元素类型 {elem_type}，不要包在对象里")
+    return "\n".join(parts)
+
+
 def _strip_fence(text):
     text = text.strip()
     if text.startswith("```"):
