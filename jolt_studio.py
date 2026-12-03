@@ -554,6 +554,9 @@ class Studio:
             old_err = sys.stderr
             old_in = sys.stdin
             try:
+                # 每次运行都重读配置，改完 key 不用重启窗口
+                jolt.PROVIDER = jolt_ai.Provider()
+                q.put(("model", None))
                 jolt.HUD = lambda kind, info: q.put(("hud", (kind, info)))
                 w = self._writer()
                 sys.stdout = w
@@ -600,6 +603,8 @@ class Studio:
                 break
             if kind == "out":
                 self._out_write(payload)
+            elif kind == "model":
+                self._refresh_model()
             elif kind == "hud":
                 ev, info = payload
                 if ev == "done_call":

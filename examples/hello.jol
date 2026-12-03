@@ -2,3 +2,5 @@
 sc - "翻译:zh>en" "今天天气很好" -> string english
 
 put - english to screen
+
+
