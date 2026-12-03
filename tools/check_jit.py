@@ -28,6 +28,7 @@ DEFAULT = [
     "tests/t18_mount.jol",
     "tests/t19_macro.jol",
     "tests/t20_str.jol",
+    "tests/t24_sc_native.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",
@@ -44,6 +45,7 @@ STDIN = {
 def run(script, path, stdin_text=None):
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"
+    env["JOLT_MOCK"] = "1"
     p = subprocess.run(
         [sys.executable, "-X", "utf8", script, path],
         capture_output=True,

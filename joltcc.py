@@ -207,6 +207,7 @@ class Compiler:
         self.slots = {}
         self.vartypes = {}
         self.nslots = 0
+        self.sc_sites = []          # 每个 sc 调用点：描述符、类型、素材个数
         self.for_ub = {}
         self.loop_stack = []
         self.fmt_int = 0
@@ -904,8 +905,24 @@ class Compiler:
                 _, path, pattern, flags, target, line = s
                 self.slot(target)
                 self.vartypes[target] = ("list", "file")
+            elif k == "sc":
+                _, desc, mats, typ, name, role, line, kind, lang, each = s
+                if name:
+                    self.slot(name)
+                    self.vartypes[name] = typ
 
     # --- 调用运行时 ---
+    def mov_rcx_imm(self, v): self.b(0x48, 0xB9); self.i64(v)
+
+    def call_host(self):
+        """调用宿主函数指针：算的归机器码，联网的归宿主"""
+        e = self.e
+        e.b(0x49, 0xBB)                    # mov r11, imm64
+        p = e.pos()
+        e.i64(0)
+        e.patches.append((p, "host", None))
+        e.call_r11()
+
     def call_rt(self, name):
         e = self.e
         p = e.pos()
@@ -1017,6 +1034,48 @@ class Compiler:
             st = self.build_mount(path, pattern, flags, line)
             e.mov_rax_imm_patch("data", st)
             e.store_rax(self.slots[target])
+            return
+
+        if k == "sc":
+            _, desc, mats, typ, name, role, line, kind, lang, each = s
+            if each:
+                raise CodeGenError("编译器暂不支持 sc each，请用解释器")
+            if isinstance(typ, tuple):
+                raise CodeGenError("编译器暂不支持 enum / list 输出，请用解释器")
+            site_id = len(self.sc_sites)
+            self.sc_sites.append({"desc": desc, "typ": typ, "role": role,
+                                  "kind": kind, "n": len(mats)})
+            tarr = self.temp(0)
+            n = len(mats)
+
+            e.mov_rax_imm(8 * max(n, 1))
+            e.mov_rcx_rax()
+            self.call_rt("malloc")
+            e.store_rax(tarr)
+
+            for i, m in enumerate(mats):
+                self.expr(m, 4)
+                e.load_rbx(tarr)
+                e.b(0x48, 0x89, 0x43, 8 * i)     # mov [rbx+8i], rax
+
+            e.mov_rcx_imm(site_id)
+            e.load_rdx(tarr)
+            e.mov_r8_imm(n)
+            self.call_host()
+
+            # 宿主的返回值是文本，按类型转回机器码的值
+            if typ == "int":
+                e.mov_rcx_rax()
+                self.call_rt("strtoll")
+            elif typ == "float":
+                e.mov_rcx_rax()
+                self.call_rt("atof")
+            elif typ == "bool":
+                e.b(0x80, 0x38, 0x31)             # cmp byte [rax], '1'
+                e.setcc_al("e")
+                e.movzx_eax_al()
+            if name:
+                e.store_rax(self.slots[name])
             return
 
         if k == "put_file":
@@ -1768,7 +1827,7 @@ for _name in ("printf", "malloc", "free", "strlen", "strcmp",
               "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc",
               "qsort", "_read", "memset",
               "fopen", "fclose", "fseek", "ftell", "fread", "fwrite",
-              "strstr", "strncmp"):
+              "strstr", "strncmp", "atof"):
     _cands = ALIASES.get(_name, (_name,))
     for _cand in _cands:
         try:
@@ -1780,6 +1839,36 @@ for _name in ("printf", "malloc", "free", "strlen", "strcmp",
         raise OSError(f"msvcrt 缺少函数: {_name}")
 
 
+HOST_KEEP = []
+HOST_TYPE = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_int,
+                             ctypes.POINTER(ctypes.c_char_p), ctypes.c_int)
+
+
+def make_host(sites):
+    """机器码调到这里，这里再调模型；返回值是文本，由机器码转回类型"""
+
+    def _cb(site_id, parts, n):
+        site = sites[site_id]
+        materials = []
+        for i in range(n):
+            raw = parts[i] or b""
+            materials.append((site["kind"], raw.decode("utf-8", "replace")))
+        try:
+            value = jolt.run_sc(site["desc"], materials, site["typ"],
+                                site["role"], 0)
+            if site["typ"] == "bool":
+                text = "1" if value else "0"
+            else:
+                text = jolt.to_str(value)
+        except Exception as ex:
+            text = str(ex)
+        buf = ctypes.create_string_buffer(text.encode("utf-8"))
+        HOST_KEEP.append(buf)
+        return ctypes.addressof(buf)
+
+    return HOST_TYPE(_cb)
+
+
 def compile_and_run(path, dump=False):
     with open(path, "r", encoding="utf-8-sig") as fh:
         src = fh.read()
@@ -1788,6 +1877,10 @@ def compile_and_run(path, dump=False):
     cg = Compiler()
     cg.script_dir = os.path.dirname(os.path.abspath(path))
     cg.compile(ast)
+
+    # sc 走宿主：机器码只负责把素材指针递过去
+    jolt.CACHE_DIR = os.path.join(cg.script_dir, ".jol-cache")
+    host = make_host(cg.sc_sites) if cg.sc_sites else None
 
     code = bytearray(cg.e.code)
     data = bytearray(cg.e.data)
@@ -1810,6 +1903,8 @@ def compile_and_run(path, dump=False):
             value = FUNCS[arg]
         elif kind == "code":
             value = buf + arg[0]
+        elif kind == "host":
+            value = ctypes.cast(host, ctypes.c_void_p).value
         else:
             raise AssertionError(kind)
         code[at:at + 8] = int(value & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")

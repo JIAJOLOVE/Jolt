@@ -1,0 +1,19 @@
+// 编译器跑 sc：机器码负责算，宿主负责联网
+sc - "翻译:zh>en" "今天天气很好" -> string english
+put - english to screen
+
+sc - "数一数有几个单词" "one two three" -> int n
+put - str(n + 1) to screen
+
+sc - "判断情绪是否正面" "太糟了" -> bool positive
+if positive {
+    put - "positive" to screen
+} else {
+    put - "negative" to screen
+}
+
+int total = 0
+for i in 1..1000 {
+    total += i
+}
+put - "算出来的总和 " + str(total) to screen
