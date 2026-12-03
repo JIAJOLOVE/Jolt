@@ -1,0 +1,9 @@
+list[int] a = [3, 1, 2]
+put - join(a, "-") to screen
+
+list[string] s = ["a", "b", "c"]
+put - join(s, ",") to screen
+
+put - replace("aXa", "X", "-") to screen
+put - upper("ab") + lower("CD") to screen
+put - trim("   hi   ") + "|" to screen

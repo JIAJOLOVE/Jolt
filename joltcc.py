@@ -227,6 +227,14 @@ class Compiler:
         self.count_ref = [0]
         self.starts_ref = [0]
         self.ends_ref = [0]
+        self.trim_ref = [0]
+        self.upper_ref = [0]
+        self.lower_ref = [0]
+        self.replace_ref = [0]
+        self.join_int_ref = [0]
+        self.join_str_ref = [0]
+        self.split_ref = [0]
+        self.sum_ref = [0]
         self.mode_rb = 0
         self.mode_wb = 0
         self.mode_ab = 0
@@ -301,7 +309,600 @@ class Compiler:
         self.emit_count(e)
         self.emit_startswith(e)
         self.emit_endswith(e)
+        self.emit_trim(e)
+        self.emit_case(e, True)
+        self.emit_case(e, False)
+        self.emit_replace(e)
+        self.emit_join(e, True)
+        self.emit_join(e, False)
+        self.emit_split(e)
+        self.emit_sum(e)
         return frame
+
+    # --- replace(s, old, new) -> char* ---
+    def emit_replace(self, e):
+        self.replace_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        def st(off):
+            e.b(0x48, 0x89, 0x85); e.i32(off)
+
+        # -8 s -16 old -24 new -32 cnt -40 lold -48 lnew
+        # -56 len -64 buf -72 pos -80 p -88 q -96 seg
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(160)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)
+        e.b(0x48, 0x89, 0x95); e.i32(-16)
+        e.b(0x4C, 0x89, 0x85); e.i32(-24)
+
+        e.load_rcx(-16)
+        callf("strlen")
+        st(-40)                                   # lold
+        e.load_rcx(-24)
+        callf("strlen")
+        st(-48)                                   # lnew
+        e.load_rcx(-8)
+        callf("strlen")
+        st(-56)                                   # len
+
+        e.load_rax(-40)
+        e.b(0x48, 0x85, 0xC0)                     # test rax, rax
+        j_norepl = e.jcc_ph("e")                  # old 为空 -> 直接复制
+
+        e.mov_rax_imm(0)
+        st(-32)                                   # cnt = 0
+        e.load_rax(-8)
+        st(-80)                                   # p = s
+        CNT = e.pos()
+        e.load_rcx(-80)
+        e.load_rdx(-16)
+        callf("strstr")
+        e.b(0x48, 0x85, 0xC0)
+        j_cnt_end = e.jcc_ph("e")
+        e.b(0x48, 0xFF, 0x85); e.i32(-32)         # cnt++
+        e.add_rax_imm8(1)
+        st(-80)
+        j = e.jmp_ph(); e.patch_jump(j, CNT)
+        CNT_END = e.pos()
+        e.patch_jump(j_cnt_end, CNT_END)
+
+        # new_len = len + cnt*(lnew-lold)
+        e.load_rax(-48)
+        e.load_rcx(-40)
+        e.b(0x48, 0x29, 0xC8)                     # rax = lnew - lold
+        e.load_rcx(-32)
+        e.b(0x48, 0x0F, 0xAF, 0xC1)               # imul rax, rcx
+        e.b(0x48, 0x03, 0x85); e.i32(-56)         # + len
+        e.add_rax_imm8(1)
+        e.mov_rcx_rax()
+        callf("malloc")
+        st(-64)                                   # buf
+        e.mov_rax_imm(0)
+        st(-72)                                   # pos
+        e.load_rax(-8)
+        st(-80)                                   # p = s
+
+        COPY = e.pos()
+        e.load_rcx(-80)
+        e.load_rdx(-16)
+        callf("strstr")
+        e.b(0x48, 0x85, 0xC0)
+        j_copy_end = e.jcc_ph("e")
+        st(-88)                                   # q
+        # seg = q - p
+        e.load_rax(-88)
+        e.b(0x48, 0x2B, 0x85); e.i32(-80)
+        st(-96)
+        # memcpy(buf+pos, p, seg)
+        e.load_rax(-64)
+        e.b(0x48, 0x03, 0x85); e.i32(-72)
+        e.mov_rcx_rax()
+        e.load_rdx(-80)
+        e.load_r8(-96)
+        callf("memcpy")
+        e.load_rax(-96)
+        e.b(0x48, 0x01, 0x85); e.i32(-72)         # pos += seg
+        # memcpy(buf+pos, new, lnew)
+        e.load_rax(-64)
+        e.b(0x48, 0x03, 0x85); e.i32(-72)
+        e.mov_rcx_rax()
+        e.load_rdx(-24)
+        e.load_r8(-48)
+        callf("memcpy")
+        e.load_rax(-48)
+        e.b(0x48, 0x01, 0x85); e.i32(-72)         # pos += lnew
+        # p = q + lold
+        e.load_rax(-88)
+        e.b(0x48, 0x03, 0x85); e.i32(-40)
+        st(-80)
+        j = e.jmp_ph(); e.patch_jump(j, COPY)
+
+        COPY_END = e.pos()
+        e.patch_jump(j_copy_end, COPY_END)
+        # 剩余部分
+        e.load_rcx(-80)
+        callf("strlen")
+        st(-96)
+        e.load_rax(-64)
+        e.b(0x48, 0x03, 0x85); e.i32(-72)
+        e.mov_rcx_rax()
+        e.load_rdx(-80)
+        e.load_r8(-96)
+        callf("memcpy")
+        e.load_rax(-96)
+        e.b(0x48, 0x01, 0x85); e.i32(-72)
+        e.load_rax(-64)
+        e.load_rcx(-72)
+        e.b(0xC6, 0x04, 0x08, 0x00)               # buf[pos] = 0
+        e.load_rax(-64)
+        j_done = e.jmp_ph()
+
+        # old 为空：原样复制一份
+        NO_REPL = e.pos()
+        e.patch_jump(j_norepl, NO_REPL)
+        e.load_rax(-56)
+        e.add_rax_imm8(1)
+        e.mov_rcx_rax()
+        callf("malloc")
+        st(-64)
+        e.mov_rcx_rax()
+        e.load_rdx(-8)
+        e.load_r8(-56)
+        callf("memcpy")
+        e.load_rax(-64)
+        e.load_rcx(-56)
+        e.b(0xC6, 0x04, 0x08, 0x00)
+        e.load_rax(-64)
+
+        DONE = e.pos()
+        e.patch_jump(j_done, DONE)
+        e.add_rsp(160)
+        e.pop_rbp()
+        e.ret()
+
+    # --- sum(list) -> int ---
+    def emit_sum(self, e):
+        self.sum_ref[0] = e.pos()
+        # -8 list -16 n -24 i -32 total
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)
+        e.load_rbx(-8)
+        e.ld_rax_rbx(0)
+        e.b(0x48, 0x89, 0x85); e.i32(-16)        # n
+        e.mov_rax_imm(0)
+        e.b(0x48, 0x89, 0x85); e.i32(-24)        # i
+        e.mov_rax_imm(0)
+        e.b(0x48, 0x89, 0x85); e.i32(-32)        # total
+
+        LOOP = e.pos()
+        e.load_rax(-24)
+        e.load_rbx(-16)
+        e.cmp_rax_rbx()
+        jend = e.jcc_ph("ge")
+        e.load_rbx(-8)
+        e.ld_rcx_rbx(16)
+        e.load_rdx(-24)
+        e.b(0x48, 0x8B, 0x04, 0xD1)              # data[i]
+        e.b(0x48, 0x01, 0x85); e.i32(-32)        # total +=
+        e.b(0x48, 0xFF, 0x85); e.i32(-24)
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+        END = e.pos()
+        e.patch_jump(jend, END)
+        e.load_rax(-32)
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
+
+    # --- split(s, sep) -> list[string] ---
+    def emit_split(self, e):
+        self.split_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        def st(off):
+            e.b(0x48, 0x89, 0x85); e.i32(off)
+
+        # -8 s -16 sep -24 seplen -32 n -40 list -48 data
+        # -56 i -64 p -72 q -80 seg -88 part
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(160)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)
+        e.b(0x48, 0x89, 0x95); e.i32(-16)
+        e.load_rcx(-16)
+        callf("strlen")
+        st(-24)                                   # seplen
+
+        e.mov_rax_imm(1)
+        st(-32)                                   # n = 1
+        e.load_rax(-8)
+        st(-64)                                   # p = s
+        CNT = e.pos()
+        e.load_rcx(-64)
+        e.load_rdx(-16)
+        callf("strstr")
+        e.b(0x48, 0x85, 0xC0)
+        j_cnt = e.jcc_ph("e")
+        e.b(0x48, 0xFF, 0x85); e.i32(-32)         # n++
+        e.b(0x48, 0x03, 0x85); e.i32(-24)         # q + seplen
+        st(-64)
+        j = e.jmp_ph(); e.patch_jump(j, CNT)
+        CNT_END = e.pos()
+        e.patch_jump(j_cnt, CNT_END)
+
+        e.mov_rax_imm(24)
+        e.mov_rcx_rax()
+        callf("malloc")
+        st(-40)                                   # list
+        e.load_rax(-32)
+        e.shl_rax_3()
+        e.mov_rcx_rax()
+        callf("malloc")
+        st(-48)                                   # data
+
+        e.mov_rax_imm(0)
+        st(-56)                                   # i
+        e.load_rax(-8)
+        st(-64)                                   # p = s
+
+        LOOP = e.pos()
+        e.load_rcx(-64)
+        e.load_rdx(-16)
+        callf("strstr")
+        st(-72)                                   # q
+        e.b(0x48, 0x85, 0xC0)
+        j_have_q = e.jcc_ph("ne")
+        # 没有分隔符：seg = strlen(p)
+        e.load_rcx(-64)
+        callf("strlen")
+        st(-80)
+        j_seg_done = e.jmp_ph()
+        HAVE_Q = e.pos()
+        e.patch_jump(j_have_q, HAVE_Q)
+        e.load_rax(-72)
+        e.b(0x48, 0x2B, 0x85); e.i32(-64)         # seg = q - p
+        st(-80)
+        SEG_DONE = e.pos()
+        e.patch_jump(j_seg_done, SEG_DONE)
+
+        e.load_rax(-80)
+        e.add_rax_imm8(1)
+        e.mov_rcx_rax()
+        callf("malloc")
+        st(-88)                                   # part
+        e.mov_rcx_rax()
+        e.load_rdx(-64)
+        e.load_r8(-80)
+        callf("memcpy")
+        e.load_rax(-88)
+        e.load_rcx(-80)
+        e.b(0xC6, 0x04, 0x08, 0x00)               # part[seg] = 0
+
+        e.load_rcx(-48)
+        e.load_rdx(-56)
+        e.load_rax(-88)
+        e.b(0x48, 0x89, 0x04, 0xD1)               # data[i] = part
+        e.b(0x48, 0xFF, 0x85); e.i32(-56)         # i++
+
+        e.load_rax(-72)
+        e.b(0x48, 0x85, 0xC0)
+        j_break = e.jcc_ph("e")                   # 最后一段，结束
+        e.load_rax(-72)
+        e.b(0x48, 0x03, 0x85); e.i32(-24)         # p = q + seplen
+        st(-64)
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+
+        BREAK = e.pos()
+        e.patch_jump(j_break, BREAK)
+        e.load_rbx(-40)
+        e.load_rax(-32)
+        e.st_rax_rbx(0)                           # len
+        e.st_rax_rbx(8)                           # cap
+        e.load_rax(-48)
+        e.st_rax_rbx(16)                          # data
+        e.load_rax(-40)
+        e.add_rsp(160)
+        e.pop_rbp()
+        e.ret()
+
+    # --- join(list, sep) -> char*  (is_int 决定元素怎么转文本) ---
+    def emit_join(self, e, is_int):
+        ref = self.join_int_ref if is_int else self.join_str_ref
+        ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        def st(off):
+            e.b(0x48, 0x89, 0x85); e.i32(off)
+
+        # -8 list -16 sep -24 n -32 seplen -40 buf -48 pos -56 i -64 elem -72 tmp
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(160)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)
+        e.b(0x48, 0x89, 0x95); e.i32(-16)
+        e.load_rcx(-16)
+        callf("strlen")
+        st(-32)                                   # seplen
+        e.load_rbx(-8)
+        e.ld_rax_rbx(0)
+        st(-24)                                   # n
+
+        if is_int:
+            e.mov_rax_imm(21)
+            e.load_rcx(-24)
+            e.b(0x48, 0x0F, 0xAF, 0xC1)           # rax = 21*n
+            e.load_rcx(-24)
+            e.b(0x48, 0x0F, 0xAF, 0x8D); e.i32(-32)   # rcx = n*seplen
+            e.b(0x48, 0x01, 0xC8)
+            e.add_rax_imm8(1)
+            e.mov_rcx_rax()
+            callf("malloc")
+            st(-40)
+        else:
+            e.mov_rax_imm(0)
+            st(-72)                               # total
+            e.mov_rax_imm(0)
+            st(-56)
+            S1 = e.pos()
+            e.load_rax(-56)
+            e.load_rbx(-24)
+            e.cmp_rax_rbx()
+            j1 = e.jcc_ph("ge")
+            e.load_rbx(-8)
+            e.ld_rcx_rbx(16)
+            e.load_rdx(-56)
+            e.b(0x48, 0x8B, 0x04, 0xD1)
+            e.mov_rcx_rax()
+            callf("strlen")
+            e.b(0x48, 0x01, 0x85); e.i32(-72)
+            e.b(0x48, 0xFF, 0x85); e.i32(-56)
+            j = e.jmp_ph(); e.patch_jump(j, S1)
+            S1E = e.pos()
+            e.patch_jump(j1, S1E)
+            e.load_rax(-24)
+            e.b(0x48, 0x0F, 0xAF, 0x85); e.i32(-32)
+            e.b(0x48, 0x01, 0x85); e.i32(-72)
+            e.load_rax(-72)
+            e.add_rax_imm8(1)
+            e.mov_rcx_rax()
+            callf("malloc")
+            st(-40)
+
+        e.mov_rax_imm(0)
+        st(-48)                                   # pos
+        e.mov_rax_imm(0)
+        st(-56)                                   # i
+
+        L2 = e.pos()
+        e.load_rax(-56)
+        e.load_rbx(-24)
+        e.cmp_rax_rbx()
+        j2 = e.jcc_ph("ge")
+
+        e.load_rbx(-8)
+        e.ld_rcx_rbx(16)
+        e.load_rdx(-56)
+        e.b(0x48, 0x8B, 0x04, 0xD1)
+        st(-64)                                   # elem
+
+        if is_int:
+            e.load_rax(-40)
+            e.b(0x48, 0x03, 0x85); e.i32(-48)
+            e.mov_rcx_rax()
+            e.b(0x48, 0xBA)
+            p = e.pos(); e.i64(0)
+            e.patches.append((p, "data", self.fmt_lld))
+            e.load_r8(-64)                        # sprintf 的第 3 个参数在 r8
+            e.b(0x48, 0x31, 0xC0)                 # xor rax, rax
+            callf("sprintf")
+            e.b(0x48, 0x01, 0x85); e.i32(-48)
+        else:
+            e.load_rcx(-64)
+            callf("strlen")
+            st(-72)
+            e.load_rax(-40)
+            e.b(0x48, 0x03, 0x85); e.i32(-48)
+            e.mov_rcx_rax()
+            e.load_rdx(-64)
+            e.load_r8(-72)
+            callf("memcpy")
+            e.load_rax(-72)
+            e.b(0x48, 0x01, 0x85); e.i32(-48)
+
+        e.load_rax(-56)
+        e.add_rax_imm8(1)
+        e.load_rbx(-24)
+        e.cmp_rax_rbx()
+        jlast = e.jcc_ph("ge")
+        e.load_rax(-40)
+        e.b(0x48, 0x03, 0x85); e.i32(-48)
+        e.mov_rcx_rax()
+        e.load_rdx(-16)
+        e.load_r8(-32)
+        callf("memcpy")
+        e.load_rax(-32)
+        e.b(0x48, 0x01, 0x85); e.i32(-48)
+        LAST = e.pos()
+        e.patch_jump(jlast, LAST)
+
+        e.b(0x48, 0xFF, 0x85); e.i32(-56)
+        j = e.jmp_ph(); e.patch_jump(j, L2)
+
+        L2E = e.pos()
+        e.patch_jump(j2, L2E)
+        e.load_rax(-40)
+        e.load_rcx(-48)
+        e.b(0xC6, 0x04, 0x08, 0x00)
+        e.load_rax(-40)
+        e.add_rsp(160)
+        e.pop_rbp()
+        e.ret()
+
+    def emit_case(self, e, upper):
+        ref = self.upper_ref if upper else self.lower_ref
+        ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        # -8 s  -16 len  -24 buf  -32 i
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)
+        e.load_rcx(-8)
+        callf("strlen")
+        e.b(0x48, 0x89, 0x85); e.i32(-16)
+        e.add_rax_imm8(1)
+        e.mov_rcx_rax()
+        callf("malloc")
+        e.b(0x48, 0x89, 0x85); e.i32(-24)
+        e.mov_rax_imm(0)
+        e.b(0x48, 0x89, 0x85); e.i32(-32)
+
+        LOOP = e.pos()
+        e.load_rax(-32)
+        e.load_rbx(-16)
+        e.cmp_rax_rbx()
+        jend = e.jcc_ph("ge")
+        e.load_rcx(-8)
+        e.b(0x48, 0x01, 0xC1)                     # rcx = s + i
+        e.b(0x0F, 0xB6, 0x01)                     # movzx eax, byte [rcx]
+        if upper:
+            e.b(0x83, 0xF8, 0x61)                 # 'a'
+            jskip = e.jcc_ph("l")
+            e.b(0x83, 0xF8, 0x7A)                 # 'z'
+            jskip2 = e.jcc_ph("g")
+            e.b(0x83, 0xE8, 0x20)                 # -= 32
+            DONE = e.pos()
+            e.patch_jump(jskip, DONE)
+            e.patch_jump(jskip2, DONE)
+        else:
+            e.b(0x83, 0xF8, 0x41)                 # 'A'
+            jskip = e.jcc_ph("l")
+            e.b(0x83, 0xF8, 0x5A)                 # 'Z'
+            jskip2 = e.jcc_ph("g")
+            e.b(0x83, 0xC0, 0x20)                 # += 32
+            DONE = e.pos()
+            e.patch_jump(jskip, DONE)
+            e.patch_jump(jskip2, DONE)
+        e.load_rdx(-24)
+        e.load_rcx(-32)
+        e.b(0x88, 0x04, 0x0A)                     # mov [rdx+rcx], al
+        e.b(0x48, 0xFF, 0x85); e.i32(-32)         # i++
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+
+        END = e.pos()
+        e.patch_jump(jend, END)
+        e.load_rax(-24)
+        e.load_rcx(-16)
+        e.b(0xC6, 0x04, 0x08, 0x00)               # buf[len] = 0
+        e.load_rax(-24)
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
+    def emit_trim(self, e):
+        self.trim_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        # -8 s  -16 len  -24 start  -32 end  -40 buf  -48 n
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(128)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # s
+        e.load_rcx(-8)
+        callf("strlen")
+        e.b(0x48, 0x89, 0x85); e.i32(-16)         # len
+
+        e.mov_rax_imm(0)
+        e.b(0x48, 0x89, 0x85); e.i32(-24)         # start = 0
+        e.load_rax(-16)
+        e.b(0x48, 0x89, 0x85); e.i32(-32)         # end = len
+
+        HEAD = e.pos()
+        e.load_rax(-24)
+        e.load_rbx(-16)
+        e.cmp_rax_rbx()
+        jhead_end = e.jcc_ph("ge")                # start >= len -> 结束
+        e.load_rcx(-8)
+        e.b(0x48, 0x01, 0xC1)                     # rcx = s + start
+        e.b(0x0F, 0xB6, 0x01)                     # movzx eax, byte [rcx]
+        e.b(0x83, 0xF8, 0x20)                     # cmp eax, 32
+        jhead_stop = e.jcc_ph("g")
+        e.b(0x48, 0xFF, 0x85); e.i32(-24)         # start++
+        j = e.jmp_ph(); e.patch_jump(j, HEAD)
+        HEAD_END = e.pos()
+        e.patch_jump(jhead_end, HEAD_END)
+        e.patch_jump(jhead_stop, HEAD_END)
+
+        TAIL = e.pos()
+        e.load_rax(-32)
+        e.load_rbx(-24)
+        e.cmp_rax_rbx()
+        jtail_end = e.jcc_ph("le")                # end <= start -> 结束
+        e.load_rcx(-8)
+        e.b(0x48, 0x01, 0xC1)                     # rcx = s + end
+        e.b(0x0F, 0xB6, 0x41, 0xFF)               # movzx eax, byte [rcx-1]
+        e.b(0x83, 0xF8, 0x20)
+        jtail_stop = e.jcc_ph("g")
+        e.b(0x48, 0xFF, 0x8D); e.i32(-32)         # end--
+        j = e.jmp_ph(); e.patch_jump(j, TAIL)
+        TAIL_END = e.pos()
+        e.patch_jump(jtail_end, TAIL_END)
+        e.patch_jump(jtail_stop, TAIL_END)
+
+        e.load_rax(-32)
+        e.b(0x48, 0x2B, 0x85); e.i32(-24)         # n = end - start
+        e.b(0x48, 0x89, 0x85); e.i32(-48)
+        e.add_rax_imm8(1)
+        e.mov_rcx_rax()
+        callf("malloc")
+        e.b(0x48, 0x89, 0x85); e.i32(-40)         # buf
+
+        e.mov_rcx_rax()
+        e.load_rax(-8)
+        e.b(0x48, 0x03, 0x85); e.i32(-24)         # rax = s + start
+        e.b(0x48, 0x89, 0xC2)                     # mov rdx, rax
+        e.load_r8(-48)
+        callf("memcpy")
+
+        e.load_rax(-40)
+        e.load_rcx(-48)
+        e.b(0xC6, 0x04, 0x08, 0x00)               # buf[n] = 0
+        e.load_rax(-40)
+        e.add_rsp(128)
+        e.pop_rbp()
+        e.ret()
 
     # --- 字符串运行时：count(haystack, needle) -> int ---
     def emit_count(self, e):
@@ -1217,6 +1818,8 @@ class Compiler:
             return "int"
         if k == "str":
             return "string"
+        if k == "bool":
+            return "bool"
         if k == "var":
             return self.vartypes.get(x[1], "int")
         if k == "neg":
@@ -1238,6 +1841,18 @@ class Compiler:
             if name == "read":
                 return "string"
             if name == "count":
+                return "int"
+            if name == "trim":
+                return "string"
+            if name in ("upper", "lower"):
+                return "string"
+            if name == "replace":
+                return "string"
+            if name == "join":
+                return "string"
+            if name == "split":
+                return ("list", "string")
+            if name == "sum":
                 return "int"
             if name in ("startswith", "endswith", "has"):
                 return "bool"
@@ -1525,7 +2140,14 @@ class Compiler:
         k = x[0]
 
         if k == "num":
+            if isinstance(x[1], float):
+                raise CodeGenError(
+                    f"编译器暂不支持浮点（{x[1]}），这个脚本请用解释器 jolt 运行")
             e.mov_rax_imm(x[1])
+            return
+
+        if k == "bool":
+            e.mov_rax_imm(1 if x[1] else 0)
             return
 
         if k == "str":
@@ -1706,6 +2328,60 @@ class Compiler:
         if k == "call":
             name = x[1]
             args = x[2]
+            if name == "sum":
+                self.expr(args[0], d)
+                e.mov_rcx_rax()
+                self.call_code(self.sum_ref)
+                return
+            if name == "split":
+                ta = self.temp(d)
+                tb = self.temp(d + 1)
+                self.expr(args[0], d + 2)
+                e.store_rax(ta)
+                self.expr(args[1], d + 2)
+                e.store_rax(tb)
+                e.load_rcx(ta)
+                e.load_rdx(tb)
+                self.call_code(self.split_ref)
+                return
+            if name == "join":
+                ta = self.temp(d)
+                tb = self.temp(d + 1)
+                self.expr(args[0], d + 4)
+                e.store_rax(ta)
+                self.expr(args[1], d + 4)
+                e.store_rax(tb)
+                e.load_rcx(ta)
+                e.load_rdx(tb)
+                lt = self.expr_type(args[0])
+                is_int = not (isinstance(lt, tuple) and lt[1] == "string")
+                self.call_code(self.join_int_ref if is_int else self.join_str_ref)
+                return
+            if name == "replace":
+                ta = self.temp(d)
+                tb = self.temp(d + 1)
+                tc = self.temp(d + 2)
+                self.expr(args[0], d + 4)
+                e.store_rax(ta)
+                self.expr(args[1], d + 4)
+                e.store_rax(tb)
+                self.expr(args[2], d + 4)
+                e.store_rax(tc)
+                e.load_rcx(ta)
+                e.load_rdx(tb)
+                e.load_r8(tc)
+                self.call_code(self.replace_ref)
+                return
+            if name in ("upper", "lower"):
+                self.expr(args[0], d)
+                e.mov_rcx_rax()
+                self.call_code(self.upper_ref if name == "upper" else self.lower_ref)
+                return
+            if name == "trim":
+                self.expr(args[0], d)
+                e.mov_rcx_rax()
+                self.call_code(self.trim_ref)
+                return
             if name == "count":
                 ta = self.temp(d)
                 tb = self.temp(d + 1)
