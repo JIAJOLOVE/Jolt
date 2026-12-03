@@ -1,0 +1,16 @@
+// 10x10 二维表：Jolt 里用「一维列表 + 下标换算」
+// 注意：Jolt 的索引是 1 基的，所以 +1 不能少
+int N = 10
+
+list[int] c = []
+for k in 1..100 {
+    c += 0
+}
+
+for i in 0..9 {
+    for j in 0..9 {
+        c[i * N + j + 1] = i * j
+        put - str(c[i * N + j + 1]) + " " to screen
+    }
+    put - "" to screen
+}
