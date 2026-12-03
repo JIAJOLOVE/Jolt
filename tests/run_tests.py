@@ -79,6 +79,10 @@ CASES = [
         "批量返回 3 条\n[mock]\n[mock]\n[mock]\n逐个调用完成 3 条\n"
     )),
     ("t21_sc.jol", "title = [mock]\nok\nsentiment = positive\nn = 0\n"),
+    ("t28_dict.jol", (
+        "3\n2\nfalse\ntrue\na|b\na|b\n1-2\nAB ab\nhi!\na-a\n7  |\n42\n5\n"
+        "3 2 3\n3.0\n6 1\n1,2,3\n2,1,3\n3 0\n3,1\n"
+    )),
     ("t11_map.jol", (
         "3\n"
         "1 3\n"

@@ -1,0 +1,21 @@
+// 词典里写的例子，逐条跑一遍，确认结果和文档一致
+put - str(len("abc")) to screen
+put - str(count("aXa", "a")) to screen
+put - str(startswith("a.c", ".c")) to screen
+put - str(endswith("a.c", ".c")) to screen
+put - join(split("a,b", ","), "|") to screen
+put - join(split_ws("a  b"), "|") to screen
+put - join([1, 2], "-") to screen
+put - upper("ab") + " " + lower("AB") to screen
+put - trim("  hi  ") + "!" to screen
+put - replace("aXa", "X", "-") to screen
+put - pad("7", 3) + "|" to screen
+put - str(num("42")) to screen
+put - str(abs(0 -- 5)) to screen
+put - str(round(2.6)) + " " + str(floor(2.6)) + " " + str(ceil(2.1)) to screen
+put - str(sqrt(9.0)) to screen
+put - str(sum([3, 1, 2])) + " " + str(min([3, 1, 2])) to screen
+put - join(sort([3, 1, 2]), ",") to screen
+put - join(reverse([3, 1, 2]), ",") to screen
+put - str(index([3, 1, 2], 2)) + " " + str(index([3, 1, 2], 9)) to screen
+put - join(slice([3, 1, 2], 1, 2), ",") to screen
