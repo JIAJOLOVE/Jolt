@@ -101,6 +101,7 @@ class Studio:
         self.tok_in = 0
         self.tok_out = 0
         self.started = 0.0
+        self.stdin_text = ""
 
         self.root = tk.Tk()
         self.root.title("Jolt Studio")
@@ -156,6 +157,7 @@ class Studio:
         btn("打开文件夹", self.open_folder)
         btn("保存", self.save_file)
         btn("运行  Ctrl+Enter", self.run_code, accent=True)
+        btn("输入", self.edit_input)
         btn("配置模型", self.open_setup)
         self.lbl_title = tk.Label(bar, text="", bg=PANEL, fg=MUTED,
                                   font=(self.ui, 9))
@@ -538,9 +540,11 @@ class Studio:
         def worker():
             code = 0
             old = sys.stdout
+            old_in = sys.stdin
             try:
                 jolt.HUD = lambda kind, info: q.put(("hud", (kind, info)))
                 sys.stdout = self._writer()
+                sys.stdin = io.StringIO(self.stdin_text)
                 code = jolt.main(["jolt", script]) or 0
             except SystemExit as ex:
                 code = ex.code or 0
@@ -550,6 +554,7 @@ class Studio:
             finally:
                 jolt.HUD = None
                 sys.stdout = old
+                sys.stdin = old_in
             q.put(("done", code))
 
         threading.Thread(target=worker, daemon=True).start()
@@ -605,6 +610,32 @@ class Studio:
             text=("离线 mock · 未配置 API Key" if p.offline
                   else f"{p.model} @ {p.base}"),
             fg=WARN if p.offline else ACCENT)
+
+    def edit_input(self):
+        """给脚本喂 stdin —— pythonw 启动时没有标准输入"""
+        win = tk.Toplevel(self.root)
+        win.title("程序输入（stdin）")
+        win.geometry("720x420")
+        win.configure(bg=BG)
+        txt = tk.Text(win, bg=BG, fg=FG, insertbackground=ACCENT, bd=0,
+                      highlightthickness=0, font=(self.mono, 11),
+                      padx=10, pady=8, wrap="none")
+        txt.pack(fill="both", expand=True, padx=10, pady=(10, 0))
+        txt.insert("1.0", self.stdin_text)
+        txt.focus_set()
+
+        def ok():
+            self.stdin_text = txt.get("1.0", "end-1c")
+            win.destroy()
+            self.lbl_state.config(
+                text=f"输入已设置（{len(self.stdin_text)} 字符）", fg=MUTED)
+
+        bar2 = tk.Frame(win, bg=BG)
+        bar2.pack(fill="x", pady=8)
+        tk.Button(bar2, text="确定", command=ok, bg=ACCENT, fg="#101315",
+                  bd=0, padx=18, pady=4,
+                  font=(self.ui, 10), cursor="hand2").pack(side="right", padx=12)
+        win.bind("<Control-Return>", lambda e: ok())
 
     def open_setup(self):
         subprocess.Popen([sys.executable,

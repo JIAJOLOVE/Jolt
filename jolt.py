@@ -1904,11 +1904,21 @@ class Interp:
 
         if name == "input":
             need(0)
+            if sys.stdin is None:
+                raise JoltError(
+                    "E0301",
+                    "没有标准输入（pythonw 启动时 stdin 为空），请用 python 启动或改用 studio 的输入框",
+                    line)
             line = sys.stdin.readline()
             return line.lstrip("\ufeff").rstrip("\n").rstrip("\r")
 
         if name == "input_all":
             need(0)
+            if sys.stdin is None:
+                raise JoltError(
+                    "E0301",
+                    "没有标准输入（pythonw 启动时 stdin 为空），请用 python 启动或改用 studio 的输入框",
+                    line)
             return sys.stdin.read().lstrip("\ufeff")
 
         if name == "split_ws":
