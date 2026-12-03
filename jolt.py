@@ -1721,6 +1721,9 @@ class Interp:
                     try:
                         return float(s)
                     except ValueError:
+                        # 不中断，但要让人知道——否则错答案会一路跑下去
+                        print(f"jolt: W: num({s[:20]!r}) 不是数字，按 0 处理",
+                              file=sys.stderr)
                         return 0
                 return _num
             if fname == "str" and len(fs) == 1:
@@ -1900,6 +1903,10 @@ class Interp:
             try:
                 return float(s)
             except ValueError:
+                # 不中断，但要让人知道输入不像数字——否则错答案会一路跑下去
+                pos = f"第 {line} 行" if line else ""
+                print(f"jolt: W: {pos} num({s[:20]!r}) 不是数字，按 0 处理",
+                      file=sys.stderr)
                 return 0
 
         if name == "input":

@@ -220,6 +220,8 @@ class Studio:
                            wrap="word", font=(self.mono, 10), padx=12, pady=8,
                            height=6, state="disabled")
         self.out.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        self.out.tag_configure("err", foreground=ERR)     # 红：跑不下去
+        self.out.tag_configure("warn", foreground=WARN)   # 黄：能跑但可疑
         tk.Frame(right, bg=LINE, height=1).pack(side="bottom", fill="x")
 
         # 标签页
@@ -572,8 +574,11 @@ class Studio:
         self.out.config(state="normal")
         start = self.out.index("end-1c")
         self.out.insert("end", s)
-        if s.lstrip().startswith("jolt:") or re.search(r"\bE0\d{3}\b", s):
-            self.out.tag_add("err", start, "end-1c")
+        text = s.lstrip()
+        if "jolt: W:" in s:
+            self.out.tag_add("warn", start, "end-1c")     # 黄色：能跑，但可疑
+        elif text.startswith("jolt:") or re.search(r"\bE0\d{3}\b", s):
+            self.out.tag_add("err", start, "end-1c")      # 红色：跑不下去了
         self.out.see("end")
         self.out.config(state="disabled")
 
