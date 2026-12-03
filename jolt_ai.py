@@ -20,10 +20,7 @@ import re
 import urllib.error
 import urllib.request
 
-SYSTEM = (
-    "你是一个被脚本调用的函数，不是聊天助手。"
-    "只输出结果本身：不要解释、不要代码围栏、不要 JSON 包装。"
-)
+SYSTEM = "只输出结果本身，不要解释。"
 
 # 最近一次调用的用量，给控制窗读
 LAST_USAGE = {}
@@ -159,23 +156,22 @@ def mock_value(typ, desc):
 def type_hint(typ):
     if isinstance(typ, tuple) and typ[0] == "enum":
         picks = " ".join(f"{i}={v}" for i, v in enumerate(typ[1], 1))
-        return f"只输出一个编号，不要别的字： {picks}"
+        return picks
     if isinstance(typ, tuple) and typ[0] == "list":
-        return f"只输出一个 JSON 数组（元素是 {typ[1]}），不要包在对象里"
+        return f"JSON 数组，元素 {typ[1]}"
     return {
-        "string": "只输出文本本身，不要引号、不要解释",
-        "int": "只输出一个整数，不要单位、不要解释",
-        "float": "只输出一个数字，不要单位、不要解释",
-        "bool": "只输出 0 或 1（1=是，0=否），不要别的字",
-    }.get(typ, "只输出结果本身")
+        "string": "文本",
+        "int": "整数",
+        "float": "数字",
+        "bool": "0 或 1",
+    }.get(typ, "结果")
 
 
 def build_prompt(desc, materials, typ):
-    parts = ["任务：" + (desc or "处理下面的素材")]
-    for i, (kind, text) in enumerate(materials, 1):
-        label = f"素材{i}" + (f"（{kind}）" if kind else "")
-        parts.append(f"【{label}】\n{text}")
-    parts.append("【输出】" + type_hint(typ))
+    parts = [desc or "处理素材"]
+    for kind, text in materials:
+        parts.append(f"\n{text}")
+    parts.append("\n→ " + type_hint(typ))
     return "\n".join(parts)
 
 
