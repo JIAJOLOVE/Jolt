@@ -529,6 +529,11 @@ class Studio:
             return
 
         self._out_clear()
+        # 读 stdin 却没给输入——先提醒，省得看到莫名其妙的越界错误
+        src = t.text.get("1.0", "end-1c")
+        if not self.stdin_text.strip() and re.search(r"\b(input|input_all)\s*\(", src):
+            self._out_write("jolt: W: 这个脚本读取标准输入，但「输入」还是空的——"
+                            "点工具栏「输入」贴上数据再运行\n\n")
         self.calls = 0
         self.tok_in = self.tok_out = 0
         self.started = time.time()
@@ -641,6 +646,8 @@ class Studio:
             win.destroy()
             self.lbl_state.config(
                 text=f"输入已设置（{len(self.stdin_text)} 字符）", fg=MUTED)
+            if self.stdin_text.strip():
+                self.root.after(200, self.run_code)   # 给完输入自动跑一次
 
         bar2 = tk.Frame(win, bg=BG)
         bar2.pack(fill="x", pady=8)
