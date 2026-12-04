@@ -1,134 +1,285 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Jolt 模型配置向导。
+"""Jolt 模型配置：像选语言一样，从已配好的模型里挑一个。
 
-双击 / 右键菜单 / 终端 三种入口都能用：
+    jolt setup          图形界面
+    jolt setup --cli    终端问答
 
-    python jolt_setup.py          GUI（tkinter）
-    python jolt_setup.py --cli    终端问答
-
-配置写到 ~/.jolt/config.json，脚本里永远不含密钥。
-环境变量仍然优先级最高，方便 CI 和临时覆盖。
+配置存在 ~/.jolt/config.json：
+    {"active": "deepseek", "profiles": {"deepseek": {...}, "openai": {...}}}
 """
+import ctypes
 import json
 import os
 import sys
 
 import jolt_ai
 
+BG = "#1b1c1f"
+PANEL = "#212328"
+FG = "#d7d9dd"
+MUTED = "#8b9099"
+ACCENT = "#4db6ac"
+WARN = "#d9a441"
+ERR = "#d97b7b"
+SEL = "#2f3238"
+
 PRESETS = [
-    ("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
     ("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
+    ("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
     ("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
     ("Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k"),
     ("本地 Ollama", "http://localhost:11434/v1", "llama3"),
 ]
 
 
-def save_config(cfg):
-    path = jolt_ai.user_config_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
-    return path
+def enable_dpi():
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def dark_title(hwnd):
+    try:
+        hwnd = ctypes.windll.user32.GetParent(hwnd)
+        v = ctypes.c_int(1)
+        for attr in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attr, ctypes.byref(v), ctypes.sizeof(v)) == 0:
+                break
+    except Exception:
+        pass
 
 
 def run_cli():
-    cfg = jolt_ai.load_config()
-    print("Jolt 模型配置（直接回车保留当前值）\n")
-    for i, (name, url, model) in enumerate(PRESETS, 1):
-        print(f"  {i}. {name:<10} {url}")
+    profiles, active = jolt_ai.load_profiles()
+    print("已配置的模型：")
+    for i, name in enumerate(sorted(profiles), 1):
+        p = profiles[name]
+        mark = "→" if name == active else " "
+        key = "有 key" if p.get("api_key") else "无 key"
+        print(f" {mark} {i}. {name:<12} {p.get('model', ''):<18} {key}")
     print()
-    pick = input("选择预设编号（留空跳过）: ").strip()
-    if pick.isdigit() and 1 <= int(pick) <= len(PRESETS):
-        _, url, model = PRESETS[int(pick) - 1]
-        cfg["base_url"], cfg["model"] = url, model
-
-    for key, label, secret in (
-        ("api_key", "API Key", True),
-        ("base_url", "Base URL", False),
-        ("model", "模型名", False),
-    ):
-        cur = cfg.get(key, "")
-        shown = ("*" * 8) if (secret and cur) else cur
-        val = input(f"{label} [{shown}]: ").strip()
-        if val:
-            cfg[key] = val
-
-    path = save_config(cfg)
-    print(f"\n已写入 {path}")
-    p = jolt_ai.Provider()
-    print(f"当前状态: {p.describe()}")
+    pick = input("选一个设为当前（回车跳过）: ").strip()
+    if pick.isdigit() and 1 <= int(pick) <= len(profiles):
+        active = sorted(profiles)[int(pick) - 1]
+    print("\n新增/修改（回车保留原值）")
+    for name, url, model in PRESETS:
+        print(f"  · {name:<10} {url}")
+    name = input("配置名 [新名字则新建]: ").strip() or active or "默认"
+    cur = profiles.get(name, {})
+    for key, label, secret in (("api_key", "API Key", True),
+                               ("base_url", "Base URL", False),
+                               ("model", "模型名", False)):
+        shown = ("*" * 8) if (secret and cur.get(key)) else cur.get(key, "")
+        v = input(f"{label} [{shown}]: ").strip()
+        if v:
+            cur[key] = v
+    if cur:
+        profiles[name] = cur
+        active = name
+    path = jolt_ai.save_profiles(profiles, active)
+    print(f"\n已保存 {path}（当前：{active}）")
 
 
 def run_gui():
     try:
         import tkinter as tk
-        from tkinter import messagebox, ttk
+        from tkinter import font as tkfont, messagebox
     except ImportError:
-        print("这个 Python 没带 tkinter，改用终端模式。\n")
         return run_cli()
 
-    cfg = jolt_ai.load_config()
+    from tkinter import ttk
+
+    profiles, active = jolt_ai.load_profiles()
+    if not profiles:
+        profiles = {"默认": {"api_key": "", "base_url": "https://api.deepseek.com/v1",
+                             "model": "gpt-4o-mini"}}
+        active = "默认"
 
     root = tk.Tk()
     root.title("Jolt 模型配置")
-    root.resizable(False, False)
-    root.configure(padx=18, pady=14)
+    root.geometry("760x470")
+    root.minsize(680, 420)
+    root.configure(bg=BG)
+    dark_title(root.winfo_id())
 
-    tk.Label(root, text="预设", anchor="w").grid(row=0, column=0, sticky="w")
-    preset = tk.StringVar(value=PRESETS[0][0])
-    combo = ttk.Combobox(root, textvariable=preset, state="readonly",
-                         values=[p[0] for p in PRESETS], width=38)
-    combo.grid(row=0, column=1, columnspan=2, sticky="we", pady=(0, 8))
+    fams = set(tkfont.families(root))
+    ui = next((f for f in ("Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI")
+               if f in fams), "TkDefaultFont")
+    mono = next((f for f in ("Cascadia Mono", "Consolas") if f in fams), "Courier New")
 
-    vars_ = {}
-    for i, (key, label, secret) in enumerate(
-            (("api_key", "API Key", True),
-             ("base_url", "Base URL", False),
-             ("model", "模型名", False)), start=1):
-        tk.Label(root, text=label, anchor="w").grid(row=i, column=0, sticky="w")
-        v = tk.StringVar(value=cfg.get(key, ""))
-        ent = tk.Entry(root, textvariable=v, width=40,
-                       show="*" if secret else "")
-        ent.grid(row=i, column=1, columnspan=2, sticky="we", pady=2)
-        vars_[key] = v
+    state = {"active": active}
 
-    status = tk.Label(root, text="", anchor="w", fg="#666")
-    status.grid(row=4, column=0, columnspan=3, sticky="we", pady=(6, 0))
+    # 底部按钮先占位
+    bar = tk.Frame(root, bg=PANEL, height=48)
+    bar.pack(side="bottom", fill="x")
+    bar.pack_propagate(False)
+
+    def btn(text, cmd, accent=False):
+        b = tk.Button(bar, text=text, command=cmd, bd=0,
+                      bg=ACCENT if accent else PANEL,
+                      fg="#101315" if accent else FG,
+                      activebackground=ACCENT if accent else SEL,
+                      activeforeground="#101315" if accent else FG,
+                      font=(ui, 10), padx=14, pady=4, cursor="hand2")
+        b.pack(side="left", padx=(10, 0), pady=9)
+        return b
+
+    body = tk.Frame(root, bg=BG)
+    body.pack(fill="both", expand=True)
+
+    left = tk.Frame(body, bg=PANEL, width=230)
+    left.pack(side="left", fill="y")
+    left.pack_propagate(False)
+    tk.Label(left, text="已配置的模型", bg=PANEL, fg=MUTED,
+             font=(ui, 9), anchor="w").pack(fill="x", padx=12, pady=(12, 6))
+
+    style = ttk.Style()
+    try:
+        style.theme_use("clam")
+    except tk.TclError:
+        pass
+    style.configure("P.Treeview", background=PANEL, fieldbackground=PANEL,
+                    foreground=FG, borderwidth=0, rowheight=30, font=(ui, 10))
+    style.map("P.Treeview", background=[("selected", SEL)])
+
+    tree = ttk.Treeview(left, show="tree", style="P.Treeview")
+    tree.pack(fill="both", expand=True, padx=4, pady=(0, 8))
+
+    right = tk.Frame(body, bg=BG)
+    right.pack(side="left", fill="both", expand=True, padx=18, pady=14)
+
+    tk.Label(right, text="名称", bg=BG, fg=MUTED, font=(ui, 9),
+             anchor="w").pack(fill="x")
+    v_name = tk.StringVar()
+    tk.Entry(right, textvariable=v_name, bg=PANEL, fg=FG, insertbackground=ACCENT,
+             bd=0, font=(ui, 11)).pack(fill="x", ipady=5, pady=(2, 10))
+
+    tk.Label(right, text="预设（选一个自动填下面两项）", bg=BG, fg=MUTED,
+             font=(ui, 9), anchor="w").pack(fill="x")
+    v_preset = tk.StringVar(value=PRESETS[0][0])
+    ttk.Combobox(right, textvariable=v_preset, state="readonly",
+                 values=[p[0] for p in PRESETS]).pack(fill="x", pady=(2, 10))
+
+    fields = {}
+    for key, label, secret in (("base_url", "Base URL", False),
+                               ("model", "模型名", False),
+                               ("api_key", "API Key", True)):
+        tk.Label(right, text=label, bg=BG, fg=MUTED, font=(ui, 9),
+                 anchor="w").pack(fill="x")
+        v = tk.StringVar()
+        e = tk.Entry(right, textvariable=v, bg=PANEL, fg=FG,
+                     insertbackground=ACCENT, bd=0, font=(mono, 11),
+                     show="*" if secret else "")
+        e.pack(fill="x", ipady=5, pady=(2, 10))
+        fields[key] = v
+
+    status = tk.Label(root, text="", bg=BG, fg=MUTED, font=(ui, 9), anchor="w")
+    status.pack(side="bottom", fill="x", padx=18, pady=(0, 4))
+
+    def refresh(select=None):
+        tree.delete(*tree.get_children())
+        for name in sorted(profiles):
+            mark = "● " if name == state["active"] else "   "
+            tree.insert("", "end", text=mark + name, values=[name])
+        for iid in tree.get_children():
+            if tree.item(iid, "values")[0] == (select or state["active"]):
+                tree.selection_set(iid)
+                tree.focus(iid)
+                break
+
+    def load_into_form(name):
+        p = profiles.get(name, {})
+        v_name.set(name)
+        fields["base_url"].set(p.get("base_url", ""))
+        fields["model"].set(p.get("model", ""))
+        fields["api_key"].set(p.get("api_key", ""))
+
+    def on_select(_evt=None):
+        sel = tree.selection()
+        if sel:
+            load_into_form(tree.item(sel[0], "values")[0])
 
     def apply_preset(_evt=None):
         for name, url, model in PRESETS:
-            if name == preset.get():
-                vars_["base_url"].set(url)
-                vars_["model"].set(model)
-                break
+            if name == v_preset.get():
+                fields["base_url"].set(url)
+                fields["model"].set(model)
 
-    combo.bind("<<ComboboxSelected>>", apply_preset)
+    def do_save():
+        name = v_name.get().strip()
+        if not name:
+            messagebox.showwarning("Jolt", "给这个配置起个名字")
+            return
+        profiles[name] = {
+            "base_url": fields["base_url"].get().strip(),
+            "model": fields["model"].get().strip(),
+            "api_key": fields["api_key"].get().strip(),
+        }
+        state["active"] = name
+        jolt_ai.save_profiles(profiles, state["active"])
+        refresh(name)
+        status.config(text=f"已保存并设为当前：{name}")
 
-    def on_save():
-        new = {k: v.get().strip() for k, v in vars_.items()}
-        if not new.get("api_key"):
-            messagebox.showwarning("缺少 API Key", "不填 Key 就只能跑离线 mock 模式。")
-        path = save_config(new)
-        status.config(text=f"已保存到 {path}")
+    def do_use():
+        name = v_name.get().strip()
+        if name in profiles:
+            state["active"] = name
+            jolt_ai.save_profiles(profiles, name)
+            refresh(name)
+            status.config(text=f"当前模型：{name}")
 
-    def on_test():
+    def do_new():
+        n = 1
+        while f"模型{n}" in profiles:
+            n += 1
+        name = f"模型{n}"
+        profiles[name] = {"base_url": "https://api.deepseek.com/v1",
+                          "model": "deepseek-chat", "api_key": ""}
+        refresh(name)
+        load_into_form(name)
+
+    def do_delete():
+        name = v_name.get().strip()
+        if name in profiles and len(profiles) > 1:
+            if messagebox.askyesno("Jolt", f"删除 {name}？"):
+                profiles.pop(name)
+                state["active"] = sorted(profiles)[0]
+                jolt_ai.save_profiles(profiles, state["active"])
+                refresh()
+                load_into_form(state["active"])
+
+    def do_test():
         p = jolt_ai.Provider()
-        status.config(text="当前状态: " + p.describe())
+        status.config(text="当前生效：" + p.describe() +
+                      ("" if not p.offline else "（没配 key，走离线 mock）"))
 
-    btns = tk.Frame(root)
-    btns.grid(row=5, column=0, columnspan=3, sticky="e", pady=(12, 0))
-    tk.Button(btns, text="测试当前配置", command=on_test).pack(side="left", padx=4)
-    tk.Button(btns, text="保存", command=on_save, width=10).pack(side="left", padx=4)
+    btn("保存并设为当前", do_save, accent=True)
+    btn("设为当前", do_use)
+    btn("新建", do_new)
+    btn("删除", do_delete)
+    btn("测试", do_test)
 
-    status.config(text="配置文件: " + jolt_ai.user_config_path())
+    tree.bind("<<TreeviewSelect>>", on_select)
+    for child in right.winfo_children():
+        if isinstance(child, ttk.Combobox):
+            child.bind("<<ComboboxSelected>>", apply_preset)
+
+    refresh()
+    load_into_form(state["active"])
+    status.config(text="配置文件：" + jolt_ai.config_paths()[0])
     root.mainloop()
 
 
 def main(argv):
     if "--cli" in argv or "-c" in argv:
         return run_cli()
+    enable_dpi()
     return run_gui()
 
 

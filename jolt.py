@@ -2571,7 +2571,17 @@ def main(argv):
 
     if len(argv) >= 2 and argv[1] == "config":
         p = PROVIDER
-        print("配置文件（找到的按顺序覆盖，环境变量最高）：")
+        profiles, active = jolt_ai.load_profiles()
+        print("已配置的模型：")
+        if not profiles:
+            print("  （还没有，运行 jolt setup 添加）")
+        for name in sorted(profiles):
+            p2 = profiles[name]
+            mark = "●" if name == active else " "
+            key = "有 key" if p2.get("api_key") else "无 key"
+            print(f"  {mark} {name:<14}{p2.get('model', ''):<20}{key}")
+        print()
+        print("配置文件：")
         for cp in jolt_ai.config_paths():
             mark = "x" if os.path.isfile(cp) else " "
             print(f"  [{mark}] {cp}")
@@ -2600,6 +2610,21 @@ def main(argv):
     if len(argv) >= 2 and argv[1] == "studio":
         import jolt_studio
         return jolt_studio.main(argv[2:]) or 0
+
+    if len(argv) >= 2 and argv[1] == "use":
+        profiles, active = jolt_ai.load_profiles()
+        if len(argv) < 3:
+            print("当前：" + (active or "（未配置）"))
+            print("用法: jolt use <配置名>")
+            return 0
+        name = argv[2]
+        if name not in profiles:
+            print(f"没有这个配置: {name}")
+            print("可用: " + ", ".join(sorted(profiles)) if profiles else "（无）")
+            return 1
+        jolt_ai.save_profiles(profiles, name)
+        print(f"当前模型切换为: {name}（{profiles[name].get('model', '')}）")
+        return 0
 
     if len(argv) >= 2 and argv[1] == "cache":
         return cache_command(argv[2:])

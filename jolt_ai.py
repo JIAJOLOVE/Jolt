@@ -64,21 +64,50 @@ def config_paths():
     ]
 
 
-def user_config_path():
-    return config_paths()[0]
+def _merge_profiles(cfg):
+    """把单个配置或旧的扁平格式统一成 profiles 结构"""
+    if isinstance(cfg.get("profiles"), dict) and cfg["profiles"]:
+        profiles = cfg["profiles"]
+        active = cfg.get("active") or next(iter(profiles))
+        return profiles, active
+    # 旧格式：{api_key, base_url, model}
+    flat = {k: cfg.get(k, "") for k in ("api_key", "base_url", "model")}
+    if any(flat.values()):
+        return {"默认": flat}, "默认"
+    return {}, ""
 
 
-def load_config():
-    """环境变量 > 项目级 .jol/config.json > 用户级 ~/.jolt/config.json"""
-    cfg = {}
+def load_profiles():
+    """读所有已配模型 + 当前选中的那个"""
+    merged_profiles, active = {}, ""
     for p in config_paths():
         try:
             with open(p, "r", encoding="utf-8-sig") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                cfg.update({k: v for k, v in data.items() if v})
+                cfg = json.load(f)
         except (OSError, ValueError):
-            pass
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        profs, act = _merge_profiles(cfg)
+        if profs:
+            merged_profiles.update(profs)
+            active = act or active
+    return merged_profiles, active
+
+
+def save_profiles(profiles, active):
+    path = config_paths()[0]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"active": active, "profiles": profiles}, f,
+                  ensure_ascii=False, indent=2)
+    return path
+
+
+def load_config():
+    """环境变量 > 项目级 > 用户级；返回当前选中模型的那一份"""
+    profiles, active = load_profiles()
+    cfg = dict(profiles.get(active, {})) if active else {}
     for env, key in (("JOLT_API_KEY", "api_key"),
                      ("JOLT_BASE_URL", "base_url"),
                      ("JOLT_MODEL", "model")):
