@@ -31,6 +31,7 @@ HUD = None          # 控制窗注入的监听函数；None 时静默
 CACHE_ENABLED = True
 CACHE_DIR = None    # 由 main() 按脚本所在目录设置
 DRY = False         # --dry-run：只报计划，不调模型
+SCRIPT_ARGS = []    # 传给脚本的参数（脚本路径之后的部分）
 DRY_STATS = {"calls": 0, "cached": 0, "chars": 0, "items": 0}
 
 
@@ -2653,6 +2654,25 @@ class Interp:
                 raise JoltError("E0301", f"values 需要 map，实际 {typename(v)}", line)
             return list(v.values())
 
+        if name == "args":
+            return list(SCRIPT_ARGS)
+
+        if name == "opt":
+            need(2)
+            flag_name = to_str(vals[0])
+            default = to_str(vals[1])
+            for k, item in enumerate(SCRIPT_ARGS):
+                if item == flag_name and k + 1 < len(SCRIPT_ARGS):
+                    return SCRIPT_ARGS[k + 1]
+                if item.startswith(flag_name + "="):
+                    return item[len(flag_name) + 1:]
+            return default
+
+        if name == "has_arg":
+            need(1)
+            flag_name = to_str(vals[0])
+            return any(a == flag_name or a.startswith(flag_name + "=") for a in SCRIPT_ARGS)
+
         if name == "esc":
             need(1)
             t = to_str(vals[0])
@@ -2906,6 +2926,9 @@ def main(argv):
     if not os.path.exists(path):
         print(f"E0500: 文件不存在: {path}", file=sys.stderr)
         return 1
+
+    global SCRIPT_ARGS
+    SCRIPT_ARGS = list(argv[2:])
 
     global CACHE_DIR
     CACHE_DIR = os.environ.get("JOLT_CACHE_DIR") or os.path.join(
