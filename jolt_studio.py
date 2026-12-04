@@ -134,7 +134,39 @@ def lint_src(src):
         if st.startswith("sc ") and st.count('"') >= 4:
             out.append((i, "info", "素材是写死的字符串：放进文件用 read() 更好维护"))
 
-    # 6) 同一描述符重用
+    # 6) index() 的结果直接当索引用
+    for i, raw in enumerate(lines, 1):
+        st = raw.split("//")[0]
+        if "index(" in st and "[" in st and st.find("[") < st.find("index("):
+            out.append((i, "warn", "index() 找不到会返回 0，而 0 不是合法下标（索引从 1 开始）"))
+
+    # 7) read() 之前没有做过检查
+    if "read(" in src and "exists(" not in src:
+        for i, raw in enumerate(lines, 1):
+            if "read(" in raw.split("//")[0]:
+                out.append((i, "info", "读取前没检查存在：文件不在会直接报错，可先用 exists()"))
+                break
+
+    # 8) put 到文件但路径没有目录
+    for i, raw in enumerate(lines, 1):
+        st = raw.split("//")[0]
+        if "path:" in st and '"' in st:
+            tail = st.split("path:", 1)[1]
+            if '"' in tail and "/" not in tail and chr(92) not in tail:
+                out.append((i, "info", "路径没有目录：文件会落在脚本所在目录，确认是有意的"))
+
+    # 9) for i in 1..len(x) 但循环里没用到 i
+    for i, raw in enumerate(lines, 1):
+        st = raw.split("//")[0].strip()
+        if st.startswith("for ") and "1..len(" in st.replace(" ", ""):
+            var = st.split()[1] if len(st.split()) > 1 else ""
+            block_end = min(i + 12, len(lines))
+            body = "\n".join(lines[i:block_end])
+            body = body.split("}")[0]
+            if var and var not in body:
+                out.append((i, "info", f"循环变量 {var} 没用过：可以直接 for x in 列表"))
+
+    # 10) 同一描述符重用
     for d, ls in descs.items():
         if len(ls) > 1:
             out.append((ls[1], "info",
