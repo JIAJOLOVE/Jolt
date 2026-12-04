@@ -77,7 +77,7 @@ def _cache_put(key, desc, value, typ):
     except OSError:
         pass
 
-VERSION = "0.0.3"
+VERSION = "0.0.4"
 
 # ============================================================
 # 错误
