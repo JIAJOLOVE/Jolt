@@ -31,6 +31,7 @@ HUD = None          # 控制窗注入的监听函数；None 时静默
 CACHE_ENABLED = True
 CACHE_DIR = None    # 由 main() 按脚本所在目录设置
 DRY = False         # --dry-run：只报计划，不调模型
+SCRIPT_PATH = ""
 SCRIPT_ARGS = []    # 传给脚本的参数（脚本路径之后的部分）
 DRY_STATS = {"calls": 0, "cached": 0, "chars": 0, "items": 0}
 
@@ -2654,6 +2655,16 @@ class Interp:
                 raise JoltError("E0301", f"values 需要 map，实际 {typename(v)}", line)
             return list(v.values())
 
+        if name == "repaint":
+            if not vals:
+                raise JoltError("E0306", "repaint 需要图片路径", line)
+            import jolt_img
+            src = to_str(vals[0])
+            if not os.path.isabs(src):
+                src = os.path.join(os.path.dirname(os.path.abspath(SCRIPT_PATH)), src)
+            layers = int(vals[1]) if len(vals) > 1 else 5
+            return jolt_img.repaint(src, layers=layers)
+
         if name == "args":
             return list(SCRIPT_ARGS)
 
@@ -2927,8 +2938,9 @@ def main(argv):
         print(f"E0500: 文件不存在: {path}", file=sys.stderr)
         return 1
 
-    global SCRIPT_ARGS
+    global SCRIPT_ARGS, SCRIPT_PATH
     SCRIPT_ARGS = list(argv[2:])
+    SCRIPT_PATH = path
 
     global CACHE_DIR
     CACHE_DIR = os.environ.get("JOLT_CACHE_DIR") or os.path.join(

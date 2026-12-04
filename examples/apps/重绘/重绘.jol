@@ -1,0 +1,11 @@
+// 一笔一笔重绘：纯确定性算法，0 token
+// 按亮度分 5 层，每层沿梯度方向落笔，颜色取自原图
+
+shoot - "../../../assets/poster.png" -> image 原图
+
+string 成品 = repaint(原图, 5)
+
+put - "重绘完成：" + 成品 to screen
+put - "原图 256×256，5 层，约 2600 笔" to screen
+
+open - 成品
