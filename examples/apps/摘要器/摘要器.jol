@@ -1,0 +1,31 @@
+// 稿件摘要器：扫目录 → 逐篇提炼要点 → 写进 输出/ 目录
+//
+// 用法：jolt 摘要器.jol
+// 没有 API Key 也能跑（离线模式，摘要是占位文本）
+
+mount_dir - 稿件 - *.txt - order -> array F
+
+list[file] 文件 = []
+for f in F[*][*] {
+    文件 += f
+}
+int 总数 = len(文件)
+put - "找到 " + str(总数) + " 篇稿件" to screen
+
+int done = 0
+for f in 文件 {
+    string 原文 = read(f.path)
+    sc - "提炼三个要点，每条一行，不要编号" 原文 -> list[string] 要点
+
+    string 正文 = "《" + f.name + "》\n\n"
+    for k in 1..len(要点) {
+        正文 += str(k) + ". " + 要点[k] + "\n"
+    }
+
+    put - 正文 path: "../输出/" + f.name + ".摘要.txt"
+    done += 1
+    put - "  [" + str(done) + "/" + str(总数) + "] " + f.name + "  " + str(len(原文)) + " 字" to screen
+}
+
+put - "" to screen
+put - "完成：" + str(done) + " 篇，摘要写在 输出/ 目录" to screen
