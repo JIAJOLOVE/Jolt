@@ -405,6 +405,25 @@ class Parser:
         return ("block", decls + list(body), line)
 
     # --- sc ---
+    # --- act ---
+    def act_stmt(self):
+        line = self.next().line
+        self.expect("-")
+        w = self.expect_name().val
+        if w == "click":
+            x = self.expr()
+            self.expect(",")
+            y = self.expr()
+            return ("act", 1, [x, y], line)
+        if w == "type":
+            return ("act", 2, [self.expr()], line)
+        if w == "key":
+            return ("act", 3, [self.expr()], line)
+        if w == "wait":
+            return ("act", 4, [self.expr()], line)
+        if w in ("do", "plan"):
+            return ("act", 5, [self.expr()], line)
+        raise JoltError("E0102", f"act 不认识的动作: {w}", line)
     def visual_stmt(self, verb):
         line = self.next().line
         self.expect("-")
@@ -491,10 +510,29 @@ class Parser:
             inner = self.expect_name().val
             self.expect("]")
             return ("list", inner)
+        if t.kind == TK_NAME and t.val == "object":
+            self.next()
+            self.expect("{")
+            fields = []
+            if not self.at("}"):
+                fields.append(self.obj_field())
+                while self.at(","):
+                    self.next()
+                    fields.append(self.obj_field())
+            self.expect("}")
+            return ("object", fields)
+        if t.kind == TK_NAME and t.val == "point":
+            self.next()
+            return ("object", [("x", "int"), ("y", "int")])
         if t.kind == TK_NAME and t.val in ("string", "int", "float", "bool"):
             self.next()
             return t.val
         raise JoltError("E0102", f"不支持的输出类型: {t.val!r}", t.line)
+
+    def obj_field(self):
+        name = self.expect_name().val
+        self.expect(":")
+        return (name, self.output_type())
 
     def statement(self):
         t = self.peek()
@@ -565,7 +603,7 @@ class Parser:
         if v == "look":
             return self.visual_stmt("look")
         if v == "act":
-            raise JoltError("E0901", "act 还没实现（键鼠操作暂不进入语言）", t.line)
+            return self.act_stmt()
         if v == "scw":
             raise JoltError("E0901", "scw 暂未实现", t.line)
 
@@ -1358,6 +1396,7 @@ class Interp:
     def compile_program(self, stmts):
         return [self.compile_stmt(s) for s in stmts]
 
+
     # --- shoot / look ---
     def compile_visual_src(self, src):
         kind = src[0]
@@ -1443,6 +1482,21 @@ class Interp:
                     raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
                 cur[last - 1] = ev(env)
             return _index_set
+
+        if k == "act":
+            _, op, args, line = s
+            fns = [self.compile_expr(a) for a in args]
+
+            def _act(env):
+                vals = [f(env) for f in fns]
+                import jolt_act
+                if op == 1:
+                    jolt_act.execute(1, int(vals[0]), int(vals[1]))
+                elif op in (2, 3, 5):
+                    jolt_act.execute(op, 0, 0, str(vals[0]))
+                else:
+                    jolt_act.execute(4, int(vals[0]), 0)
+            return _act
 
         if k == "shoot":
             _, src, name, line = s
@@ -1899,6 +1953,12 @@ class Interp:
                         return getattr(base, name)
                     except AttributeError:
                         raise JoltError("E0305", f"文件句柄没有字段 .{name}", 0)
+                if isinstance(base, dict):
+                    if name in base:
+                        return base[name]
+                    have = ", ".join(str(k) for k in list(base)[:8])
+                    raise JoltError(
+                        "E0305", f"对象没有字段 .{name}（现有：{have}）", 0)
                 raise JoltError("E0305", f"{typename(base)} 没有字段 .{name}", 0)
             return _field
         if k == "call":

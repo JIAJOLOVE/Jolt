@@ -1,0 +1,11 @@
+// 结构化视觉输出：拿到可以直接用的坐标和字段
+shoot - "assets/jolt.png" -> image logo
+
+look - logo -> object{shape: string, color: string, has_text: bool} info
+put - "形状: " + info.shape to screen
+put - "颜色: " + info.color to screen
+put - "有文字: " + str(info.has_text) to screen
+
+// point 是 object{x,y} 的糖，专门给视觉定位用
+look - "assets/jolt.png" -> object{center: point} pos
+put - "中心: (" + str(pos.center.x) + ", " + str(pos.center.y) + ")" to screen

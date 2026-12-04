@@ -1,0 +1,10 @@
+// act：四个确定性动作 + 一个交给 AI 规划的口子
+// 先只测安全的：等待（不会真的动键鼠）
+act - wait 100
+put - "等了 100 毫秒" to screen
+
+// 下面几行不真跑，只是让解析器过一遍语法
+// act - click 320, 180
+// act - type "admin"
+// act - key "ctrl+s"
+// act - do "打开记事本，输入你好"

@@ -83,6 +83,9 @@ CASES = [
         "3\n2\nfalse\ntrue\na|b\na|b\n1-2\nAB ab\nhi!\na-a\n7  |\n42\n5\n"
         "3 2 3\n3.0\n6 1\n1,2,3\n2,1,3\n3 0\n3,1\n"
     )),
+    ("t34_object.jol", (
+        "形状: [mock]\n颜色: [mock]\n有文字: false\n中心: (0, 0)\n"
+    )),
     ("t11_map.jol", (
         "3\n"
         "1 3\n"

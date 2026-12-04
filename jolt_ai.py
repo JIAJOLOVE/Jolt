@@ -180,6 +180,8 @@ def mock_value(typ, desc):
         return typ[1][0]
     if isinstance(typ, tuple) and typ[0] == "list":
         return []
+    if isinstance(typ, tuple) and typ[0] == "object":
+        return {n: mock_value(ft, desc) for n, ft in typ[1]}
     if typ == "int":
         return 0
     if typ == "float":
@@ -189,12 +191,30 @@ def mock_value(typ, desc):
     return "[mock]"
 
 
+def _hint_name(typ):
+    if isinstance(typ, tuple):
+        if typ[0] == "object":
+            if [n for n, _ in typ[1]] == ["x", "y"]:
+                return '{"x": 整数, "y": 整数}'
+            inner = ", ".join(f'"{n}": {_hint_name(ft)}' for n, ft in typ[1])
+            return "{" + inner + "}"
+        if typ[0] == "list":
+            return f"[{_hint_name(typ[1])}, ...]"
+        if typ[0] == "enum":
+            return " | ".join(json.dumps(v) for v in typ[1])
+    return {"string": "字符串", "int": "整数", "float": "数字",
+            "bool": "true 或 false"}.get(typ, "值")
+
+
 def type_hint(typ):
     if isinstance(typ, tuple) and typ[0] == "enum":
         picks = " ".join(f"{i}={v}" for i, v in enumerate(typ[1], 1))
         return picks
     if isinstance(typ, tuple) and typ[0] == "list":
-        return f"JSON 数组，元素 {typ[1]}"
+        return f"JSON 数组，元素 {_hint_name(typ[1])}"
+    if isinstance(typ, tuple) and typ[0] == "object":
+        inner = ", ".join(f'"{n}": {_hint_name(ft)}' for n, ft in typ[1])
+        return "只输出 JSON 对象 {" + inner + "}"
     return {
         "string": "文本",
         "int": "整数",
@@ -253,6 +273,18 @@ def parse_reply(raw, typ):
                 return v
         raise ValueError(f"期望编号 1..{len(vals)}，得到 {text[:60]!r}")
 
+    if isinstance(typ, tuple) and typ[0] == "object":
+        try:
+            obj = json.loads(text)
+        except json.JSONDecodeError:
+            a, b = text.find("{"), text.rfind("}")
+            if a < 0 or b <= a:
+                raise ValueError(f"期望 JSON 对象，得到 {text[:60]!r}") from None
+            obj = json.loads(text[a:b + 1])
+        if not isinstance(obj, dict):
+            raise ValueError(f"期望对象，得到 {type(obj).__name__}")
+        return coerce(obj, typ)
+
     if isinstance(typ, tuple) and typ[0] == "list":
         try:
             obj = json.loads(text)
@@ -299,6 +331,15 @@ def coerce(value, typ):
         if not isinstance(value, str) or value not in typ[1]:
             raise ValueError(f"取值 {value!r} 不在允许集合 {typ[1]} 内")
         return value
+    if isinstance(typ, tuple) and typ[0] == "object":
+        if not isinstance(value, dict):
+            raise ValueError(f"期望对象，模型给了 {type(value).__name__}")
+        out = {}
+        for name, ft in typ[1]:
+            if name not in value:
+                raise ValueError(f"缺少字段 {name}")
+            out[name] = coerce(value[name], ft)
+        return out
     if isinstance(typ, tuple) and typ[0] == "list":
         if not isinstance(value, list):
             raise ValueError(f"期望数组，模型给了 {type(value).__name__}")
