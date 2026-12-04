@@ -1,0 +1,21 @@
+// draw 的五种用法：写字、缩放、裁剪、打码、画框
+shoot - "assets/jolt.png" -> image pic
+
+// 1. 写字
+draw - pic text "JOLT" at 40, 190 size 56 color "white"
+
+// 2. 缩放——图越小，图像 token 越少
+draw - pic scale 0.5
+put - "缩小后 " + pic to screen
+
+// 3. 裁剪——look 找到大致位置后放大看细节
+draw - pic crop 32, 32, 128, 128
+put - "裁剪后 " + pic to screen
+
+// 4. 打码——发给模型前盖掉敏感信息
+draw - pic blur 40, 40, 60, 20
+
+// 5. 画框——标出问题区域给人看
+draw - pic rect 20, 20, 100, 100 color "red" width 3
+
+put - "最终 " + pic to screen

@@ -58,3 +58,51 @@ def resize(path, w, h, out=None):
     target = out or _next_path(path)
     img.save(target)
     return target
+
+
+def scale(path, factor, out=None):
+    """按比例缩放——图越小，图像 token 越少"""
+    Image, _, _ = _pil()
+    img = Image.open(path)
+    w = max(1, int(img.width * factor))
+    h = max(1, int(img.height * factor))
+    img = img.resize((w, h))
+    target = out or _next_path(path)
+    img.save(target)
+    return target
+
+
+def crop(path, x, y, w, h, out=None):
+    """裁一块出来——look 找到大致位置后，放大看细节"""
+    Image, _, _ = _pil()
+    img = Image.open(path)
+    x, y, w, h = int(x), int(y), max(1, int(w)), max(1, int(h))
+    img = img.crop((x, y, x + w, y + h))
+    target = out or _next_path(path)
+    img.save(target)
+    return target
+
+
+def blur(path, x, y, w, h, out=None):
+    """把一块打模糊——发给模型前盖掉敏感信息"""
+    Image, ImageDraw, _ = _pil()
+    from PIL import ImageFilter
+    img = Image.open(path).convert("RGB")
+    x, y, w, h = int(x), int(y), max(1, int(w)), max(1, int(h))
+    region = img.crop((x, y, x + w, y + h)).filter(ImageFilter.GaussianBlur(12))
+    img.paste(region, (x, y))
+    target = out or _next_path(path)
+    img.save(target)
+    return target
+
+
+def rect(path, x, y, w, h, color="red", width=3, out=None):
+    """画个框——标出问题区域，给人看"""
+    Image, ImageDraw, _ = _pil()
+    img = Image.open(path).convert("RGB")
+    d = ImageDraw.Draw(img)
+    d.rectangle([int(x), int(y), int(x) + int(w), int(y) + int(h)],
+                outline=color, width=int(width))
+    target = out or _next_path(path)
+    img.save(target)
+    return target

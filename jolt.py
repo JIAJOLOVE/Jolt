@@ -411,8 +411,24 @@ class Parser:
         self.expect("-")
         target = self.expect_name().val
         w = self.expect_name().val
+        if w == "scale":
+            return ("draw", target, "scale", [self.expr()], line)
+        if w in ("crop", "blur", "rect"):
+            args = [self.expr()]
+            for _ in range(3):
+                self.expect(",")
+                args.append(self.expr())
+            extra = []
+            while self.at("color") or self.at("width"):
+                if self.at("color"):
+                    self.next()
+                    extra.append(self.expr())
+                else:
+                    self.next()
+                    extra.append(self.expr())
+            return ("draw", target, w, args + extra, line)
         if w != "text":
-            raise JoltError("E0102", f"draw 只支持 text，实际 {w}", line)
+            raise JoltError("E0102", f"draw 不认识的操作: {w}", line)
         text = self.expr()
         self.expect("at")
         x = self.expr()
@@ -429,7 +445,7 @@ class Parser:
                 color = self.expr()
             else:
                 break
-        return ("draw", target, text, x, y, size, color, line)
+        return ("draw", target, "text", [text, x, y, size, color], line)
 
     # --- act ---
     def act_stmt(self):
@@ -1512,18 +1528,29 @@ class Interp:
             return _index_set
 
         if k == "draw":
-            _, target, text, x, y, size, color, line = s
-            ft = self.compile_expr(text)
-            fx = self.compile_expr(x)
-            fy = self.compile_expr(y)
-            fs = self.compile_expr(size)
-            fc = self.compile_expr(color)
+            _, target, op, args, line = s
+            fns = [self.compile_expr(a) for a in args]
 
             def _draw(env):
                 import jolt_img
                 path = env.get(target, line)
-                out = jolt_img.draw_text(path, str(ft(env)), int(fx(env)), int(fy(env)),
-                                         size=int(fs(env)), color=str(fc(env)))
+                v = [f(env) for f in fns]
+                if op == "text":
+                    out = jolt_img.draw_text(path, str(v[0]), int(v[1]), int(v[2]),
+                                             size=int(v[3]), color=str(v[4]))
+                elif op == "scale":
+                    out = jolt_img.scale(path, float(v[0]))
+                elif op == "crop":
+                    out = jolt_img.crop(path, v[0], v[1], v[2], v[3])
+                elif op == "blur":
+                    out = jolt_img.blur(path, v[0], v[1], v[2], v[3])
+                elif op == "rect":
+                    extra = v[4:] or ["red", 3]
+                    out = jolt_img.rect(path, v[0], v[1], v[2], v[3],
+                                        color=str(extra[0]),
+                                        width=int(extra[1]) if len(extra) > 1 else 3)
+                else:
+                    raise JoltError("E0102", f"draw 不认识的操作: {op}", line)
                 env.set(target, out, line)
             return _draw
 
