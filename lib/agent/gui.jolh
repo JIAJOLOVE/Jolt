@@ -1,0 +1,43 @@
+// lib/agent/gui.jolh
+// ────────────────────────────────────────────────────────────
+// 需要「看屏幕 + 动键鼠」的动作组。
+// 注意：这里的每一步都写死在代码里——AI 只负责看（look），
+//       判断和点击全由代码决定，它不知道点了会发生什么。
+//
+// 用法：include "agent/gui"
+// ────────────────────────────────────────────────────────────
+
+// 登录：定位三个控件，依次填账号密码，点提交
+macro login(account: string, password: string) {
+    look - screen -> object{account_field: point, password_field: point, submit: point} ui
+
+    act - click ui.account_field.x, ui.account_field.y
+    act - type account
+
+    act - click ui.password_field.x, ui.password_field.y
+    act - type password
+
+    act - click ui.submit.x, ui.submit.y
+    act - wait 800
+}
+
+
+// 填一个输入框：先定位，再点，再输入
+macro fill_field(value: string) {
+    look - screen -> object{target: point} pos
+    act - click pos.target.x, pos.target.y
+    act - type value
+}
+
+
+// 连按一组键，比如 "ctrl+s"
+macro shortcut(combo: string) {
+    act - key combo
+    act - wait 120
+}
+
+
+// 等界面稳定：等一会儿再看一眼，把看到的存进结果
+macro settle(ms: int) {
+    act - wait ms
+}
