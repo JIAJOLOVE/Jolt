@@ -1,0 +1,6 @@
+// 写一篇公益短文，存进一个还没创建的文件
+sc - "写一篇关于节约用水的公益短文，正好100字左右，中文，不要标题，不要分点" "节约用水" -> string 文章
+
+put - 文章 to screen
+put - 文章 path: "examples/公益短文.txt"
+put - "已写入 examples/公益短文.txt" to screen

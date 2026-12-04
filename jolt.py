@@ -1462,6 +1462,7 @@ def run_sc(desc, materials, typ, role, line, model=None, fresh=False):
         return hit_value if hit else jolt_ai.mock_value(typ, desc)
     hit_value, hit = _cache_get(key, typ)
     if hit:
+        jolt_ai.LAST_USAGE.clear()
         if HUD:
             HUD("call", {"desc": desc})
             HUD("done_call", {"desc": desc, "usage": {}, "ms": 0.0, "cached": True})

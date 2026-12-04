@@ -158,10 +158,22 @@ class Studio:
         btn("打开文件夹", self.open_folder)
         btn("保存", self.save_file)
         btn("运行  Ctrl+Enter", self.run_code, accent=True)
-        btn("输入", self.edit_input)
         btn("☰", self.toggle_side)
-        btn("帮写", self.ai_write)
-        btn("配置模型", self.open_setup)
+
+        def tools_menu():
+            m = tk.Menu(self.root, tearoff=0, bg=PANEL, fg=FG,
+                        activebackground=SEL, activeforeground=FG, bd=0)
+            m.add_command(label="输入（给脚本喂数据）", command=self.edit_input)
+            m.add_command(label="AI 帮写", command=self.ai_write)
+            m.add_separator()
+            m.add_command(label="另存为", command=self.save_as)
+            m.add_separator()
+            m.add_command(label="配置模型", command=self.open_setup)
+            m.tk_popup(bar.winfo_rootx() + 8, bar.winfo_rooty() + bar.winfo_height())
+
+        tk.Button(bar, text="工具 ▾", command=tools_menu, bd=0, bg=PANEL, fg=FG,
+                  activebackground=SEL, activeforeground=FG, font=(self.ui, 10),
+                  padx=12, pady=4, cursor="hand2").pack(side="left", padx=(8, 0), pady=7)
         self.lbl_title = tk.Label(bar, text="", bg=PANEL, fg=MUTED,
                                   font=(self.ui, 9))
         self.lbl_title.pack(side="right", padx=12)
