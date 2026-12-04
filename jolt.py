@@ -2655,6 +2655,14 @@ class Interp:
                 raise JoltError("E0301", f"values 需要 map，实际 {typename(v)}", line)
             return list(v.values())
 
+        if name == "strip_fence":
+            need(1)
+            t = to_str(vals[0])
+            fence = chr(96) * 3
+            for tag in ("jolt", "ail", ""):
+                t = t.replace(fence + tag, "")
+            return t.replace(fence, "").strip()
+
         if name == "syntax_ok":
             need(1)
             try:

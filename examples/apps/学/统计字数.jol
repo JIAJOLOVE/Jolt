@@ -1,32 +1,23 @@
-mount_dir - 文本 - *.txt - order -> array F
-
+mount_dir - "目录" - *.txt - order -> array F
 list[file] 文件 = []
-for f in F[*][*] {
-    文件 += f
-}
-
-list[string] 名称 = []
+for f in F[*][*] { 文件 += f }
 list[int] 字数 = []
 for f in 文件 {
     string 原文 = read(f.path)
-    名称 += f.name
     字数 += len(原文)
 }
-
-int n = len(名称)
-for i in 1..n {
-    for j in 1..n -- i {
+for i in 1..len(文件) {
+    for j in 1..len(文件) -- i {
         if 字数[j] < 字数[j + 1] {
-            int t = 字数[j]
+            file tf = 文件[j]
+            文件[j] = 文件[j + 1]
+            文件[j + 1] = tf
+            int tn = 字数[j]
             字数[j] = 字数[j + 1]
-            字数[j + 1] = t
-            string s = 名称[j]
-            名称[j] = 名称[j + 1]
-            名称[j + 1] = s
+            字数[j + 1] = tn
         }
     }
 }
-
-for i in 1..n {
-    put - 名称[i] + tab() + str(字数[i]) to screen
+for i in 1..len(文件) {
+    put - 文件[i].name + tab() + str(字数[i]) to screen
 }

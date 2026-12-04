@@ -1,7 +1,9 @@
-// 学：把一句要求变成脚本。
-// 第一次花一次模型调用，之后跑生成的脚本永远是 0 token。
+// 学：把一句要求变成脚本，尽量少花 token
 //
-// 用法：jolt 学.jol --要 "把图片画成油画" --出 我的画.jol
+// 阶梯：先只给规则（约 250 字），语法不过才加范例，再不过才上完整范例。
+// 前缀恒定、要求放最后 —— DeepSeek 的上下文缓存能命中前面的部分。
+//
+// 用法：jolt 学.jol --要 "统计目录里每个 txt 的字数并按字数排序" --出 统计.jol
 
 string 要 = opt("--要", "")
 if len(要) == 0 {
@@ -9,46 +11,52 @@ if len(要) == 0 {
 }
 string 出 = opt("--出", "学到的.jol")
 
-string 规则 = "只输出 Jolt 代码，不要解释、不要代码围栏。"
-规则 += "语法要点：声明 `int/string/bool x = 值`；减法写 `--`；"
-规则 += "区间 `1..n` 闭区间；索引从 1 开始；字符串不转义，换行用 nl()；"
-规则 += "可用内建：len split join sort slice num str sum count index replace upper lower trim "
-规则 += "exists read input input_all nl tab esc tag tagc repaint syntax_ok opt has_arg args；"
-规则 += "动词有 sc（调模型，花 token）、shoot（截图/读图）、look（看图）、draw（图片加工）、"
-规则 += "put（输出）、open（打开文件）、act（键鼠）、mount_dir（挂载目录）；"
-规则 += "默认尽量不用 sc，能用内建算的就用内建。"
+// ── 第一级：规则（恒定前缀，约 250 字）
+string 规则 = "只输出 Jolt 代码，不要解释、不要围栏。" + nl()
+规则 += "声明：int/string/bool/list[T] 名 = 值。减法必须写 --（单横线是参数分隔符）。" + nl()
+规则 += "区间 1..n 是闭区间；索引从 1 开始；没有 while，只有 for 和 if。" + nl()
+规则 += "字符串不转义，换行用 nl()，制表用 tab()。" + nl()
+规则 += "内建：len split split_ws join sort slice num str sum count index replace upper lower trim exists read nl tab esc tag tagc syntax_ok opt has_arg args repaint。" + nl()
+规则 += "动词：mount_dir（挂目录）、sc（调模型，花 token）、shoot/look（图）、draw、put（输出）、open。" + nl()
+规则 += "没让你调模型就别用 sc，能用内建算的用内建。" + nl()
 
-// 范例比语法摘要管用得多
-string 范例1 = read("../../../examples/apps/摘要器/摘要器.jol")
-string 范例2 = read("../../../examples/apps/周报/周报.jol")
-
-string 输入 = 规则 + nl() + nl() + "===== 范例一 =====" + nl() + 范例1
-输入 += nl() + nl() + "===== 范例二 =====" + nl() + 范例2
-输入 += nl() + nl() + "===== 现在写这个 =====" + nl() + 要
+// ── 第二级：精简范例（四种骨架，约 300 字）
+string 精简 = "范例：" + nl()
+精简 += "mount_dir - 目录 - *.txt - order -> array F" + nl()
+精简 += "list[file] 文件 = []" + nl()
+精简 += "for f in F[*][*] { 文件 += f }" + nl()
+精简 += "for f in 文件 {" + nl()
+精简 += "    string 原文 = read(f.path)" + nl()
+精简 += "    put - f.name + tab() + str(len(原文)) to screen" + nl()
+精简 += "}" + nl()
+精简 += "输出到文件：put - 内容 path: \"输出/名字.txt\"" + nl()
 
 put - "正在学：" + 要 to screen
-sc - "按上面的规则，把要求写成 Jolt 代码" 输入 -> string 代码
 
-// 去掉代码围栏
-代码 = replace(代码, "```jolt", "")
-代码 = replace(代码, "```ail", "")
-代码 = replace(代码, "```", "")
-
-// 语法不对就带着错误再问一次
+// ── 第 1 次：只给规则
+sc - "把要求写成 Jolt 代码" 规则 + nl() + "要求：" + 要 -> string 代码
+代码 = strip_fence(代码)
 if not syntax_ok(代码) {
-    put - "第一次生成的语法有问题，重试…" to screen
-    sc - "上次生成的代码语法有错，请改正后只输出代码" 输入 + nl() + nl() + 代码 -> string 第二版
-    代码 = 第二版
+    put - "  语法不过，加范例重试" to screen
+
+    // ── 第 2 次：规则 + 精简范例
+    sc - "把要求写成 Jolt 代码" 规则 + 精简 + nl() + "要求：" + 要 -> string 第二版
+    代码 = strip_fence(第二版)
 }
 
 if not syntax_ok(代码) {
-    代码 = replace(代码, "```", "")
+    put - "  还不过，上完整范例" to screen
+
+    // ── 第 3 次：兜底，完整范例
+    string 完整 = read("../../../examples/apps/摘要器/摘要器.jol")
+    完整 += nl() + nl() + read("../../../examples/apps/周报/周报.jol")
+    sc - "把要求写成 Jolt 代码" 规则 + 精简 + 完整 + nl() + "要求：" + 要 -> string 第三版
+    代码 = strip_fence(第三版)
 }
 
 if not syntax_ok(代码) {
-    put - "两次都没通过语法检查，放弃了" to screen
+    put - "三次都没通过语法检查，放弃" to screen
 } else {
     put - 代码 path: 出
-    put - "已生成 " + 出 + "，" + str(len(代码)) + " 字节" to screen
-    put - "以后直接跑它：jolt " + 出 + "（0 token）" to screen
+    put - "已生成 " + 出 + "（" + str(len(代码)) + " 字节），以后跑它 0 token" to screen
 }
