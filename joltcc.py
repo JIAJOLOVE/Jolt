@@ -282,6 +282,7 @@ class Compiler:
         self.frame = frame
 
         self.fmt_int = e.data_cstr("%lld\n")
+        self.err_oob = e.data_cstr("jolt: E0304 index out of range\n")
         self.fmt_str = e.data_cstr("%s\n")
         self.fmt_lld = e.data_cstr("%lld")
         self.fmt_g = e.data_cstr("%.15g")
@@ -2017,22 +2018,51 @@ class Compiler:
         e.st_rax_rcx_rdx8()
         e.inc_qword_rbx()
 
+    def emit_bounds_check(self):
+        """rax 里是 1 基下标，rbx 是列表；越界就打印并退出，而不是段错误"""
+        e = self.e
+        e.cmp_rax_imm8(0)
+        j_le = e.jcc_ph("le")            # idx <= 0
+        e.mov_rdx_rax()
+        e.ld_rcx_rbx(0)                  # rcx = len
+        e.cmp_rcx_rdx()
+        j_lt = e.jcc_ph("l")             # len < idx
+        j_ok = e.jmp_ph()
+
+        # 出错分支
+        here = e.pos()
+        e.patch_jump(j_le, here)
+        e.patch_jump(j_lt, here)
+        q = e.pos()
+        e.mov_rcx_imm(0)
+        e.patches.append((q + 2, "data", self.err_oob))
+        e.xor_eax_eax()
+        self.call_rt("printf")
+        e.mov_rcx_imm(1)
+        self.call_rt("exit")
+
+        e.patch_jump(j_ok, e.pos())
+
     def emit_index(self, base_disp, idx_disp):
         e = self.e
         e.load_rbx(base_disp)
-        e.ld_rcx_rbx(16)
         e.load_rax(idx_disp)
+        self.emit_bounds_check()
+        e.mov_rax_rdx()
         e.add_rax_imm8(-1)
         e.mov_rdx_rax()
+        e.ld_rcx_rbx(16)
         e.ld_rax_rcx_rdx8()
 
     def emit_index_store(self, base_disp, idx_disp, val_disp):
         e = self.e
         e.load_rbx(base_disp)
-        e.ld_rcx_rbx(16)
         e.load_rax(idx_disp)
+        self.emit_bounds_check()
+        e.mov_rax_rdx()
         e.add_rax_imm8(-1)
         e.mov_rdx_rax()
+        e.ld_rcx_rbx(16)
         e.load_rax(val_disp)
         e.st_rax_rcx_rdx8()
 
@@ -2601,7 +2631,7 @@ for _name in ("printf", "malloc", "free", "strlen", "strcmp",
               "strcpy", "strcat", "sprintf", "strtoll", "memcpy", "realloc",
               "qsort", "_read", "memset",
               "fopen", "fclose", "fseek", "ftell", "fread", "fwrite",
-              "strstr", "strncmp", "atof"):
+              "strstr", "strncmp", "atof", "exit"):
     _cands = ALIASES.get(_name, (_name,))
     for _cand in _cands:
         try:
