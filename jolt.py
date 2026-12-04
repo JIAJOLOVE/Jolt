@@ -221,7 +221,7 @@ class Lexer:
                 if self.peek() != '"':
                     raise JoltError("E0130", "字符串未闭合", line)
                 raw = self.src[start:self.i]
-                val = _unescape(raw)
+                val = raw
                 self.adv()
                 out.append(Tok(TK_STR, val, line, col))
                 continue
@@ -2620,6 +2620,12 @@ class Interp:
                 raise JoltError("E0301", f"values 需要 map，实际 {typename(v)}", line)
             return list(v.values())
 
+        if name == "nl":
+            return "\n"
+
+        if name == "tab":
+            return "\t"
+
         if name == "str":
             need(1)
             return to_str(vals[0])
@@ -2710,7 +2716,7 @@ class Interp:
                 os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
                 with open(path, "a" if mode == "append" else "w",
                           encoding="utf-8", newline="\n") as fh:
-                    fh.write(content)
+                    fh.write(content + "\\n")
             except OSError as ex:
                 raise JoltError("E0711", f"写入失败 {path}: {ex}", line)
 

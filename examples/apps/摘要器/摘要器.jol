@@ -1,7 +1,7 @@
 // 稿件摘要器：扫目录 → 逐篇提炼要点 → 写进 输出/ 目录
 //
-// 路径规则：put 的路径相对脚本目录
-// 换行：字符串支持 \n（v0.0.5 起）
+// 字符串里的反斜杠就是反斜杠（不做转义），换行用 nl()，制表用 tab()
+// put 写文件时每次自动补一个换行
 
 mount_dir - 稿件 - *.txt - order -> array F
 
@@ -20,12 +20,13 @@ for f in 文件 {
     string 原文 = read(f.path)
     sc - "提炼三个要点，每条一行，不要编号" 原文 -> list[string] 要点
 
-    string 正文 = "《" + f.name + "》\n\n"
+    string 目标 = "输出/" + f.name + ".摘要.txt"
+    put - "《" + f.name + "》" path: 目标
+    put - "" path: 目标 append
     for k in 1..len(要点) {
-        正文 += str(k) + ". " + 要点[k] + "\n"
+        put - str(k) + ". " + 要点[k] path: 目标 append
     }
 
-    put - 正文 path: "输出/" + f.name + ".摘要.txt"
     done += 1
     put - "  [" + str(done) + "/" + str(总数) + "] " + f.name + "   " + str(len(原文)) + " 字" to screen
 }
