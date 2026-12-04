@@ -107,7 +107,7 @@ def rect(path, x, y, w, h, color="red", width=3, out=None):
     img.save(target)
     return target
 
-def repaint(path, layers=5, block=6, out=None):
+def repaint(path, layers=5, block=4, out=None):
     """一笔一笔重绘：按亮度分层，每层沿梯度方向落笔，颜色取自原图。
 
     纯确定性计算——没有模型参与。返回新图片路径。
@@ -130,7 +130,9 @@ def repaint(path, layers=5, block=6, out=None):
     gy = gray.filter(ky).load()
     px = src.load()
 
-    canvas = Image.new("RGB", (W, H), (255, 255, 255))
+    # 先铺一层模糊原图当底色，笔画之间就不会露出白底
+    canvas = src.resize((max(1, W // 8), max(1, H // 8)), Image.LANCZOS)
+    canvas = canvas.resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(3))
     d = ImageDraw.Draw(canvas)
 
     cells = []
@@ -158,11 +160,15 @@ def repaint(path, layers=5, block=6, out=None):
     band = (max(1, 255 // max(1, layers)))
     cells.sort(key=lambda c: c[0] // band)
 
-    ln = block * 1.5
+    ln = block * 1.35
     for lum, cx, cy, col, ang in cells:
         dx, dy = math.cos(ang) * ln / 2, math.sin(ang) * ln / 2
-        wdt = max(2, int(block * 0.85))
-        d.line([(cx - dx, cy - dy), (cx + dx, cy + dy)], fill=col, width=wdt)
+        wdt = max(2, int(block * 1.15))
+        j = ((cx * 7 + cy * 13) % 13) - 6      # 确定性扰动
+        col2 = (max(0, min(255, col[0] + j)),
+                max(0, min(255, col[1] + j)),
+                max(0, min(255, col[2] + j)))
+        d.line([(cx - dx, cy - dy), (cx + dx, cy + dy)], fill=col2, width=wdt)
 
     target = out or _next_path(path)
     canvas.save(target)
