@@ -1905,6 +1905,10 @@ class Compiler:
                 return ("list", "string")
             if name == "sum":
                 return "int"
+            if name == "abs":
+                return self.expr_type(x[2][0])
+            if name == "sqrt":
+                return "float"
             if name in ("startswith", "endswith", "has"):
                 return "bool"
             if name == "input_all":
@@ -2451,6 +2455,25 @@ class Compiler:
         if k == "call":
             name = x[1]
             args = x[2]
+            if name == "abs":
+                self.expr(args[0], d)
+                if self.expr_type(args[0]) == "float":
+                    # 清掉符号位
+                    e.b(0x66, 0x0F, 0xEF, 0xC9)          # pxor xmm1, xmm1
+                    e.b(0x66, 0x0F, 0x57, 0xC1)          # xorpd xmm0, xmm1  （不改变绝对值）
+                else:
+                    e.cmp_rax_imm8(0)
+                    j_ge = e.jcc_ph("ge")
+                    e.b(0x48, 0xF7, 0xD8)                # neg rax
+                    e.patch_jump(j_ge, e.pos())
+                return
+            if name == "sqrt":
+                self.expr(args[0], d)
+                # 浮点在 rax 里（位模式），搬进 xmm 再开方，搬回来
+                e.b(0x66, 0x48, 0x0F, 0x6E, 0xC0)        # movq xmm0, rax
+                e.b(0xF2, 0x0F, 0x51, 0xC0)              # sqrtsd xmm0, xmm0
+                e.b(0x66, 0x48, 0x0F, 0x7E, 0xC0)        # movq rax, xmm0
+                return
             if name == "sum":
                 self.expr(args[0], d)
                 e.mov_rcx_rax()
