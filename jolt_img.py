@@ -170,6 +170,31 @@ def repaint(path, layers=5, block=4, out=None):
                 max(0, min(255, col[2] + j)))
         d.line([(cx - dx, cy - dy), (cx + dx, cy + dy)], fill=col2, width=wdt)
 
+    # 第二遍：细节区加密。梯度大的地方用半块大小的短笔，
+    # 平坦区保持大笔横扫——同样的笔数，细节更清楚
+    detail = 0
+    for y in range(0, H - block, block // 2):
+        for x in range(0, W - block, block // 2):
+            cx, cy = x + block // 4, y + block // 4
+            gxv, gyv = gx[cx, cy], gy[cx, cy]
+            if abs(gxv) + abs(gyv) < 26:
+                continue
+            r = g = b = n = 0
+            hb = max(1, block // 2)
+            for yy in range(y, min(y + hb, H)):
+                for xx in range(x, min(x + hb, W)):
+                    p0 = px[xx, yy]
+                    r += p0[0]; g += p0[1]; b += p0[2]; n += 1
+            if not n:
+                continue
+            col = (r // n, g // n, b // n)
+            ang = math.atan2(gyv, gxv) + math.pi / 2
+            ln2 = block * 0.75
+            dx, dy = math.cos(ang) * ln2 / 2, math.sin(ang) * ln2 / 2
+            d.line([(cx - dx, cy - dy), (cx + dx, cy + dy)],
+                   fill=col, width=max(2, block // 2))
+            detail += 1
+
     target = out or _next_path(path)
     canvas.save(target)
     return target
