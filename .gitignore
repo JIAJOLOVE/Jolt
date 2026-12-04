@@ -13,6 +13,9 @@ tests/_*.txt
 _fa.txt
 _fb.txt
 examples/report.txt
+# draw 每跑一次就多一张编号图（jolt-1.png 起往后都是产物）
+assets/jolt-*.png
+examples/examples/
 
 # 本地草稿，不入库
 test.jol
