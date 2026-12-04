@@ -2716,7 +2716,7 @@ class Interp:
                 os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
                 with open(path, "a" if mode == "append" else "w",
                           encoding="utf-8", newline="\n") as fh:
-                    fh.write(content + "\\n")
+                    fh.write(content + "\n")
             except OSError as ex:
                 raise JoltError("E0711", f"写入失败 {path}: {ex}", line)
 
