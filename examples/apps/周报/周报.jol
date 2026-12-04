@@ -1,0 +1,30 @@
+// 生成一份网页报告并自动打开
+// 只要三个东西：读数据 → 拼 HTML → open
+
+list[string] 标题 = ["共享单车", "社区食堂", "夜间经济"]
+list[int] 数量 = [42, 128, 17]
+list[string] 结论 = ["违停率下降六成", "已建成三百多家", "客流回升至八成"]
+
+string h = "<!doctype html><meta charset='utf-8'>"
+h += "<title>城市观察周报</title>"
+h += "<style>body{font-family:system-ui;max-width:720px;margin:40px auto;line-height:1.7}"
+h += "h1{border-bottom:3px solid #4db6ac;padding-bottom:8px}"
+h += "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}"
+h += ".n{color:#4db6ac;font-weight:700}</style>"
+
+h += "<h1>城市观察周报</h1>"
+h += "<p>本期收录 " + str(len(标题)) + " 条观察。</p>"
+h += "<table><tr><th>#</th><th>主题</th><th>数据</th><th>结论</th></tr>"
+
+for i in 1..len(标题) {
+    h += "<tr><td>" + str(i) + "</td><td>" + 标题[i] + "</td>"
+    h += "<td class='n'>" + str(数量[i]) + "</td><td>" + 结论[i] + "</td></tr>"
+}
+
+h += "</table>"
+h += "<p style='color:#888;font-size:13px'>由 Jolt 生成</p>"
+
+put - h path: "报告.html"
+put - "已生成 报告.html" to screen
+
+open - "报告.html"

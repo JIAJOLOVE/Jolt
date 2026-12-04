@@ -449,6 +449,12 @@ class Parser:
         return ("block", decls + list(body), line)
 
     # --- sc ---
+    # --- open ---
+    def open_stmt(self):
+        line = self.next().line
+        self.expect("-")
+        return ("open", self.expr(), line)
+
     # --- draw ---
     def draw_stmt(self):
         line = self.next().line
@@ -709,6 +715,9 @@ class Parser:
             return self.visual_stmt("shoot")
         if v == "look":
             return self.visual_stmt("look")
+        if v == "open":
+            return self.open_stmt()
+
         if v == "draw":
             return self.draw_stmt()
         if v == "act":
@@ -1713,6 +1722,30 @@ class Interp:
                     raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
                 cur[last - 1] = ev(env)
             return _index_set
+
+        if k == "open":
+            _, e, line = s
+            ev = self.compile_expr(e)
+
+            def _open(env):
+                target = str(ev(env))
+                self.commit()          # put 是延迟写入，先把排队的文件落盘
+                if "://" in target:
+                    import webbrowser
+                    webbrowser.open(target)
+                    return
+                base = self.base
+                path = target if os.path.isabs(target) else os.path.join(base, target)
+                if not os.path.exists(path):
+                    raise JoltError("E0500", f"打不开，文件不存在: {target}", line)
+                try:
+                    os.startfile(path)
+                except AttributeError:
+                    import webbrowser
+                    webbrowser.open("file://" + path.replace("\\", "/"))
+                except OSError as ex:
+                    raise JoltError("E0501", f"打不开 {target}: {ex}", line)
+            return _open
 
         if k == "draw":
             _, target, op, args, line = s
