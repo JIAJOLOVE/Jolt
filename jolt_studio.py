@@ -159,6 +159,7 @@ class Studio:
         btn("保存", self.save_file)
         btn("运行  Ctrl+Enter", self.run_code, accent=True)
         btn("输入", self.edit_input)
+        btn("☰", self.toggle_side)
         btn("帮写", self.ai_write)
         btn("配置模型", self.open_setup)
         self.lbl_title = tk.Label(bar, text="", bg=PANEL, fg=MUTED,
@@ -203,9 +204,11 @@ class Studio:
         self.tree.bind("<Button-3>", self._tree_menu)
         self.tree.bind("<Double-1>", self._on_tree_double)
         self.tree.bind("<Return>", self._on_tree_double)
+        self.split, self.side = split, side
         split.add(side, minsize=160)
 
         right = tk.Frame(split, bg=BG)
+        self.right = right
         split.add(right, minsize=520)
 
         # 上下可拖：上面编辑器，下面输出。小窗时也不会把输出挤没
@@ -252,6 +255,7 @@ class Studio:
         r.bind("<Control-s>", lambda e: (self.save_file(), "break")[1])
         r.bind("<Control-Shift-S>", lambda e: (self.save_as(), "break")[1])
         r.bind("<Control-w>", lambda e: (self.close_tab(), "break")[1])
+        r.bind("<Control-b>", lambda e: (self.toggle_side(), "break")[1])
         r.bind("<Control-Return>", lambda e: (self.run_code(), "break")[1])
 
     # ---------------- 文件树 ----------------
@@ -335,20 +339,42 @@ class Studio:
                 self.tree.insert(child, "end", text="…", values=[""])  # 占位，展开时才填
 
     def _on_tree_open(self, _evt=None):
-        node = self.tree.focus()
-        if not node:
-            return
-        vals = self.tree.item(node, "values")
-        if not vals or not vals[0]:
-            return
-        path = vals[0]
-        kids = self.tree.get_children(node)
-        if len(kids) == 1 and self.tree.item(kids[0], "text") == "…":
-            self.tree.delete(kids[0])
-            self._fill_node(node, path)
+        """点箭头展开时补填子节点。
+
+        不能用 focus()：点箭头不会把焦点移到那个节点上，所以常常「展不开」。
+        这里直接扫一遍所有已展开的节点。
+        """
+        def walk(parent):
+            for kid in self.tree.get_children(parent):
+                if self.tree.item(kid, "open"):
+                    vals = self.tree.item(kid, "values")
+                    kids = self.tree.get_children(kid)
+                    if (vals and vals[0] and len(kids) == 1
+                            and self.tree.item(kids[0], "text") == "…"):
+                        self.tree.delete(kids[0])
+                        self._fill_node(kid, vals[0])
+                walk(kid)
+        walk("")
+
+    def toggle_side(self):
+        """收起/展开资源管理器（Ctrl+B）"""
+        if getattr(self, "side_visible", True):
+            self.split.forget(self.side)
+            self.side_visible = False
+        else:
+            self.split.add(self.side, minsize=160, before=self.right)
+            self.side_visible = True
 
     def _on_tree_double(self, _evt=None):
         node = self.tree.focus()
+        if node:
+            vals = self.tree.item(node, "values")
+            path = vals[0] if vals else ""
+            if path and os.path.isdir(path):
+                opened = self.tree.item(node, "open")
+                self.tree.item(node, open=not opened)
+                self._on_tree_open()
+                return
         if not node:
             return
         vals = self.tree.item(node, "values")
