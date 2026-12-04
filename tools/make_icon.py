@@ -100,15 +100,40 @@ def render(size):
     return img.resize((size, size), Image.LANCZOS)
 
 
+def _dib(img):
+    """把 RGBA 图变成 ICO 要求的 DIB（BITMAPINFOHEADER + BGRA + 掩码）。
+
+    PNG 压缩条目只有新版 Windows 认；System.Drawing 之类的老 API 会读成花屏，
+    所以 256 以下一律用未压缩的 DIB。
+    """
+    import io
+    w, h = img.size
+    px = img.convert("RGBA").load()
+    header = struct.pack("<IiiHHIIiiII", 40, w, h * 2, 1, 32, 0, 0, 0, 0, 0, 0)
+    rows = b""
+    for y in range(h - 1, -1, -1):          # 自下而上
+        row = bytearray()
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            row += bytes((b, g, r, a))       # BGRA
+        rows += bytes(row)
+    mask_row = ((w + 31) // 32) * 4
+    rows += b"\x00" * (mask_row * h)         # AND 掩码全 0（用 alpha）
+    return header + rows
+
+
 def save_ico(path, sizes):
     """手写 ICO 容器，让每个尺寸用不同的图"""
-    imgs = [(n, render(n)) for n in sizes]
     blobs = []
-    for n, im in imgs:
-        import io
-        buf = io.BytesIO()
-        im.save(buf, format="PNG")
-        blobs.append((n, buf.getvalue()))
+    for n in sizes:
+        im = render(n)
+        if n >= 256:
+            import io
+            buf = io.BytesIO()
+            im.save(buf, format="PNG")
+            blobs.append((n, buf.getvalue()))
+        else:
+            blobs.append((n, _dib(im)))
 
     header = struct.pack("<HHH", 0, 1, len(blobs))
     offset = 6 + 16 * len(blobs)
