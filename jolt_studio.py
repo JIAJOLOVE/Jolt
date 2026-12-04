@@ -299,6 +299,7 @@ class Studio:
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewOpen>>", self._on_tree_open)
         self.tree.bind("<Button-3>", self._tree_menu)
+        self.tree.bind("<ButtonRelease-1>", self._on_tree_click)
         self.tree.bind("<Double-1>", self._on_tree_double)
         self.tree.bind("<Return>", self._on_tree_double)
         self.split, self.side = split, side
@@ -326,6 +327,12 @@ class Studio:
                            wrap="word", font=(self.mono, 10), padx=12, pady=8,
                            height=5, state="disabled")
         self.out.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        # 图片预览层（和文本互斥显示）
+        self.out_img_wrap = tk.Frame(out_wrap, bg=PANEL)
+        self.out_img = tk.Label(self.out_img_wrap, bg=PANEL, bd=0)
+        self.out_img.pack(expand=True)
+        self._preview_photo = None
+
         self.out.tag_configure("err", foreground=ERR)     # 红：跑不下去
         self.out.tag_configure("warn", foreground=WARN)   # 黄：能跑但可疑
 
@@ -1031,6 +1038,63 @@ class Studio:
             except tk.TclError:
                 pass
         self._tip_job = self.root.after(700, self._refresh_tips)
+
+    # ---------------- 输出框当查看器 ----------------
+    IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico")
+
+    def preview_path(self, path):
+        """在输出框里看文件：图片直接显示，文本显示前 300 行"""
+        if not path or not os.path.isfile(path):
+            return
+        low = path.lower()
+        if low.endswith(self.IMG_EXT):
+            try:
+                from PIL import Image, ImageTk
+            except ImportError:
+                self._out_write(f"（看图片需要 Pillow）\n")
+                return
+            try:
+                im = Image.open(path)
+            except OSError as ex:
+                self._out_write(f"打不开图片：{ex}\n")
+                return
+            w = max(self.out.winfo_width(), 400) - 24
+            h = max(self.out.winfo_height(), 200) - 16
+            im.thumbnail((w, h))
+            self._preview_photo = ImageTk.PhotoImage(im)
+            self.out.pack_forget()
+            self.out_img_wrap.pack(side="left", fill="both", expand=True, padx=12, pady=8)
+            self.out_img.config(image=self._preview_photo,
+                                text=f"{os.path.basename(path)}  {im.width}×{im.height}",
+                                compound="top", fg=MUTED, font=(self.ui, 9))
+            self.lbl_state.config(text="预览：" + os.path.basename(path), fg=ACCENT)
+            return
+
+        try:
+            with open(path, "r", encoding="utf-8-sig") as f:
+                lines = f.readlines()[:300]
+        except (OSError, UnicodeDecodeError):
+            self._out_write(f"（不是文本，也不是支持的图片：{os.path.basename(path)}）\n")
+            return
+        self._show_text_area()
+        self._out_write("".join(lines))
+        self.lbl_state.config(text="预览：" + os.path.basename(path), fg=ACCENT)
+
+    def _show_text_area(self):
+        """切回文本显示"""
+        if self.out_img_wrap.winfo_ismapped():
+            self.out_img_wrap.pack_forget()
+        if not self.out.winfo_ismapped():
+            self.out.pack(side="left", fill="both", expand=True, padx=12, pady=(0, 8))
+
+    def _on_tree_click(self, evt):
+        """点资源管理器里的文件 → 输出框显示"""
+        iid = self.tree.identify_row(evt.y)
+        if not iid:
+            return
+        vals = self.tree.item(iid, "values")
+        if vals and vals[0] and os.path.isfile(vals[0]):
+            self.preview_path(vals[0])
 
     def _refresh_tips(self):
         self._tip_job = None
