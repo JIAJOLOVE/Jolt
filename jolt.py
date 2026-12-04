@@ -223,7 +223,7 @@ class Lexer:
                 if self.peek() != '"':
                     raise JoltError("E0130", "字符串未闭合", line)
                 raw = self.src[start:self.i]
-                val = raw
+                val = raw.replace(chr(92) + chr(34), chr(34))   # 只认 " 这一种转义
                 self.adv()
                 out.append(Tok(TK_STR, val, line, col))
                 continue
@@ -2654,6 +2654,14 @@ class Interp:
             if not isinstance(v, dict):
                 raise JoltError("E0301", f"values 需要 map，实际 {typename(v)}", line)
             return list(v.values())
+
+        if name == "syntax_ok":
+            need(1)
+            try:
+                Parser(to_str(vals[0]), "check.jol").program()
+                return True
+            except Exception:
+                return False
 
         if name == "repaint":
             if not vals:

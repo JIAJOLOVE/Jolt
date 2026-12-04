@@ -1,0 +1,4 @@
+shoot - "../../../assets/poster.png" -> image 原图
+string 成品 = repaint(原图, 6)
+open - 成品
+

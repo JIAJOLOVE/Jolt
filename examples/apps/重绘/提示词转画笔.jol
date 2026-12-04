@@ -1,0 +1,21 @@
+// 提示词 → 画笔参数 → 生成一个不花 token 的脚本
+//
+// 第一次运行：花一次模型调用，把中文提示词变成参数
+// 之后：直接跑生成的脚本，0 token
+
+string 提示 = read("提示词.txt")
+
+sc - "把这句话变成绘画参数。layers 是分层数 3到8，block 是笔块大小 3到6，detail 是要不要细节层" 提示 -> object{layers: int, block: int, detail: bool} 参数
+
+put - "解析结果：" + str(参数.layers) + " 层，" + str(参数.block) + "px 笔块" to screen
+
+// 把参数写死进一个新脚本
+string 代码 = "shoot - \"../../../assets/poster.png\" -> image 原图"
+代码 += nl()
+代码 += "string 成品 = repaint(原图, " + str(参数.layers) + ")"
+代码 += nl()
+代码 += "open - 成品"
+代码 += nl()
+
+put - 代码 path: "生成的画.jol"
+put - "已生成 生成的画.jol —— 以后跑它，0 token" to screen
