@@ -207,6 +207,25 @@ class Emitter:
 # 运行时函数表（全部来自 Windows 自带的 msvcrt）
 # ============================================================
 
+APP_SIDE = {
+    # 应用侧内建：碰 AI、文件、图片、网页、键鼠
+    "nl", "tab", "esc", "tag", "tagc", "args", "opt", "has_arg",
+    "repaint", "strip_fence", "syntax_ok", "look", "shoot", "draw", "act",
+    "input", "input_all",
+}
+
+
+def guide_unsupported(what):
+    """把「未实现」变成「该用哪个后端」"""
+    name = str(what)
+    if name in APP_SIDE:
+        return (
+            f"{name} 属于应用侧能力，编译器不做这类事。\n"
+            f"  请用解释器运行：jolt 你的脚本.jol\n"
+            f"  （编译器只管算法：数字、循环、列表、字符串、排序）")
+    return f"编译器还没实现 {name}，这个脚本请先用 jolt 运行"
+
+
 class CodeGenError(Exception):
     pass
 
@@ -2624,9 +2643,9 @@ class Compiler:
                     e.mov_rcx_rax()
                     self.call_rt("strlen")
                 return
-            raise CodeGenError(f"未实现的函数 {name}")
+            raise CodeGenError(guide_unsupported(name))
 
-        raise CodeGenError(f"未实现的表达式 {k}")
+        raise CodeGenError(guide_unsupported(k))
 
 
 # ============================================================
