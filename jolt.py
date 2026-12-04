@@ -134,7 +134,7 @@ def _unescape(raw):
     while i < len(raw):
         c = raw[i]
         if c == "\\" and i + 1 < len(raw):
-            out.append(table.get(raw[i + 1], raw[i + 1]))
+            out.append(table.get(raw[i + 1], raw[i:i + 2]))   # 不认识的转义原样保留
             i += 2
             continue
         out.append(c)
@@ -177,6 +177,22 @@ class Lexer:
                 continue
 
             line, col = self.line, self.col
+
+            # r"..."：原样字符串，反斜杠不转义（写 Windows 路径用）
+            if c == "r" and self.peek(1) == '"':
+                self.adv()
+                start = self.i + 1
+                self.adv()
+                while self.i < self.n and self.peek() != '"':
+                    if self.peek() == "\\n":
+                        raise JoltError("E0130", "字符串未闭合", line)
+                    self.adv()
+                if self.peek() != '"':
+                    raise JoltError("E0130", "字符串未闭合", line)
+                val = self.src[start:self.i]
+                self.adv()
+                out.append(Tok(TK_STR, val, line, col))
+                continue
 
             if c == '"':
                 if self.src.startswith('"""', self.i):
