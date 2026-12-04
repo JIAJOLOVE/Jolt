@@ -86,6 +86,7 @@ CASES = [
     ("t34_object.jol", (
         "形状: [mock]\n颜色: [mock]\n有文字: false\n中心: (0, 0)\n"
     )),
+    ("t38_fresh.jol", "[mock]" + chr(10) + "[mock]" + chr(10)),
     ("t37_alias.jol", "词：\n情感：positive\n"),
     ("t11_map.jol", (
         "3\n"

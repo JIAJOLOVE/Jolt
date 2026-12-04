@@ -1549,7 +1549,7 @@ class Compiler:
                 self.slot(name)
                 self.vartypes[name] = None
             elif k == "sc":
-                _, desc, mats, typ, name, role, line, kind, lang, each, _alias = s
+                _, desc, mats, typ, name, role, line, kind, lang, each, _alias, _fresh = s
                 if name:
                     self.slot(name)
                     self.vartypes[name] = typ
@@ -1687,7 +1687,7 @@ class Compiler:
             return
 
         if k == "sc":
-            _, desc, mats, typ, name, role, line, kind, lang, each, _alias = s
+            _, desc, mats, typ, name, role, line, kind, lang, each, _alias, _fresh = s
             if each:
                 raise CodeGenError("编译器暂不支持 sc each，请用解释器")
             if isinstance(typ, tuple):

@@ -502,6 +502,10 @@ class Parser:
         if self.peek().kind == TK_UNK and self.peek().val == "@":
             self.next()
             model = self.expect_name().val
+        pre_fresh = False
+        if self.peek().kind == TK_NAME and self.peek().val == "fresh":
+            self.next()
+            pre_fresh = True
         if self.at("-"):
             self.next()
         desc = None
@@ -512,6 +516,10 @@ class Parser:
         if self.peek().kind == TK_NAME and self.peek().val == "each":
             self.next()
             each = True
+        fresh = pre_fresh
+        if self.peek().kind == TK_NAME and self.peek().val == "fresh":
+            self.next()
+            fresh = True
 
         mats = []
         if self.peek().val != "->":
@@ -540,7 +548,7 @@ class Parser:
         if self.at("@"):
             self.next()
             role = self.expect_name().val
-        return ("sc", desc, mats, typ, name, role, line, kind, lang, each, model)
+        return ("sc", desc, mats, typ, name, role, line, kind, lang, each, model, fresh)
 
     def output_type(self):
         t = self.peek()
@@ -1244,7 +1252,7 @@ def run_look(path, typ, line):
 
     key = _cache_key("look", [(hashlib.sha256(str(typ).encode()).hexdigest(), digest)],
                      typ, None)
-    hit_value, hit = _cache_get(key, typ)
+    hit_value, hit = (None, False) if fresh else _cache_get(key, typ)
     if hit:
         if HUD:
             HUD("call", {"desc": f"look {os.path.basename(path)}"})
@@ -1433,7 +1441,7 @@ def run_look(path, typ, line):
                               "ms": (time.time() - t0) * 1000.0})
 
 
-def run_sc(desc, materials, typ, role, line, model=None):
+def run_sc(desc, materials, typ, role, line, model=None, fresh=False):
     """查缓存 → 调用模型 → 写缓存；输出不合法就带着原因重试一次"""
     provider = jolt_ai.Provider(model) if model else PROVIDER
     key = _cache_key(desc, materials, typ, role, provider.model)
@@ -1467,12 +1475,13 @@ def run_sc(desc, materials, typ, role, line, model=None):
     try:
         for _ in range(2):
             try:
-                raw = PROVIDER.complete(prompt)
+                raw = provider.complete(prompt, temperature=0.85 if fresh else 0)
             except RuntimeError as ex:
                 raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
             if raw is None:
                 value = jolt_ai.mock_value(typ, desc)
-                _cache_put(key, desc, value, typ)
+                if not fresh:
+                    _cache_put(key, desc, value, typ)
                 return value
             try:
                 value = jolt_ai.parse_reply(raw, typ)
@@ -1481,7 +1490,8 @@ def run_sc(desc, materials, typ, role, line, model=None):
                 prompt = (jolt_ai.build_prompt(desc, materials, typ)
                           + f"\n\n上一次输出不合法（{ex}）。请严格按要求，只输出结果本身。")
                 continue
-            _cache_put(key, desc, value, typ)
+            if not fresh:
+                    _cache_put(key, desc, value, typ)
             return value
         raise JoltError("E0903", f"sc 输出不符合类型（已重试一次）: {last}", line) from None
     finally:
@@ -1907,7 +1917,7 @@ class Interp:
             return _bind
 
         if k == "sc":
-            _, desc, mats, typ, name, role, line, kind, lang, each, alias = s
+            _, desc, mats, typ, name, role, line, kind, lang, each, alias, fresh = s
             mat_fns = [self.compile_expr(m) for m in mats]
 
             def _sc(env):
@@ -1926,7 +1936,7 @@ class Interp:
                 else:
                     vals = [fn(env) for fn in mat_fns]
                     materials = [material_of(v, kind, lang) for v in vals]
-                    res = run_sc(desc, materials, typ, role, line, model=model)
+                    res = run_sc(desc, materials, typ, role, line, model=model, fresh=fresh)
                 if name:
                     t = None if isinstance(typ, tuple) else typ
                     env.declare(name, res, line, typ=t)

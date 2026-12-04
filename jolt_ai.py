@@ -139,7 +139,7 @@ class Provider:
             return "offline-mock"
         return f"{self.model} @ {self.base}"
 
-    def complete(self, user_prompt):
+    def complete(self, user_prompt, temperature=0):
         """返回模型输出的原始文本；离线时返回 None"""
         if self.offline:
             return None
@@ -149,7 +149,7 @@ class Provider:
                 {"role": "system", "content": SYSTEM},
                 {"role": "user", "content": user_prompt},
             ],
-            "temperature": 0,
+            "temperature": temperature,
             "max_tokens": 1024,
         }
         data = json.dumps(body).encode("utf-8")

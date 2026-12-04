@@ -1,0 +1,5 @@
+sc fresh - "写一句广告语" "奶茶" -> string 标语
+put - 标语 to screen
+
+sc - "写一句广告语" "奶茶" -> string 固定标语
+put - 固定标语 to screen
