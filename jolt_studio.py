@@ -51,6 +51,7 @@ BUILTINS = {"len", "count", "startswith", "endswith", "split", "split_ws",
             "round", "floor", "ceil", "sqrt", "sum", "avg", "sort", "reverse",
             "index", "has", "keys", "values"}
 
+TEXT_EXT = (".jol", ".jolh", ".md", ".txt", ".json", ".py", ".cmd", ".ps1")
 SKIP_DIRS = {".git", ".jol-cache", "__pycache__", "dist", "node_modules",
              ".vscode", ".github"}
 
@@ -158,6 +159,7 @@ class Studio:
         btn("保存", self.save_file)
         btn("运行  Ctrl+Enter", self.run_code, accent=True)
         btn("输入", self.edit_input)
+        btn("帮写", self.ai_write)
         btn("配置模型", self.open_setup)
         self.lbl_title = tk.Label(bar, text="", bg=PANEL, fg=MUTED,
                                   font=(self.ui, 9))
@@ -235,6 +237,7 @@ class Studio:
                   foreground=[("selected", FG)])
         self.nb = ttk.Notebook(vpane, style="TNotebook")
         self.nb.bind("<<NotebookTabChanged>>", lambda e: self._on_tab_changed())
+        self.nb.bind("<Button-1>", self._on_tab_click)
 
         vpane.add(self.nb, minsize=200, stretch="always")
         vpane.add(out_wrap, minsize=90, stretch="never")
@@ -269,7 +272,7 @@ class Studio:
                 continue
             full = os.path.join(path, name)
             is_dir = os.path.isdir(full)
-            if not is_dir and not name.endswith(".jol"):
+            if not is_dir and not name.lower().endswith(TEXT_EXT):
                 continue
             child = self.tree.insert(node, "end",
                                      text=("  " if is_dir else "    ") + name,
@@ -326,7 +329,20 @@ class Studio:
 
     def _tab_label(self, t):
         name = os.path.basename(t.path) if t.path else "未命名"
-        return ("● " + name) if t.dirty else name
+        return ("● " + name if t.dirty else name) + "  ✕"
+
+    def _on_tab_click(self, evt):
+        """点标签右边的 ✕ 就关掉它"""
+        try:
+            idx = self.nb.index(f"@{evt.x},{evt.y}")
+        except tk.TclError:
+            return
+        box = self.nb.bbox(idx)
+        if not box:
+            return
+        if evt.x > box[0] + box[2] - 22:
+            self.nb.select(idx)
+            self.close_tab()
 
     def new_file(self):
         t = self._add_tab(None, "")
@@ -343,6 +359,7 @@ class Studio:
             t.dirty = False
             self.highlight(t)
             self._renumber(t)
+        return t
 
     def open_file(self):
         p = filedialog.askopenfilename(
@@ -680,6 +697,107 @@ class Studio:
             if isinstance(child, tk.Button) and child.cget("text") == "确定":
                 child.config(command=ok)
         win.bind("<Control-Return>", lambda e: ok())
+
+    def ai_write(self):
+        """AI 帮写：说想要什么，生成 Jolt 代码，插到光标处"""
+        win = tk.Toplevel(self.root)
+        win.title("AI 帮写")
+        win.geometry("700x520")
+        win.minsize(540, 420)
+        win.configure(bg=BG)
+        dark_title(win.winfo_id())
+
+        # 按钮栏先占底部，编辑区最后伸展
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(side="bottom", fill="x", pady=8)
+        lbl = tk.Label(bar, text="", bg=BG, fg=MUTED, font=(self.ui, 9))
+        lbl.pack(side="left", padx=12)
+
+        out = tk.Text(win, bg=PANEL, fg=FG, insertbackground=ACCENT, bd=0,
+                      highlightthickness=0, wrap="word", font=(self.mono, 10),
+                      padx=10, pady=8)
+        out.pack(fill="both", expand=True, padx=12, pady=(4, 8))
+
+        ask_wrap = tk.Frame(win, bg=BG)
+        ask_wrap.pack(side="top", fill="x", padx=12, pady=(12, 0))
+        tk.Label(ask_wrap, text="你想要什么？（比如：读一个文件，统计出现次数最多的词）",
+                 bg=BG, fg=MUTED, font=(self.ui, 9), anchor="w").pack(fill="x")
+        ask = tk.Text(ask_wrap, bg=PANEL, fg=FG, insertbackground=ACCENT, bd=0,
+                      highlightthickness=0, wrap="word", font=(self.ui, 10),
+                      padx=10, pady=6, height=3)
+        ask.pack(fill="x", pady=(4, 0))
+        ask.focus_set()
+
+        def do_insert():
+            code = out.get("1.0", "end-1c").strip()
+            if not code:
+                lbl.config(text="还没有代码")
+                return
+            code = code.strip("`")
+            for pre in ("jolt\n", "ail\n"):
+                if code.startswith(pre):
+                    code = code[len(pre):]
+            t = self._current()
+            if not t:
+                t = self.new_file()
+            try:
+                if t.text.tag_ranges("sel"):
+                    t.text.delete("sel.first", "sel.last")
+                t.text.insert("insert", code + "\n")
+            except tk.TclError:
+                t.text.insert("end", "\n" + code + "\n")
+            self.highlight(t)
+            self._renumber(t)
+            win.destroy()
+
+        def do_gen():
+            want = ask.get("1.0", "end-1c").strip()
+            if not want:
+                lbl.config(text="先说说你想要什么")
+                return
+            lbl.config(text="正在写…")
+            out.delete("1.0", "end")
+            btn_gen.config(state="disabled")
+            btn_ins.config(state="disabled")
+
+            def worker():
+                try:
+                    import jolt_ai
+                    p = jolt_ai.Provider()
+                    prompt = (
+                        "用 Jolt 语言写代码实现下面的需求，只输出代码本身，不要解释、"
+                        "不要代码围栏。\n"
+                        "语法：声明 int/string/bool/list[T] 名 = 值；减法写 --；"
+                        "if/for/while 都不要 while；函数有 len split join sort slice "
+                        "num str sum count index replace upper lower trim exists read "
+                        "input input_all；AI 调用 sc - \"描述\" 素材 -> 类型 变量；"
+                        "输出 put - 值 to screen；区间 a..b 是闭区间；索引从 1 开始。\n"
+                        "需求：" + want
+                    )
+                    code = p.complete(prompt) or ""
+                except Exception as ex:
+                    code = "// 生成失败：" + str(ex)
+                win.after(0, lambda: done(code))
+
+            def done(code):
+                out.delete("1.0", "end")
+                out.insert("1.0", code.strip())
+                lbl.config(text="好了，按「插入到编辑器」")
+                btn_gen.config(state="normal")
+                btn_ins.config(state="normal")
+
+            import threading
+            threading.Thread(target=worker, daemon=True).start()
+
+        btn_ins = tk.Button(bar, text="插入到编辑器", command=do_insert, bd=0,
+                            bg=ACCENT, fg="#101315", font=(self.ui, 10),
+                            padx=14, pady=4, cursor="hand2")
+        btn_ins.pack(side="right", padx=(0, 10))
+        btn_gen = tk.Button(bar, text="生成", command=do_gen, bd=0, bg=PANEL,
+                            fg=FG, font=(self.ui, 10), padx=14, pady=4,
+                            cursor="hand2")
+        btn_gen.pack(side="right", padx=(0, 8))
+        win.bind("<Control-Return>", lambda e: do_gen())
 
     def open_setup(self):
         subprocess.Popen([sys.executable,
