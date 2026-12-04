@@ -2653,6 +2653,21 @@ class Interp:
                 raise JoltError("E0301", f"values 需要 map，实际 {typename(v)}", line)
             return list(v.values())
 
+        if name == "esc":
+            need(1)
+            t = to_str(vals[0])
+            t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            return t.replace('"', "&quot;")
+
+        if name == "tag":
+            need(2)
+            return "<" + to_str(vals[0]) + ">" + to_str(vals[1]) + "</" + to_str(vals[0]) + ">"
+
+        if name == "tagc":
+            need(3)
+            return ("<" + to_str(vals[0]) + " class='" + to_str(vals[2]) + "'>"
+                    + to_str(vals[1]) + "</" + to_str(vals[0]) + ">")
+
         if name == "nl":
             return "\n"
 
