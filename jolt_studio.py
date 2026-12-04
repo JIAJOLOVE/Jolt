@@ -91,6 +91,59 @@ class Tab:
         self.dirty = False
 
 
+def lint_src(src):
+    """静态检查：只读代码，不调模型。返回 [(行号, 级别, 说明)]"""
+    out = []
+    lines = src.split("\n")
+    descs = {}
+    depth_for = 0
+    for i, raw in enumerate(lines, 1):
+        line = raw.split("//")[0]
+        st = line.strip()
+        if not st:
+            continue
+
+        # 1) 字符串里写了反斜杠 n
+        if chr(92) + "n" in st and '"' in st:
+            out.append((i, "warn", "字符串不转义，反斜杠 n 会原样输出；换行用 nl() 或多行 put"))
+
+        # 2) while 不存在
+        if st.startswith("while"):
+            out.append((i, "err", "Jolt 没有 while，用 for 或改写逻辑"))
+
+        # 3) 循环里调模型
+        if st.startswith("for "):
+            depth_for += 1
+        if st == "}":
+            depth_for = max(0, depth_for - 1)
+        if st.startswith("sc ") and "each" not in st and depth_for:
+            out.append((i, "warn", "循环里逐条调模型：改用 sc ... each 批量，省 N-1 次请求"))
+
+        # 4) 描述符看着是纯计算
+        if st.startswith("sc ") and '"' in st:
+            d = st.split('"')[1] if st.count('"') >= 2 else ""
+            for word, hint in (("排序", "sort"), ("求和", "sum"), ("统计", "count"),
+                               ("最长", "循环比较"), ("最大", "循环比较"), ("最小", "循环比较")):
+                if word in d:
+                    out.append((i, "warn", f"「{word}」内建函数能做（{hint}），不必花 token"))
+                    break
+            if d:
+                descs.setdefault(d, []).append(i)
+
+        # 5) 素材是写死的字符串
+        if st.startswith("sc ") and st.count('"') >= 4:
+            out.append((i, "info", "素材是写死的字符串：放进文件用 read() 更好维护"))
+
+    # 6) 同一描述符重用
+    for d, ls in descs.items():
+        if len(ls) > 1:
+            out.append((ls[1], "info",
+                        f"同一描述符出现 {len(ls)} 次（行 {', '.join(map(str, ls))}），可考虑 sc ... each"))
+
+    out.sort(key=lambda x: (x[0], x[1] != "err"))
+    return out
+
+
 class Studio:
     def __init__(self, target=None):
         self.q = queue.Queue()
@@ -243,6 +296,19 @@ class Studio:
         self.out.pack(fill="both", expand=True, padx=12, pady=(0, 8))
         self.out.tag_configure("err", foreground=ERR)     # 红：跑不下去
         self.out.tag_configure("warn", foreground=WARN)   # 黄：能跑但可疑
+
+        # 右下角提醒台：纯静态检查，不花 token
+        tips = tk.Frame(out_wrap, bg=BG, width=260)
+        tips.pack(side="right", fill="y", padx=(0, 12), pady=(0, 8))
+        tips.pack_propagate(False)
+        tk.Label(tips, text="提醒", bg=BG, fg=MUTED,
+                 font=(self.ui, 9), anchor="w").pack(fill="x")
+        self.tips = tk.Text(tips, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
+                            wrap="word", font=(self.ui, 9), padx=8, pady=6,
+                            state="disabled", width=30)
+        self.tips.pack(fill="both", expand=True, pady=(2, 0))
+        self.tips.tag_configure("t_warn", foreground=WARN)
+        self.tips.tag_configure("t_info", foreground=MUTED)
 
         # 标签页
         style.configure("TNotebook", background=BG, borderwidth=0)
@@ -541,6 +607,7 @@ class Studio:
 
     # ---------------- 编辑 ----------------
     def _on_modified(self, t):
+        self._tip_timer()
         if not t.text.edit_modified():
             return
         t.text.edit_modified(False)
@@ -615,6 +682,7 @@ class Studio:
         t.dirty = False
         self.nb.tab(t.frame, text=self._tab_label(t))
         self._mark_title()
+        self._refresh_tips()
 
     def save_as(self):
         """另存为：给当前内容换一个文件名"""
@@ -921,6 +989,31 @@ class Studio:
                             cursor="hand2")
         btn_gen.pack(side="right", padx=(0, 8))
         win.bind("<Control-Return>", lambda e: do_gen())
+
+    # ---------------- 提醒台（纯静态，不花 token） ----------------
+    def _tip_timer(self):
+        """换行后延迟检查，避免每敲一个字都算"""
+        if getattr(self, "_tip_job", None):
+            try:
+                self.root.after_cancel(self._tip_job)
+            except tk.TclError:
+                pass
+        self._tip_job = self.root.after(700, self._refresh_tips)
+
+    def _refresh_tips(self):
+        self._tip_job = None
+        t = self._current()
+        if not t:
+            return
+        src = t.text.get("1.0", "end-1c")
+        items = lint_src(src)
+        self.tips.config(state="normal")
+        self.tips.delete("1.0", "end")
+        if not items:
+            self.tips.insert("end", "没有发现问题", "t_info")
+        for line, level, msg in items[:40]:
+            self.tips.insert("end", f"{line:>4}  {msg}\n", "t_warn" if level == "warn" else "t_info")
+        self.tips.config(state="disabled")
 
     def open_setup(self):
         subprocess.Popen([sys.executable,
