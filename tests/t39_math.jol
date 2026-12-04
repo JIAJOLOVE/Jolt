@@ -1,0 +1,30 @@
+// 取整与浮点取负：解释器和编译器必须给出同样的数
+put - str(floor(3.9)) to screen          // 3
+put - str(floor(-3.1)) to screen         // -4
+put - str(ceil(3.1)) to screen           // 4
+put - str(ceil(-3.9)) to screen          // -3
+put - str(round(2.5)) to screen          // 3
+put - str(round(-2.5)) to screen         // -3
+put - str(round(2.4)) to screen          // 2
+put - str(round(-2.4)) to screen         // -2
+
+// 整数参数原样返回
+put - str(floor(7)) to screen            // 7
+put - str(ceil(7)) to screen             // 7
+put - str(round(7)) to screen            // 7
+
+// 浮点变量的取负是翻符号位，不是补码
+float a = 2.7
+put - str(-a) to screen                  // -2.7
+put - str(floor(-a)) to screen           // -3
+put - str(round(-a)) to screen           // -3
+
+// abs 的浮点路径
+put - str(abs(-2.5)) to screen           // 2.5
+put - str(abs(2.5)) to screen            // 2.5
+put - str(abs(-7)) to screen             // 7
+put - str(floor(abs(-2.5))) to screen    // 2
+
+for i in 1..4 {
+    put - str(round(i / 2.0)) to screen  // 1 1 2 2
+}

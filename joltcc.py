@@ -16,6 +16,7 @@ Jolt 原生编译器
     if/else、for i in a..b、break/continue
     put - 值 to screen       （int 走 %lld，string 走 %s）
     num(s) / str(v) / len(s)
+    abs / sqrt / round / floor / ceil（浮点在 xmm 里算，返回整数）
 
 用法：
     python joltcc.py <file.jol>
@@ -31,6 +32,10 @@ import sys
 import jolt
 
 FIELD_OFF = {"path": 0, "name": 8, "ext": 16, "size": 24, "text": 32, "idx": 40}
+
+# double 的位模式：0.5 与符号位（round 对负数要靠它翻符号）
+HALF_BITS = 0x3FE0000000000000
+SIGN_BIT = 0x8000000000000000
 
 # ============================================================
 # 机器码发射器
@@ -113,6 +118,7 @@ class Emitter:
     # 双精度（值按位塞在 rax 里，用时搬到 xmm）
     def movq_xmm0_rax(self):  self.b(0x66, 0x48, 0x0F, 0x6E, 0xC0)
     def movq_xmm1_rax(self):  self.b(0x66, 0x48, 0x0F, 0x6E, 0xC8)
+    def movsd_xmm1_xmm0(self): self.b(0xF2, 0x0F, 0x10, 0xC8)   # movsd xmm1, xmm0
     def movq_rax_xmm0(self):  self.b(0x66, 0x48, 0x0F, 0x7E, 0xC0)
     def cvtsi2sd_xmm0(self):  self.b(0xF2, 0x48, 0x0F, 0x2A, 0xC0)
     def cvtsi2sd_xmm1(self):  self.b(0xF2, 0x48, 0x0F, 0x2A, 0xC8)
@@ -149,6 +155,11 @@ class Emitter:
     def and_rax_rbx(self):   self.b(0x48, 0x21, 0xD8)
     def or_rax_rbx(self):    self.b(0x48, 0x09, 0xD8)
     def xor_rax_rbx(self):   self.b(0x48, 0x31, 0xD8)
+    def xor_rax_rcx(self):   self.b(0x48, 0x31, 0xC8)
+    def clear_sign_rax(self):
+        """清掉 rax 的最高位：浮点取绝对值用（and rax, 0x7FFF...）"""
+        self.mov_rcx_imm(0x7FFFFFFFFFFFFFFF)
+        self.b(0x48, 0x21, 0xC8)
     def cqo(self):           self.b(0x48, 0x99)
     def idiv_rbx(self):      self.b(0x48, 0xF7, 0xFB)
     def neg_rax(self):       self.b(0x48, 0xF7, 0xD8)
@@ -158,6 +169,7 @@ class Emitter:
     def test_rax_rax(self):  self.b(0x48, 0x85, 0xC0)
     def cmp_rax_rbx(self):   self.b(0x48, 0x39, 0xD8)
     def inc_rax(self):       self.b(0x48, 0x83, 0xC0, 0x01)
+    def dec_rax(self):       self.b(0x48, 0x83, 0xE8, 0x01)
     def setcc_al(self, cc):
         self.b(0x0F, {"e": 0x94, "ne": 0x95, "l": 0x9C,
                       "g": 0x9F, "le": 0x9E, "ge": 0x9D,
@@ -173,7 +185,9 @@ class Emitter:
 
     def jcc_ph(self, cc):
         self.b(0x0F, {"e": 0x84, "ne": 0x85, "l": 0x8C,
-                      "g": 0x8F, "le": 0x8E, "ge": 0x8D}[cc])
+                      "g": 0x8F, "le": 0x8E, "ge": 0x8D,
+                      "b": 0x82, "a": 0x87, "be": 0x86, "ae": 0x83,
+                      "s": 0x88}[cc])
         p = self.pos()
         self.i32(0)
         return p
@@ -1891,7 +1905,7 @@ class Compiler:
         if k == "var":
             return self.vartypes.get(x[1], "int")
         if k == "neg":
-            return "int"
+            return "float" if self.expr_type(x[1]) == "float" else "int"
         if k == "cmp":
             return "bool"
         if k in ("not", "and", "or"):
@@ -1923,6 +1937,8 @@ class Compiler:
             if name == "split":
                 return ("list", "string")
             if name == "sum":
+                return "int"
+            if name in ("round", "floor", "ceil"):
                 return "int"
             if name == "abs":
                 return self.expr_type(x[2][0])
@@ -1999,6 +2015,67 @@ class Compiler:
         e.patch_jump(jz, e.pos())
         e.mov_rax_imm_patch("data", self.cstr_false)
         e.patch_jump(jend, e.pos())
+
+    # --- 取整：double 在 xmm0/rax，整数结果放回 rax ---
+    def emit_floor_xmm0(self):
+        """xmm0 里是原值；floor 放回 rax。
+
+        先截断，再和原值比一次：截断值比原值大就减一。
+        比的是 double 而不是整数，所以负数也对（-2.7 截断成 -2，比原值大，减成 -3）。
+        |x| >= 2^63 时截断值溢出成 0x8000000000000000，这是 64 位整数的上限，不另做处理。
+        """
+        e = self.e
+        e.movsd_xmm1_xmm0()                # xmm1 = 原值
+        e.cvttsd2si_rax()                  # rax = 截断值
+        e.cvtsi2sd_xmm0()                  # xmm0 = (double)截断值
+        e.comisd_xmm0_xmm1()               # 截断值 ? 原值
+        j_ok = e.jcc_ph("be")              # 截断值 <= 原值 → 它就是 floor
+        e.dec_rax()
+        e.patch_jump(j_ok, e.pos())
+
+    def emit_ceil_xmm0(self):
+        """xmm0 里是原值；ceil 放回 rax（和 floor 反一个方向）"""
+        e = self.e
+        e.movsd_xmm1_xmm0()
+        e.cvttsd2si_rax()
+        e.cvtsi2sd_xmm0()
+        e.comisd_xmm0_xmm1()               # 截断值 ? 原值
+        j_ok = e.jcc_ph("ae")              # 截断值 >= 原值 → 它就是 ceil
+        e.inc_rax()
+        e.patch_jump(j_ok, e.pos())
+
+    def emit_round_to_int(self, name):
+        """round / floor / ceil：double 位模式在 rax，整数结果放回 rax。
+
+        round 的算法和解释器逐字一致：正数 floor(x + 0.5)，负数 -(floor(-x + 0.5))。
+        这样连 0.49999999999999994 这种「加 0.5 就进位」的边角行为和解释器相同。
+        """
+        e = self.e
+        e.movq_xmm0_rax()                  # xmm0 = 原值
+        if name == "floor":
+            self.emit_floor_xmm0()
+            return
+        if name == "ceil":
+            self.emit_ceil_xmm0()
+            return
+        # round
+        e.test_rax_rax()                   # double 的最高位就是符号位
+        j_neg = e.jcc_ph("s")
+        e.mov_rax_imm(HALF_BITS)
+        e.movq_xmm1_rax()
+        e.fop("+")                         # xmm0 = x + 0.5
+        self.emit_floor_xmm0()
+        j_end = e.jmp_ph()
+        e.patch_jump(j_neg, e.pos())
+        e.mov_rcx_imm(SIGN_BIT)
+        e.xor_rax_rcx()                    # rax = -x 的位模式
+        e.movq_xmm0_rax()
+        e.mov_rax_imm(HALF_BITS)
+        e.movq_xmm1_rax()
+        e.fop("+")                         # xmm0 = -x + 0.5
+        self.emit_floor_xmm0()
+        e.neg_rax()
+        e.patch_jump(j_end, e.pos())
 
     # --- 列表运行时 ---
     def emit_new_list(self, d, cap=8):
@@ -2329,8 +2406,14 @@ class Compiler:
             return
 
         if k == "neg":
+            t = self.expr_type(x[1])
             self.expr(x[1], d)
-            e.neg_rax()
+            if t == "float":
+                # 浮点取负是翻符号位，不是补码取负（补码会毁掉位模式）
+                e.mov_rcx_imm(SIGN_BIT)
+                e.xor_rax_rcx()
+            else:
+                e.neg_rax()
             return
 
         if k == "var":
@@ -2477,9 +2560,7 @@ class Compiler:
             if name == "abs":
                 self.expr(args[0], d)
                 if self.expr_type(args[0]) == "float":
-                    # 清掉符号位
-                    e.b(0x66, 0x0F, 0xEF, 0xC9)          # pxor xmm1, xmm1
-                    e.b(0x66, 0x0F, 0x57, 0xC1)          # xorpd xmm0, xmm1  （不改变绝对值）
+                    e.clear_sign_rax()                   # 清掉符号位就是绝对值
                 else:
                     e.cmp_rax_imm8(0)
                     j_ge = e.jcc_ph("ge")
@@ -2492,6 +2573,12 @@ class Compiler:
                 e.b(0x66, 0x48, 0x0F, 0x6E, 0xC0)        # movq xmm0, rax
                 e.b(0xF2, 0x0F, 0x51, 0xC0)              # sqrtsd xmm0, xmm0
                 e.b(0x66, 0x48, 0x0F, 0x7E, 0xC0)        # movq rax, xmm0
+                return
+            if name in ("round", "floor", "ceil"):
+                # 整数参数本身就是答案，只有浮点要算
+                self.expr(args[0], d)
+                if self.expr_type(args[0]) == "float":
+                    self.emit_round_to_int(name)
                 return
             if name == "sum":
                 self.expr(args[0], d)

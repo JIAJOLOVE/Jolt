@@ -32,6 +32,7 @@ DEFAULT = [
     "tests/t25_strops.jol",
     "tests/t26_float.jol",
     "tests/t27_floatcmp.jol",
+    "tests/t39_math.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",
