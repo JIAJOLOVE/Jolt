@@ -23,7 +23,7 @@ import jolt_ai
 
 try:
     import tkinter as tk
-    from tkinter import filedialog, font as tkfont, messagebox, ttk
+    from tkinter import filedialog, simpledialog, font as tkfont, messagebox, ttk
 except ImportError:
     tk = None
 
@@ -200,6 +200,7 @@ class Studio:
         self.tree = ttk.Treeview(side, show="tree", style="Side.Treeview")
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewOpen>>", self._on_tree_open)
+        self.tree.bind("<Button-3>", self._tree_menu)
         self.tree.bind("<Double-1>", self._on_tree_double)
         self.tree.bind("<Return>", self._on_tree_double)
         split.add(side, minsize=160)
@@ -249,10 +250,63 @@ class Studio:
         r.bind("<Control-n>", lambda e: (self.new_file(), "break")[1])
         r.bind("<Control-o>", lambda e: (self.open_file(), "break")[1])
         r.bind("<Control-s>", lambda e: (self.save_file(), "break")[1])
+        r.bind("<Control-Shift-S>", lambda e: (self.save_as(), "break")[1])
         r.bind("<Control-w>", lambda e: (self.close_tab(), "break")[1])
         r.bind("<Control-Return>", lambda e: (self.run_code(), "break")[1])
 
     # ---------------- 文件树 ----------------
+    def _tree_menu(self, evt):
+        """右键：新建文件 / 新建文件夹 / 刷新"""
+        iid = self.tree.identify_row(evt.y)
+        target = self.root_dir
+        if iid:
+            try:
+                v = self.tree.item(iid, "values")
+                if v and v[0]:
+                    target = v[0] if os.path.isdir(v[0]) else os.path.dirname(v[0])
+            except tk.TclError:
+                pass
+        if not target:
+            return
+        m = tk.Menu(self.root, tearoff=0, bg=PANEL, fg=FG,
+                    activebackground=SEL, activeforeground=FG, bd=0)
+
+        def new_file():
+            name = simpledialog.askstring("新建文件", "文件名（可省略 .jol）：",
+                                          parent=self.root)
+            if not name:
+                return
+            if not name.lower().endswith((".jol", ".jolh", ".md", ".txt")):
+                name += ".jol"
+            p = os.path.join(target, name)
+            try:
+                with open(p, "w", encoding="utf-8", newline="\n") as f:
+                    f.write("")
+            except OSError as ex:
+                messagebox.showerror("Jolt", f"建不了：{ex}")
+                return
+            self._set_root(self.root_dir)
+            self.open_path(p)
+
+        def new_dir():
+            name = simpledialog.askstring("新建文件夹", "文件夹名：", parent=self.root)
+            if not name:
+                return
+            try:
+                os.makedirs(os.path.join(target, name), exist_ok=True)
+            except OSError as ex:
+                messagebox.showerror("Jolt", f"建不了：{ex}")
+                return
+            self._set_root(self.root_dir)
+
+        m.add_command(label="新建文件", command=new_file)
+        m.add_command(label="新建文件夹", command=new_dir)
+        m.add_separator()
+        m.add_command(label="刷新", command=lambda: self._set_root(self.root_dir))
+        m.add_command(label="在资源管理器中显示",
+                      command=lambda: os.startfile(target))
+        m.tk_popup(evt.x_root, evt.y_root)
+
     def _set_root(self, d):
         self.root_dir = os.path.abspath(d)
         self.tree.delete(*self.tree.get_children())
@@ -523,6 +577,37 @@ class Studio:
         t.dirty = False
         self.nb.tab(t.frame, text=self._tab_label(t))
         self._mark_title()
+
+    def save_as(self):
+        """另存为：给当前内容换一个文件名"""
+        t = self._current()
+        if not t:
+            return
+        p = filedialog.asksaveasfilename(
+            title="另存为", defaultextension=".jol",
+            initialdir=self.root_dir or os.getcwd(),
+            initialfile=os.path.basename(t.path) if t.path else "未命名.jol",
+            filetypes=[("Jolt", "*.jol"), ("全部", "*.*")])
+        if not p:
+            return
+        p = os.path.abspath(p)
+        try:
+            with open(p, "w", encoding="utf-8", newline="\n") as f:
+                f.write(t.text.get("1.0", "end-1c") + "\n")
+        except OSError as ex:
+            messagebox.showerror("Jolt", f"写不了：{ex}")
+            return
+        if t.path in self.tabs:
+            self.tabs.pop(t.path, None)
+        t.path = p
+        self.tabs[p] = t
+        if p not in self.order:
+            self.order.append(p)
+        t.dirty = False
+        self.nb.tab(t.frame, text=self._tab_label(t))
+        self._mark_title()
+        if self.root_dir:
+            self._set_root(self.root_dir)
 
     # ---------------- 运行 ----------------
     def _writer(self):
