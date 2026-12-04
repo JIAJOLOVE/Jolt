@@ -30,6 +30,8 @@ PROVIDER = jolt_ai.Provider()
 HUD = None          # 控制窗注入的监听函数；None 时静默
 CACHE_ENABLED = True
 CACHE_DIR = None    # 由 main() 按脚本所在目录设置
+DRY = False         # --dry-run：只报计划，不调模型
+DRY_STATS = {"calls": 0, "cached": 0, "chars": 0, "items": 0}
 
 
 def _cache_key(desc, materials, typ, role, model_tag=""):
@@ -1250,6 +1252,12 @@ def run_look(path, typ, line):
                               "ms": 0.0, "cached": True})
         return hit_value
 
+    if DRY:
+        size = os.path.getsize(path)
+        DRY_STATS["calls"] += 1
+        print(f"  look {os.path.basename(path)}   {size // 1024} KB   → 将调用")
+        return jolt_ai.mock_value(typ, "look")
+
     prompt = jolt_ai.build_prompt("看图", [], typ)
     t0 = time.time()
     if HUD:
@@ -1282,6 +1290,15 @@ def run_sc_each(desc, items, typ, role, line, model=None):
     elem = typ[1] if isinstance(typ, tuple) else "string"
     list_typ = ("list", elem)
     provider = jolt_ai.Provider(model) if model else PROVIDER
+
+    if DRY:
+        chars = sum(len(t) for _, t in items)
+        DRY_STATS["calls"] += 1
+        DRY_STATS["items"] += n
+        DRY_STATS["chars"] += chars
+        print(f"  each {desc or '(无描述符)'}   {n} 份  素材 {chars} 字   "
+              f"约 {chars // 2} token   → 一次调用")
+        return [jolt_ai.mock_value(elem, desc) for _ in range(n)]
 
     key = _cache_key(desc, items, ("batch", elem), role, provider.model)
     hit_value, hit = _cache_get(key, list_typ)
@@ -1420,6 +1437,21 @@ def run_sc(desc, materials, typ, role, line, model=None):
     """查缓存 → 调用模型 → 写缓存；输出不合法就带着原因重试一次"""
     provider = jolt_ai.Provider(model) if model else PROVIDER
     key = _cache_key(desc, materials, typ, role, provider.model)
+
+    chars = sum(len(t) for _, t in materials)
+    if chars >= 8000:
+        print(f"jolt: W: 素材 {chars} 字，这次调用大约 {chars // 2} token", file=sys.stderr)
+
+    if DRY:
+        hit_value, hit = _cache_get(key, typ)
+        DRY_STATS["calls"] += 1
+        DRY_STATS["chars"] += chars
+        if hit:
+            DRY_STATS["cached"] += 1
+        tag = "已缓存" if hit else "将调用"
+        shown = desc or "(无描述符)"
+        print(f"  sc   {shown}   素材 {chars} 字   约 {chars // 2} token   → {tag}")
+        return hit_value if hit else jolt_ai.mock_value(typ, desc)
     hit_value, hit = _cache_get(key, typ)
     if hit:
         if HUD:
@@ -2745,11 +2777,14 @@ def main(argv):
     if len(argv) >= 2 and argv[1] == "cache":
         return cache_command(argv[2:])
 
-    # --no-cache 可以出现在任意位置
-    global CACHE_ENABLED
+    # --no-cache / --dry-run 可以出现在任意位置
+    global CACHE_ENABLED, DRY
     if any(a in ("--no-cache", "--nocache") for a in argv):
         CACHE_ENABLED = False
         argv = [a for a in argv if a not in ("--no-cache", "--nocache")]
+    if any(a in ("--dry-run", "--dry") for a in argv):
+        DRY = True
+        argv = [a for a in argv if a not in ("--dry-run", "--dry")]
 
     if len(argv) < 2:
         print(USAGE.format(ver=VERSION), file=sys.stderr)
@@ -2775,8 +2810,19 @@ def main(argv):
         parser = Parser(src, path)
         stmts = parser.program()
         it = Interp(path)
+        if DRY:
+            print(f"jolt: 预演 {os.path.basename(path)}（不调用模型）")
         it.run(stmts, Env())
         it.commit()
+        if DRY:
+            c = DRY_STATS["calls"]
+            hit = DRY_STATS["cached"]
+            real = c - hit
+            print()
+            print(f"合计 {c} 次 AI 调用：{real} 次将真的发出，{hit} 次命中缓存")
+            print(f"素材 {DRY_STATS['chars']} 字，粗估 {DRY_STATS['chars'] // 2} token")
+            if DRY_STATS["items"]:
+                print(f"其中 each 合并 {DRY_STATS['items']} 份素材")
         return 0
     except JoltError as e:
         print(f"jolt: {e}", file=sys.stderr)
