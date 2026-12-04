@@ -405,6 +405,32 @@ class Parser:
         return ("block", decls + list(body), line)
 
     # --- sc ---
+    # --- draw ---
+    def draw_stmt(self):
+        line = self.next().line
+        self.expect("-")
+        target = self.expect_name().val
+        w = self.expect_name().val
+        if w != "text":
+            raise JoltError("E0102", f"draw 只支持 text，实际 {w}", line)
+        text = self.expr()
+        self.expect("at")
+        x = self.expr()
+        self.expect(",")
+        y = self.expr()
+        size = ("num", 24)
+        color = ("str", "white")
+        while True:
+            if self.at("size"):
+                self.next()
+                size = self.expr()
+            elif self.at("color"):
+                self.next()
+                color = self.expr()
+            else:
+                break
+        return ("draw", target, text, x, y, size, color, line)
+
     # --- act ---
     def act_stmt(self):
         line = self.next().line
@@ -602,6 +628,8 @@ class Parser:
             return self.visual_stmt("shoot")
         if v == "look":
             return self.visual_stmt("look")
+        if v == "draw":
+            return self.draw_stmt()
         if v == "act":
             return self.act_stmt()
         if v == "scw":
@@ -1482,6 +1510,22 @@ class Interp:
                     raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
                 cur[last - 1] = ev(env)
             return _index_set
+
+        if k == "draw":
+            _, target, text, x, y, size, color, line = s
+            ft = self.compile_expr(text)
+            fx = self.compile_expr(x)
+            fy = self.compile_expr(y)
+            fs = self.compile_expr(size)
+            fc = self.compile_expr(color)
+
+            def _draw(env):
+                import jolt_img
+                path = env.get(target, line)
+                out = jolt_img.draw_text(path, str(ft(env)), int(fx(env)), int(fy(env)),
+                                         size=int(fs(env)), color=str(fc(env)))
+                env.set(target, out, line)
+            return _draw
 
         if k == "act":
             _, op, args, line = s

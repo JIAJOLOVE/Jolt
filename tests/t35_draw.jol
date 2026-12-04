@@ -1,0 +1,11 @@
+// 在图片上写文字：AI 给文案和坐标，代码负责画
+shoot - "assets/jolt.png" -> image poster
+
+draw - poster text "JOLT" at 40, 190 size 56 color "white"
+draw - poster text "唤醒 Deep Sleep" at 40, 20 size 20 color "#4db6ac"
+
+put - "已写出 " + poster to screen
+
+// 也可以让模型先看一眼，再决定字写在哪
+look - "assets/jolt.png" -> object{center: point} where
+put - "图标中心大约在 (" + str(where.center.x) + ", " + str(where.center.y) + ")" to screen
