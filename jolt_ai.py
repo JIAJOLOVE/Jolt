@@ -118,8 +118,16 @@ def load_config():
 
 
 class Provider:
-    def __init__(self):
-        cfg = load_config()
+    def __init__(self, profile=None):
+        if profile:
+            profiles, _ = load_profiles()
+            base_cfg = dict(profiles.get(profile, {}))
+            if not base_cfg:
+                raise RuntimeError(f'没有名为 {profile} 的模型配置，用 jolt setup 添加')
+            cfg = base_cfg
+        else:
+            cfg = load_config()
+        self.profile = profile or ""
         self.base = (cfg.get("base_url") or "https://api.openai.com/v1").rstrip("/")
         self.key = (cfg.get("api_key") or "").strip()
         self.model = cfg.get("model") or "gpt-4o-mini"

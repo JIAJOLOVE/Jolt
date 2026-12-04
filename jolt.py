@@ -25,21 +25,22 @@ import fnmatch
 
 import jolt_ai
 
+MODEL_ALIASES = {}
 PROVIDER = jolt_ai.Provider()
 HUD = None          # 控制窗注入的监听函数；None 时静默
 CACHE_ENABLED = True
 CACHE_DIR = None    # 由 main() 按脚本所在目录设置
 
 
-def _cache_key(desc, materials, typ, role):
+def _cache_key(desc, materials, typ, role, model_tag=""):
     """同一份素材 + 同一句描述符 + 同一个模型 = 同一个键"""
     payload = json.dumps({
         "v": 1,
+        "model": model_tag or PROVIDER.model,
         "desc": desc or "",
         "materials": [[k or "", t] for k, t in materials],
         "type": repr(typ),
         "role": role or "",
-        "model": PROVIDER.model,
         "base": PROVIDER.base,
         "offline": PROVIDER.offline,
     }, ensure_ascii=False, sort_keys=True)
@@ -495,6 +496,10 @@ class Parser:
 
     def sc_stmt(self):
         line = self.expect("sc").line
+        model = None
+        if self.peek().kind == TK_UNK and self.peek().val == "@":
+            self.next()
+            model = self.expect_name().val
         if self.at("-"):
             self.next()
         desc = None
@@ -533,7 +538,7 @@ class Parser:
         if self.at("@"):
             self.next()
             role = self.expect_name().val
-        return ("sc", desc, mats, typ, name, role, line, kind, lang, each)
+        return ("sc", desc, mats, typ, name, role, line, kind, lang, each, model)
 
     def output_type(self):
         t = self.peek()
@@ -582,6 +587,15 @@ class Parser:
 
         if v == "let":
             self.next()
+            if self.peek().kind == TK_UNK and self.peek().val == "@":
+                # let @别名 = "配置名"：给某个模型配置起个代码里的名字
+                self.next()
+                alias = self.expect_name().val
+                self.expect("=")
+                src = self.next()
+                if src.kind != TK_STR:
+                    raise JoltError("E0101", 'let @名字 = "配置名"', t.line)
+                return ("bind_model", alias, src.val, t.line)
             if not self.at("{"):
                 raise JoltError("E0101", "let 后必须是 { 块", t.line)
             return ("block", self.block(), t.line)
@@ -1173,15 +1187,103 @@ def material_of(v, kind=None, lang=None):
     return (kind, str(v))
 
 
-def run_sc_each(desc, items, typ, role, line):
+def window_bbox(title):
+    """按标题找窗口，返回 (left, top, right, bottom)"""
+    import ctypes
+    u = ctypes.windll.user32
+    hwnd = u.FindWindowW(None, title)
+    if not hwnd:
+        return None
+    r = ctypes.wintypes.RECT()
+    u.GetWindowRect(hwnd, ctypes.byref(r))
+    return (r.left, r.top, r.right, r.bottom)
+
+
+def grab_screen(title, line):
+    try:
+        from PIL import ImageGrab
+    except ImportError:
+        raise JoltError(
+            "E0301", "截图需要 Pillow：pip install pillow（或改用图片路径）", line) from None
+    import tempfile
+    bbox = None
+    if title:
+        bbox = window_bbox(title)
+        if not bbox:
+            raise JoltError("E0501", f"找不到窗口：{title}", line)
+    img = ImageGrab.grab(bbox=bbox)
+    path = os.path.join(tempfile.gettempdir(),
+                        f"jolt-shot-{int(time.time() * 1000)}.png")
+    img.save(path)
+    return path
+
+
+def capture_image(v, line):
+    """把 shoot 的源变成一张 png 路径"""
+    if isinstance(v, dict):
+        return v.get("path")
+    if isinstance(v, str):
+        if v.startswith("\x00screen"):
+            return grab_screen(None, line)
+        if v.startswith("\x00window:"):
+            return grab_screen(v.split(":", 1)[1], line)
+    return v
+
+
+def run_look(path, typ, line):
+    """看图：和 sc 一样走类型校验、重试和缓存"""
+    if not os.path.isfile(path):
+        raise JoltError("E0501", f"图片不存在: {path}", line)
+    import base64
+    import hashlib
+    with open(path, "rb") as f:
+        raw = f.read()
+    digest = hashlib.sha256(raw).hexdigest()
+
+    key = _cache_key("look", [(hashlib.sha256(str(typ).encode()).hexdigest(), digest)],
+                     typ, None)
+    hit_value, hit = _cache_get(key, typ)
+    if hit:
+        if HUD:
+            HUD("call", {"desc": f"look {os.path.basename(path)}"})
+            HUD("done_call", {"desc": f"look {os.path.basename(path)}", "usage": {},
+                              "ms": 0.0, "cached": True})
+        return hit_value
+
+    prompt = jolt_ai.build_prompt("看图", [], typ)
+    t0 = time.time()
+    if HUD:
+        HUD("call", {"desc": f"look {os.path.basename(path)}"})
+    try:
+        try:
+            raw_text = PROVIDER.complete_vision(prompt, base64.b64encode(raw).decode())
+        except RuntimeError as ex:
+            raise JoltError("E0902", f"look 调用失败: {ex}", line) from None
+        if raw_text is None:
+            return jolt_ai.mock_value(typ, "look")
+        try:
+            value = jolt_ai.parse_reply(raw_text, typ)
+        except Exception as ex:
+            raise JoltError("E0903", f"look 输出不符合类型: {ex}", line) from None
+        _cache_put(key, "look", value, typ)
+        return value
+    finally:
+        if HUD:
+            HUD("done_call", {"desc": f"look {os.path.basename(path)}",
+                              "usage": dict(jolt_ai.LAST_USAGE),
+                              "ms": (time.time() - t0) * 1000.0})
+
+
+def run_sc_each(desc, items, typ, role, line, model=None):
     """一次请求处理多份素材，返回等长列表"""
     n = len(items)
     if n == 0:
         return []
     elem = typ[1] if isinstance(typ, tuple) else "string"
     list_typ = ("list", elem)
+    provider = jolt_ai.Provider(model) if model else PROVIDER
 
-    key = _cache_key(desc, items, ("batch", elem), role)
+    key = _cache_key(desc, items, ("batch", elem), role, provider.model)
     hit_value, hit = _cache_get(key, list_typ)
     if hit:
         if HUD:
@@ -1198,7 +1300,7 @@ def run_sc_each(desc, items, typ, role, line):
     try:
         for _ in range(2):
             try:
-                raw = PROVIDER.complete(prompt)
+                raw = provider.complete(prompt)
             except RuntimeError as ex:
                 raise JoltError("E0902", f"sc 调用失败: {ex}", line) from None
             if raw is None:
@@ -1314,9 +1416,10 @@ def run_look(path, typ, line):
                               "ms": (time.time() - t0) * 1000.0})
 
 
-def run_sc(desc, materials, typ, role, line):
+def run_sc(desc, materials, typ, role, line, model=None):
     """查缓存 → 调用模型 → 写缓存；输出不合法就带着原因重试一次"""
-    key = _cache_key(desc, materials, typ, role)
+    provider = jolt_ai.Provider(model) if model else PROVIDER
+    key = _cache_key(desc, materials, typ, role, provider.model)
     hit_value, hit = _cache_get(key, typ)
     if hit:
         if HUD:
@@ -1764,21 +1867,34 @@ class Interp:
                 env.declare(target, arr, line)
             return _mount
 
+        if k == "bind_model":
+            _, alias, profile, line = s
+
+            def _bind(env):
+                MODEL_ALIASES[alias] = profile
+            return _bind
+
         if k == "sc":
-            _, desc, mats, typ, name, role, line, kind, lang, each = s
+            _, desc, mats, typ, name, role, line, kind, lang, each, alias = s
             mat_fns = [self.compile_expr(m) for m in mats]
 
             def _sc(env):
+                model = None
+                if alias:
+                    model = MODEL_ALIASES.get(alias)
+                    if not model:
+                        raise JoltError(
+                            "E0201", f'未定义的模型别名 @{alias}，先写 let @{alias} = "配置名"', line)
                 if each:
                     seq = mat_fns[0](env)
                     if not isinstance(seq, list):
                         raise JoltError("E0301", "sc each 需要列表素材", line)
                     items = [material_of(v, kind, lang) for v in flatten_leaves(seq)]
-                    res = run_sc_each(desc, items, typ, role, line)
+                    res = run_sc_each(desc, items, typ, role, line, model=model)
                 else:
                     vals = [fn(env) for fn in mat_fns]
                     materials = [material_of(v, kind, lang) for v in vals]
-                    res = run_sc(desc, materials, typ, role, line)
+                    res = run_sc(desc, materials, typ, role, line, model=model)
                 if name:
                     t = None if isinstance(typ, tuple) else typ
                     env.declare(name, res, line, typ=t)

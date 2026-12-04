@@ -1,0 +1,13 @@
+// 给模型配置起名字，让不同步骤走不同的模型
+let @cheap = "本地 Ollama"
+let @smart = "DeepSeek"
+
+string 素材 = "这家店的汤太咸了，但老板人很好"
+
+// 简单的活给便宜的
+sc @cheap - "提取关键词" 素材 -> list[string] 词
+// 难的活给贵的
+sc @smart - "判断情感" 素材 -> "positive"|"negative"|"neutral" 情感
+
+put - "词：" + join(slice(词, 1, 3), "、") to screen
+put - "情感：" + 情感 to screen
