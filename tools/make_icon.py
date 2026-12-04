@@ -41,19 +41,30 @@ def draw_wordmark(d, s, color):
     wl, hl, bl = box("L")
     wo, ho, bo = box("O")
 
-    gap = s * 0.02
+    gap = s * 0.055
     total = wj + gap + wt + gap + wl
     x = (s - total) / 2
     base = s * 0.82
 
-    # 底下三个字共用一条基线
-    d.text((x - bj[0], base - bj[3]), "J", font=f, fill=color)
-    xt = x + wj + gap
-    d.text((xt - bt[0], base - bt[3]), "T", font=f, fill=color)
-    d.text((x + wj + gap + wt + gap - bl[0], base - bl[3]), "L", font=f, fill=color)
+    # 三个字底部共用一条基线
+    jx = x - bj[0]
+    tx = x + wj + gap - bt[0]
+    lx = x + wj + gap + wt + gap - bl[0]
+    ty = base - bt[3]
+    d.text((jx, base - bj[3]), "J", font=f, fill=color)
+    d.text((tx, ty), "T", font=f, fill=color)
+    d.text((lx, base - bl[3]), "L", font=f, fill=color)
+
+    # 横杠从 J 一直连到 L，三个字挂在同一条杠上
+    stroke = s * 0.042
+    bar_y = ty + bt[1] + ht * 0.06 - stroke / 2
+    bar_x0 = jx + bj[0] + stroke * 0.30
+    bar_x1 = lx + bl[0] + wl - stroke * 0.30
+    d.rounded_rectangle([bar_x0, bar_y, bar_x1, bar_y + stroke],
+                        radius=stroke * 0.35, fill=color)
 
     # O 坐在 T 的横杠上，底边压进去一点
-    ox = xt + (wt - wo) / 2
+    ox = tx + bt[0] + (wt - wo) / 2
     oy = base - bt[3] - ho + s * 0.018
     pos = (ox - bo[0], oy - bo[1])
     d.text(pos, "O", font=f, fill=color)
