@@ -124,6 +124,24 @@ OPS2 = ("+=", "==", "!=", ">=", "<=", "->", "..", "--", "<<", ">>")
 OPS1 = set("+-*/%><()[]{},.=:&|^")
 
 
+def _unescape(raw):
+    """字符串字面量的转义：\\n \\t \\\\ \\" 这四种"""
+    if "\\" not in raw:
+        return raw
+    table = {"n": "\n", "t": "\t", "\\": "\\", '"': '"'}
+    out = []
+    i = 0
+    while i < len(raw):
+        c = raw[i]
+        if c == "\\" and i + 1 < len(raw):
+            out.append(table.get(raw[i + 1], raw[i + 1]))
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 class Lexer:
     def __init__(self, src):
         self.src = src
@@ -175,12 +193,19 @@ class Lexer:
                 self.adv()
                 start = self.i
                 while self.i < self.n and self.peek() != '"':
+                    if self.peek() == "\\":
+                        self.adv()          # 跳过反斜杠，下一个字符一起吃进来
+                        if self.i >= self.n:
+                            break
+                        self.adv()
+                        continue
                     if self.peek() == "\n":
                         raise JoltError("E0130", "字符串未闭合", line)
                     self.adv()
                 if self.peek() != '"':
                     raise JoltError("E0130", "字符串未闭合", line)
-                val = self.src[start:self.i]
+                raw = self.src[start:self.i]
+                val = _unescape(raw)
                 self.adv()
                 out.append(Tok(TK_STR, val, line, col))
                 continue
@@ -2001,6 +2026,12 @@ class Interp:
         raise JoltError("E0301", f"+= 类型不匹配: {typename(old)} 与 {typename(val)}", line)
 
     def op_bin(self, op, a, b, line):
+        if op == "*" and isinstance(b, int) and not isinstance(b, bool):
+            # "─" * 30、[1,2] * 3：快速重复，省掉写循环
+            if isinstance(a, str) or isinstance(a, list):
+                if b < 0:
+                    raise JoltError("E0301", "重复次数不能是负数", line)
+                return a * b
         if op == "+":
             if isinstance(a, bool) or isinstance(b, bool):
                 raise JoltError("E0301", "bool 不参与算术", line)
