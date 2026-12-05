@@ -2,13 +2,17 @@
 
 给接手的人（或下一个对话）。看完这一页，就能接着干。
 
-> **最后更新：2026-12-05 22:20。当前状态：**
-> **0.0.5 已发布**：https://github.com/JIAJOLOVE/Jolt/releases/tag/v0.0.5
-> （tag 指 `1fd033c`；zip 30.3 MB、vsix 及其 zip 共三个附件，draft=false）
-> `python tests\run_tests.py` → **30/30 + 文档检查**，`check_jit` → **23/23**，`check_studio` → 通过。
+> **最后更新：2026-12-05 22:30。当前状态：**
+> **0.0.6 已发布**：https://github.com/JIAJOLOVE/Jolt/releases/tag/v0.0.6
+> （tag 指 `9dd1a3f`；CI 两条 run 全绿）。0.0.5 的 exe 里还带着那个 Traceback，0.0.6 补上了。
 >
+> **`origin` 已改成 SSH**（`git@github.com:JIAJOLOVE/Jolt.git`）：本机 `github.com:443` 时通时断
+> （`Recv failure: Connection was reset` / 超时），而 `~/.ssh/config` 里已把 `github.com` 指到
+> `ssh.github.com:443`，走 SSH 稳定。别随手改回 https，改回去大概率推不动。
+> `api.github.com` 一直通，所以发版的 API 上传不受影响。
+>
+> `python tests\run_tests.py` → **30/30 + 文档检查**，`check_jit` → **23/23**，`check_studio` → 通过。
 > **下一个是阶段 4：让一个人真的用它**（功能够了，缺真实反馈）。
-> 编译器侧没有待办批次了：`exists` 已定不做（碰文件系统）。
 >
 > 几处**故意保留**的差异，别当 bug 去修：
 > - `min(3, 2.5)` 这种 int/float 混用，编译器直接拒绝（理由见第七节批次 2）
@@ -309,6 +313,7 @@ python tools\upload_release.py      # 发版（改顶部常量）
 3. 检查：`run_tests` / `check_jit` / `check_studio` / `gen_builtins --check`，再 `Jolt --version`
 4. 装机自测：`dist\Jolt.exe` 装到 `%LOCALAPPDATA%\Jolt`，双击确认无黑窗、图标正常
 5. 推送：`git push` → 打 tag → `python tools\upload_release.py`
+   **推送走 SSH**（本机 https 到 github.com 不稳）；上传 Release 走 `api.github.com`（一直通）。
 
 ---
 
