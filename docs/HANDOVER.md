@@ -56,9 +56,10 @@ lib/agent/       动作头文件（花 token、动键鼠）
 examples/apps/   真实应用：摘要器、周报、重绘、学
 词典/中文词典.md  按「想干什么」查
 docs/            两个后端、速查、发布说明
-tests/           26 个用例 + run_tests.py
-tools/           体检、对拍、打包、发布上传
-安装包/           不改源码，只放产物和说明
+tests/           30 个用例 + run_tests.py
+tools/           体检、对拍、内建表导出、组装安装包
+packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安装.cmd / 示例.jol）
+安装包/           安装说明（进仓库）+ 下载/（产物，不进仓库，由 tools\make_installer.py 生成）
 ```
 
 ---
@@ -143,6 +144,10 @@ tools/           体检、对拍、打包、发布上传
     快捷方式在 `install.ps1` 里设成 `WindowStyle = 7`（最小化启动），连闪都不闪。
     开发用的 `jolt-studio.cmd` / `jolt-setup.cmd` 优先调 `pythonw`。
     **改了这几处要重打包才生效**——装好的 exe 不会自己变。
+24. **`安装包/下载/` 不进版本库**（`.gitignore` 里排除了）。手改那里的 `install.ps1` 等于没改，
+    下次组装就被覆盖，别人 clone 也看不到。**安装脚本的源文件在 `packaging/`**，
+    改完跑 `python tools\make_installer.py` 重新生成 `下载/` 和 zip。
+    顺带：`install.ps1` 原来没带 BOM（里面全是中文），PowerShell 5.1 会按 GBK 读成乱码，已经补上。
 
 ---
 
@@ -259,6 +264,7 @@ python tools\health.py             # 全量体检
 python tools\gen_builtins.py       # 重新生成词典里的内建函数表
 python tools\gen_builtins.py --check  # 只查文档有没有落后（run_tests 已内置）
 python tools\check_studio.py       # Studio 编辑逻辑（缩进/注释/自动缩进 + 方法名核对）
+python tools\make_installer.py     # 组装安装包（先 PyInstaller 出 dist\Jolt.exe）
 jolt 脚本.jol --dry-run             # 先看花多少 token
 jolt config                        # 看模型和来源
 python tools\upload_release.py      # 发版（改顶部常量）

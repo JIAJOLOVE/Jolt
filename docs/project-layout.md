@@ -14,6 +14,7 @@
 | `jolt_setup.py` | **配置向导**。GUI（tkinter）和 `--cli` 两种形态 | 加预设时改 |
 | `jolt_hud.py` | **实时控制窗**。显示当前模型、调用次数、token、耗时 | 想加新指标时改 |
 | `jolt_studio.py` | **桌面应用**。编辑器 + 运行 + 输出 + token 统计 | 想改界面时改 |
+| `jolt_launcher.py` | **exe 入口**。按参数分流到工作室 / 跑脚本 / 配置；GUI 分支会藏掉控制台 | 很少动 |
 | `jolt.cmd` | **Windows 启动器**。找 Python、转发参数。`jolt x.jol` 就是它 | 很少动 |
 | `jolt-run.cmd` | 右键菜单「Run Jolt」调用的包装，跑完 `pause` | 很少动 |
 | `jolt-setup.cmd` | 右键菜单「配置 Jolt 模型」调用的包装 | 很少动 |
@@ -117,16 +118,41 @@ python tests\run_tests.py
 
 | 文件 | 作用 | 什么时候跑 |
 |---|---|---|
-| `check_jit.py` | **编译器 vs 解释器逐字节对拍**，15 个用例 | 改编译器后必跑 |
+| `check_jit.py` | **编译器 vs 解释器逐字节对拍**，23 个用例 | 改编译器后必跑 |
 | `bench_algo.py` | 三道算法题性能对比，五次取最小 | 改代码生成后 |
 | `build_vsix.py` | 把 `editors/vscode/` 打成 VSIX（纯 zip，不需要 npm） | 改扩展后 |
+| `gen_builtins.py` | 从 `jolt.py` 导出内建函数表，重写 `docs/reference.md`；`--check` 还核对中文词典和两处高亮名单 | 加内建后 |
+| `check_studio.py` | Studio 编辑逻辑回归（缩进/注释/自动缩进）+ 方法名静态核对 | 改 Studio 编辑逻辑后 |
+| `make_installer.py` | 把 `packaging/` + `dist/Jolt.exe` 组装成 `安装包/下载/` 和 zip | 发版时 |
 | `check_bottles.py` | 瓶子题对拍（随机小数据） | 改 `map` 后 |
 | `check_algo2.py` | 宝石 / 子序列对拍 | 改 `sort`/位运算后 |
 
 ```powershell
-python tools\check_jit.py     # 15/15 matched
+python tools\check_jit.py     # 23/23 matched
 python tools\bench_algo.py    # 出性能表
+python tools\make_installer.py  # 组装安装包
 ```
+
+---
+
+## packaging/ + 安装包/ —— 装机器
+
+| 路径 | 作用 | 进版本库吗 |
+|---|---|---|
+| `packaging/install.ps1` | **安装脚本源文件**：复制程序、建快捷方式、注册 `.jol`、加 PATH | ✅（`.ps1` 必须 UTF-8 带 BOM，否则 PowerShell 5.1 读成 GBK） |
+| `packaging/uninstall.ps1` | 卸载脚本 | ✅ |
+| `packaging/安装.cmd` / `卸载.cmd` | 双击入口，转调对应的 `.ps1` | ✅ |
+| `packaging/示例.jol` | 装完给的示例脚本 | ✅ |
+| `安装包/安装说明.md` | 给人看的说明 | ✅ |
+| `安装包/下载/` | **产物目录**，由 `tools/make_installer.py` 生成 | ❌ 被 .gitignore 排除 |
+
+```powershell
+python -m PyInstaller --noconfirm build/Jolt.spec   # 出 dist/Jolt.exe
+python tools\make_installer.py                      # 组装 安装包/下载/ 和 zip
+```
+
+> 以前安装脚本直接躺在 `安装包/下载/` 里，那目录不进版本库，改动会悄悄丢掉。
+> 现在**源文件在 `packaging/`**，`下载/` 随时可以重新生成。
 
 ---
 
