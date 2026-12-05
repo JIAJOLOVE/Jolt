@@ -14,6 +14,7 @@
 """
 
 import ast
+import json
 import os
 import re
 import sys
@@ -23,6 +24,8 @@ JOLT = os.path.join(ROOT, "jolt.py")
 DOC = os.path.join(ROOT, "docs", "reference.md")
 ZH_DOC = os.path.join(ROOT, "词典", "中文词典.md")
 ZH_BEGIN = "## 四、内建函数"
+STUDIO = os.path.join(ROOT, "jolt_studio.py")
+TMLANG = os.path.join(ROOT, "editors", "vscode", "syntaxes", "jolt.tmLanguage.json")
 
 BEGIN = "<!-- BEGIN BUILTINS"
 END = "<!-- END BUILTINS -->"
@@ -259,6 +262,57 @@ def check_zh_dict(names):
     return problems
 
 
+def check_editor_lists(names):
+    """编辑器里的内建名单也得跟源码对齐，不然新内建在 Studio / VSCode 里不上色。
+
+    Studio 用的是 BUILTINS = {...} 集合，VSCode 用的是 tmLanguage 里的正则。
+    两边都要求「不多不少」：少了不上色，多了会把普通变量名误染成内建。
+    """
+    problems = []
+    want = set(names)
+
+    with open(STUDIO, "r", encoding="utf-8-sig") as fh:
+        studio = fh.read()
+    at = studio.find("BUILTINS = {")
+    if at < 0:
+        problems.append("jolt_studio.py 里找不到 BUILTINS = {...}，没法核对高亮名单")
+    else:
+        depth = 0
+        block = ""
+        for i in range(at + len("BUILTINS = "), len(studio)):
+            if studio[i] == "{":
+                depth += 1
+            elif studio[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    block = studio[at:i + 1]
+                    break
+        have = set(re.findall(r'"([a-z_]+)"', block))
+        if have != want:
+            if want - have:
+                problems.append("Studio 高亮缺内建：" + "、".join(sorted(want - have)))
+            if have - want:
+                problems.append("Studio 高亮里有不存在的内建："
+                                + "、".join(sorted(have - want)))
+
+    try:
+        with open(TMLANG, "r", encoding="utf-8-sig") as fh:
+            lang = json.load(fh)
+        pat = lang["repository"]["builtins"]["match"]
+        inner = re.search(r"\\b\((.*?)\)\\b", pat).group(1)
+        have = set(inner.split("|"))
+    except Exception:
+        problems.append("读不出 jolt.tmLanguage.json 的 builtins.match，格式可能变了")
+    else:
+        if have != want:
+            if want - have:
+                problems.append("VSCode 高亮缺内建：" + "、".join(sorted(want - have)))
+            if have - want:
+                problems.append("VSCode 高亮里有不存在的内建："
+                                + "、".join(sorted(have - want)))
+    return problems
+
+
 def main(argv):
     check = "--check" in argv
     try:
@@ -289,7 +343,7 @@ def main(argv):
         print("docs/reference.md 的内建函数表已是最新")
 
     try:
-        problems = check_zh_dict(names)
+        problems = check_zh_dict(names) + check_editor_lists(names)
     except DocError as ex:
         print(f"gen_builtins: {ex}", file=sys.stderr)
         return 2

@@ -45,11 +45,46 @@ VERBS = {"sc", "look", "shoot", "read", "put", "to", "screen", "path",
 TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map",
          "point", "array"}
 KINDS = {"wenben", "code", "data", "image", "office", "bin"}
-BUILTINS = {"len", "count", "startswith", "endswith", "split", "split_ws",
-            "join", "upper", "lower", "trim", "replace", "pad", "slice",
-            "num", "str", "read", "exists", "input", "input_all", "abs",
-            "round", "floor", "ceil", "sqrt", "sum", "avg", "sort", "reverse",
-            "index", "has", "keys", "values"}
+BUILTINS = {"abs", "args", "avg", "ceil", "count", "endswith", "esc", "exists",
+            "floor", "has", "has_arg", "input", "input_all", "index", "join",
+            "keys", "len", "lower", "max", "min", "nl", "num", "opt", "pad",
+            "read", "replace", "repaint", "reverse", "round", "syntax_ok",
+            "slice", "sort", "split", "split_ws", "sqrt", "startswith", "str",
+            "strip_fence", "sum", "tab", "tag", "tagc", "trim", "upper",
+            "values"}
+
+COMMENT = "//"
+
+
+def toggle_comment_lines(lines):
+    """VSCode 的 Ctrl+/：整块都注释了就取消，否则每行加 // ——缩进不动，空行不动。
+
+    加的时候补「// 」一个空格，取消的时候连那个空格一起去掉，
+    所以按两次能回到原样。
+    """
+    def body(s):
+        return s.lstrip(" \t")
+
+    indents = [len(s) - len(body(s)) for s in lines]
+    bodies = [body(s) for s in lines]
+    real = [b for b in bodies if b.strip()]
+    if not real:
+        return list(lines)
+    commented = all(b.startswith(COMMENT) for b in real)
+
+    out = []
+    for s, ind, b in zip(lines, indents, bodies):
+        if not b.strip():
+            out.append(s)
+            continue
+        prefix = s[:ind]
+        if not commented:
+            out.append(prefix + COMMENT + " " + b)
+        elif b.startswith(COMMENT + " "):
+            out.append(prefix + b[len(COMMENT) + 1:])
+        else:
+            out.append(prefix + b[len(COMMENT):])
+    return out
 
 TEXT_EXT = (".jol", ".jolh", ".md", ".txt", ".json", ".py", ".cmd", ".ps1")
 SKIP_DIRS = {".git", ".jol-cache", "__pycache__", "dist", "node_modules",
@@ -374,6 +409,7 @@ class Studio:
         r.bind("<Control-w>", lambda e: (self.close_tab(), "break")[1])
         r.bind("<Control-b>", lambda e: (self.toggle_side(), "break")[1])
         r.bind("<Control-Return>", lambda e: (self.run_code(), "break")[1])
+        r.bind("<Control-slash>", lambda e: (self.toggle_comment(), "break")[1])
 
     # ---------------- 文件树 ----------------
     def _tree_menu(self, evt):
@@ -694,6 +730,30 @@ class Studio:
         except (tk.TclError, ValueError):
             pass
 
+    def toggle_comment(self):
+        """Ctrl+/：注释或取消注释选中的行；没选中就当前行。和 VSCode 一致"""
+        t = self._current()
+        if not t:
+            return
+        text = t.text
+        try:
+            first = int(text.index("sel.first").split(".")[0])
+            last = int(text.index("sel.last").split(".")[0])
+            # 选区正好停在行首时，那一行其实没被选中
+            if first != last and text.index("sel.last").split(".")[1] == "0":
+                last -= 1
+        except tk.TclError:
+            first = last = int(text.index("insert").split(".")[0])
+        lines = [text.get(f"{i}.0", f"{i}.end") for i in range(first, last + 1)]
+        new = toggle_comment_lines(lines)
+        if new == lines:
+            return
+        text.delete(f"{first}.0", f"{last}.end")
+        text.insert(f"{first}.0", "\n".join(new))
+        self.highlight(t)
+        self._renumber(t)
+        self._update_pos(t)
+
     def _mark_title(self):
         t = self._current()
         self.root.title("Jolt Studio" + (f" — {os.path.basename(t.path)}" if t and t.path else ""))
@@ -997,11 +1057,13 @@ class Studio:
                     prompt = (
                         "用 Jolt 语言写代码实现下面的需求，只输出代码本身，不要解释、"
                         "不要代码围栏。\n"
-                        "语法：声明 int/string/bool/list[T] 名 = 值；减法写 --；"
-                        "if/for/while 都不要 while；函数有 len split join sort slice "
-                        "num str sum count index replace upper lower trim exists read "
-                        "input input_all；AI 调用 sc - \"描述\" 素材 -> 类型 变量；"
-                        "输出 put - 值 to screen；区间 a..b 是闭区间；索引从 1 开始。\n"
+                        "每段关键逻辑前面写一行注释，注释必须用 // 开头——"
+                        "Jolt 只有 // 这一种注释，没有 #，也没有 /* */。\n"
+                        "语法：声明 int/string/bool/list[T] 名 = 值；"
+                        "减法必须写 --（单横线是参数分隔符）；没有 while，"
+                        "循环只有 for（for i in 1..n 是闭区间）和 if；索引从 1 开始。\n"
+                        "内建函数（只能从这里挑）：" + " ".join(sorted(BUILTINS)) + "。\n"
+                        "AI 调用 sc - \"描述\" 素材 -> 类型 变量；输出 put - 值 to screen。\n"
                         "需求：" + want
                     )
                     code = p.complete(prompt) or ""

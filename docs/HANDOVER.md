@@ -76,7 +76,7 @@ tools/           体检、对拍、打包、发布上传
 | `act`（点击/输入/按键/等待/AI 规划） | ✅ |
 | `open`（打开文件或网址）、`args/opt/has_arg` 命令行参数 | ✅ |
 | 生成 HTML 报表（`esc/tag/tagc`） | ✅ |
-| Studio：文件树、多标签、帮写、提醒台、图片预览、另存为 | ✅ |
+| Studio：文件树、多标签、帮写、Ctrl+/ 注释切换、提醒台、图片预览、另存为 | ✅ |
 | 单文件 exe + 安装脚本 | ✅ |
 | 编译器：数字、循环、列表、字符串、排序（30 倍） | ✅ |
 | 编译器：`abs` `sqrt` `round` `floor` `ceil`（原生机器码） | ✅ |
@@ -261,8 +261,10 @@ python tools\upload_release.py      # 发版（改顶部常量）
 ## 九、工作方式约定
 
 - **省 token 优先**：能一次做的别分三次；改文档留到发版时统一做
-- **加内建 = 改三处**：`apply_builtin`（源码）、`tools/gen_builtins.py` 的 `CATALOG`（说明）、
-  `词典/中文词典.md`（中文名 + 例子）。漏哪一处 `run_tests.py` 都会 FAIL
+- **加内建 = 改五处**：`apply_builtin`（源码）、`tools/gen_builtins.py` 的 `CATALOG`（说明）、
+  `词典/中文词典.md`（中文名 + 例子）、`jolt_studio.py` 的 `BUILTINS`（Studio 高亮）、
+  `editors/vscode/syntaxes/jolt.tmLanguage.json`（VSCode 高亮）。
+  后四处都有自动核对：`tools/gen_builtins.py --check`（`run_tests.py` 已内置）会逐个点名缺哪个
 - **网络断了直接停**，不要反复重试
 - **推送前先看 `git status`**，exe 和 `安装包/下载/` 不进仓库
 - 提交信息用英文短句，正文说清「为什么」
