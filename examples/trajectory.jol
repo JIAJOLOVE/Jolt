@@ -1,0 +1,86 @@
+// 竹筅击拂轨迹：算出一串轨迹点，再顺手生成一段能直接播放的 SVG 动画
+//
+//     jolt examples\trajectory.jol          # 屏幕出 32 行 JSON，并写出 trajectory.svg
+//
+// 用到的写法：list[map]、map 字面量（键要加引号）、+= 追加、-- 减法
+//
+// 画布 240x160，茶碗中心 (120, 80)
+
+list[map] points = []
+
+// 起点：筅头悬在茶汤中心上方
+map start = {"x": 120, "y": 72, "t": 0}
+points += start
+
+// 第一阶段：下压入水，筅头只在原地微颤（t = 1..10）
+// x 在 118~120 之间抖 2px，y 从 73 慢慢沉到 82
+for i in 1..10 {
+    map p = {"x": 118 + i % 3, "y": 72 + i, "t": i}
+    points += p
+}
+
+// 第二阶段：横扫竖击，在碗面两端折返（t = 11..30）
+// x 在 100~140 之间来回扫，y 跟着手腕起伏 80 / 84 / 88
+int x = 100
+int dir = 1
+for i in 1..20 {
+    if dir == 1 {
+        x = x + 10
+        if x >= 140 { dir = 0 }
+    } else {
+        x = x -- 10
+        if x <= 100 { dir = 1 }
+    }
+    map p = {"x": x, "y": 80 + i % 3 * 4, "t": 10 + i}
+    points += p
+}
+
+// 终点：收筅，茶沫散开（t 接着走，不和第 30 个点撞车）
+map last = {"x": 120, "y": 82, "t": 31}
+points += last
+
+// 一行一个点，直接贴进关键帧
+for p in points {
+    put - "{\"x\": " + str(p["x"]) + ", \"y\": " + str(p["y"]) + ", \"t\": " + str(p["t"]) + "}," to screen
+}
+put - "共 " + str(len(points)) + " 个点" to screen
+
+// ---- 生成 SVG 动画 ----
+// 属性一律用单引号：Jolt 的字符串就是双引号，这样免去转义
+
+string path = ""
+string trail = ""
+for p in points {
+    string xy = str(p["x"]) + "," + str(p["y"])
+    if path == "" {
+        path = "M" + xy
+    } else {
+        path = path + " L" + xy
+    }
+    trail = trail + str(p["x"]) + "," + str(p["y"]) + " "
+}
+
+string svg = "<svg xmlns='http://www.w3.org/2000/svg' width='480' height='320' viewBox='0 0 240 160'>"
+svg += "<rect width='240' height='160' fill='#faf8f4'/>"
+svg += "<circle cx='120' cy='80' r='38' fill='none' stroke='#d6cdbe' stroke-width='2'/>"
+svg += "<circle cx='120' cy='80' r='31' fill='none' stroke='#e8e2d7' stroke-width='1'/>"
+svg += "<polyline fill='none' stroke='#4db6ac' stroke-opacity='0.25' stroke-width='1' points='" + trail + "'/>"
+
+// 筅头本体
+svg += "<circle r='4' fill='#3aa79b'>"
+svg += "<animateMotion dur='3.1s' repeatCount='indefinite' path='" + path + "'/>"
+svg += "</circle>"
+
+// 拖尾：同一条路径，依次晚 0.12 秒，越靠后越小越淡
+for k in 1..6 {
+    string rad = str(3.5 -- k * 0.5)
+    string op = str(0.75 -- k * 0.1)
+    string begin = str(k * 0.12) + "s"
+    svg += "<circle r='" + rad + "' fill='#4db6ac' opacity='" + op + "'>"
+    svg += "<animateMotion dur='3.1s' begin='" + begin + "' repeatCount='indefinite' path='" + path + "'/>"
+    svg += "</circle>"
+}
+svg += "</svg>"
+
+put - svg path: "trajectory.svg"
+put - "已写出 trajectory.svg，双击用浏览器打开就能看到筅头动起来" to screen

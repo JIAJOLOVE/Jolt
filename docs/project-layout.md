@@ -49,6 +49,7 @@
 | `report.jol` | 完整场景：挂载目录 → AI 分析 → 写报告 |
 | `bubble.jol` | 冒泡排序，演示列表和循环 |
 | `multiplication_table.jol` | 九九乘法表，演示嵌套循环和 `join` |
+| `trajectory.jol` | 茶筅击拂轨迹：`list[map]` + 拼字符串，顺带写出一个能播放的 SVG 动画 |
 | `algo/` | 五道算法题（见下） |
 
 `algo/` 里的五道题同时是性能基准：

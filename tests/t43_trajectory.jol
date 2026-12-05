@@ -1,0 +1,35 @@
+// 轨迹点计算：list[map] + map 字面量 + += + -- + 整数除法
+// 完整版（还会生成 SVG 动画）见 examples/trajectory.jol，这里只验算数
+
+list[map] points = []
+
+map start = {"x": 120, "y": 72, "t": 0}
+points += start
+
+for i in 1..10 {
+    map p = {"x": 118 + i % 3, "y": 72 + i, "t": i}
+    points += p
+}
+
+int x = 100
+int dir = 1
+for i in 1..20 {
+    if dir == 1 {
+        x = x + 10
+        if x >= 140 { dir = 0 }
+    } else {
+        x = x -- 10
+        if x <= 100 { dir = 1 }
+    }
+    map p = {"x": x, "y": 80 + i % 3 * 4, "t": 10 + i}
+    points += p
+}
+
+map last = {"x": 120, "y": 82, "t": 31}
+points += last
+
+for p in points {
+    put - "{\"x\": " + str(p["x"]) + ", \"y\": " + str(p["y"]) + ", \"t\": " + str(p["t"]) + "}," to screen
+}
+put - "共 " + str(len(points)) + " 个点" to screen
+put - "首点 t=" + str(points[1]["t"]) + " 末点 t=" + str(points[32]["t"]) to screen

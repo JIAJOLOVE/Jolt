@@ -12,6 +12,9 @@ dist/
 tests/_*.txt
 _fa.txt
 _fb.txt
+
+# 例子跑出来的动画（examples/trajectory.jol 生成）
+examples/trajectory.svg
 examples/report.txt
 # draw 每跑一次就多一张编号图（jolt-1.png 起往后都是产物）
 assets/jolt-*.png

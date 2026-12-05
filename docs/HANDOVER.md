@@ -11,7 +11,7 @@
 > `ssh.github.com:443`，走 SSH 稳定。别随手改回 https，改回去大概率推不动。
 > `api.github.com` 一直通，所以发版的 API 上传不受影响。
 >
-> `python tests\run_tests.py` → **30/30 + 文档检查**，`check_jit` → **23/23**，`check_studio` → 通过。
+> `python tests\run_tests.py` → **31/31 + 文档检查**，`check_jit` → **23/23**，`check_studio` → 通过。
 > **下一个是阶段 4：让一个人真的用它**（功能够了，缺真实反馈）。
 >
 > 几处**故意保留**的差异，别当 bug 去修：
@@ -59,7 +59,7 @@ lib/agent/       动作头文件（花 token、动键鼠）
 examples/apps/   真实应用：摘要器、周报、重绘、学
 词典/中文词典.md  按「想干什么」查
 docs/            两个后端、速查、发布说明
-tests/           30 个用例 + run_tests.py
+tests/           31 个用例 + run_tests.py
 tools/           体检、对拍、内建表导出、组装安装包
 packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安装.cmd / 示例.jol）
 安装包/           安装说明（进仓库）+ 下载/（产物，不进仓库，由 tools\make_installer.py 生成）
@@ -289,7 +289,7 @@ packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安�
 ## 八、常用命令
 
 ```powershell
-python tests\run_tests.py          # 30 个用例 + 文档是否落后
+python tests\run_tests.py          # 31 个用例 + 文档是否落后
 python tools\check_jit.py          # 23 个解释器/编译器对拍
 python tools\health.py             # 全量体检
 python tools\gen_builtins.py       # 重新生成词典里的内建函数表
