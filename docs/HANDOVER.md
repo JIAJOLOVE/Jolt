@@ -148,6 +148,13 @@ packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安�
     下次组装就被覆盖，别人 clone 也看不到。**安装脚本的源文件在 `packaging/`**，
     改完跑 `python tools\make_installer.py` 重新生成 `下载/` 和 zip。
     顺带：`install.ps1` 原来没带 BOM（里面全是中文），PowerShell 5.1 会按 GBK 读成乱码，已经补上。
+25. **PyInstaller 会复用 `build/pyi` 缓存，可能根本没重编**：源码改完之后它 0.6 秒就打印
+    `Build complete!`，产物还是旧的（更糟的是源码当时有语法错，那个"成功"的包其实是坏的，
+    我差点就这么装到机器上）。规矩：**看耗时**（正常 15 秒左右、0.6 秒就是没编）+
+    打包前先 `python -X utf8 -c "import py_compile; py_compile.compile('jolt_studio.py', doraise=True)"`，
+    打完必须 `dist\Jolt.exe tests\t01_hello.jol` 冒烟一次。
+    方法不对时删 `build\pyi` 和 `dist\Jolt.exe` 强制重编。
+    另外 `tools\make_installer.py` 会拦「exe 比源码旧」，这次就是它先叫的。
 
 ---
 
