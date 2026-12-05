@@ -260,6 +260,10 @@ def type_hint(typ):
     }.get(typ, "结果")
 
 
+# 提示词模板版本：改了 build_prompt / build_batch_prompt 的结构就 +1，
+# 否则旧缓存会把新模板的效果盖住（缓存键只含素材+描述符+模型）。
+PROMPT_VERSION = 2
+
 def build_prompt(desc, materials, typ):
     parts = [desc or "处理素材"]
     for kind, text in materials:
@@ -293,18 +297,31 @@ def _strip_fence(text):
     return text
 
 
+_CN_NUM = {"一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+           "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+
+_TRUE_PREFIX = ("是", "对", "真", "有", "可以", "能", "需要", "true", "yes", "1")
+_FALSE_PREFIX = ("否", "不", "错", "假", "无", "没", "false", "no", "0")
+
+
 def parse_reply(raw, typ):
     """从模型回复里取出值并校验；尽量宽容，但绝不放行错类型"""
     text = _strip_fence(raw)
 
     if isinstance(typ, tuple) and typ[0] == "enum":
         vals = typ[1]
-        m = re.search(r"\d+", text)
+        # "2" / "第二个" / "二" / "第 3 个" 都算
+        m = re.search(r"第?\s*(\d+)", text) or re.search(r"第\s*([一二两三四五六七八九十])", text)
         if m:
-            i = int(m.group())
+            g = m.group(1)
+            i = int(g) if g.isdigit() else _CN_NUM.get(g, 0)
             if 1 <= i <= len(vals):
                 return vals[i - 1]
-            raise ValueError(f"编号 {i} 超出 1..{len(vals)}")
+        m = re.search(r"([一二两三四五六七八九十])", text)
+        if m:
+            i = _CN_NUM[m.group(1)]
+            if 1 <= i <= len(vals):
+                return vals[i - 1]
         for v in vals:
             if v in text:
                 return v
@@ -335,12 +352,19 @@ def parse_reply(raw, typ):
         return [coerce(v, typ[1]) for v in obj]
 
     if typ == "bool":
-        t = text.lower().strip()
+        # 中文模型常答「是的。」「不是」「可以」「有帮助」，只认 0/1 会白白多调一次
+        t = text.strip().strip("。.!！？?…~ ").lower()
         if t in ("1", "true", "yes", "是", "对"):
             return True
         if t in ("0", "false", "no", "否", "错"):
             return False
-        m = re.match(r"^([01])\b", t)
+        for p in _TRUE_PREFIX:
+            if t.startswith(p):
+                return True
+        for p in _FALSE_PREFIX:
+            if t.startswith(p):
+                return False
+        m = re.match(r"^([01])", t)
         if m:
             return m.group(1) == "1"
         raise ValueError(f"期望 0 或 1，得到 {text[:40]!r}")

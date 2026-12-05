@@ -33,13 +33,32 @@ CACHE_DIR = None    # 由 main() 按脚本所在目录设置
 DRY = False         # --dry-run：只报计划，不调模型
 SCRIPT_PATH = ""
 SCRIPT_ARGS = []    # 传给脚本的参数（脚本路径之后的部分）
-DRY_STATS = {"calls": 0, "cached": 0, "chars": 0, "items": 0}
+DRY_STATS = {"calls": 0, "cached": 0, "chars": 0, "items": 0, "tokens": 0}
+
+
+def est_tokens(text):
+    """按字符类型粗估 token——中文和英文不能共用一个系数。
+
+    实测（qwen3:8b / Qwen 分词器）：
+        203 个汉字 ≈ 145 token（0.71/字）
+        312 个英文词符 ≈ 67 token（0.21/字 ≈ 1/4.8）
+    旧的 chars // 2 对中文低估 30%，对英文高估一倍多。
+    """
+    cjk = 0
+    for ch in text:
+        o = ord(ch)
+        if (0x4E00 <= o <= 0x9FFF or 0x3400 <= o <= 0x4DBF
+                or 0x3000 <= o <= 0x303F or 0xFF00 <= o <= 0xFFEF):
+            cjk += 1
+    other = len(text) - cjk
+    return int(round(cjk * 0.72 + other / 4.8))
+
 
 
 def _cache_key(desc, materials, typ, role, model_tag=""):
     """同一份素材 + 同一句描述符 + 同一个模型 = 同一个键"""
     payload = json.dumps({
-        "v": 1,
+        "v": jolt_ai.PROMPT_VERSION,
         "model": model_tag or PROVIDER.model,
         "desc": desc or "",
         "materials": [[k or "", t] for k, t in materials],
@@ -1353,11 +1372,13 @@ def run_sc_each(desc, items, typ, role, line, model=None):
 
     if DRY:
         chars = sum(len(t) for _, t in items)
+        est = est_tokens("".join(t for _, t in items))
         DRY_STATS["calls"] += 1
         DRY_STATS["items"] += n
         DRY_STATS["chars"] += chars
+        DRY_STATS["tokens"] += est
         print(f"  each {desc or '(无描述符)'}   {n} 份  素材 {chars} 字   "
-              f"约 {chars // 2} token   → 一次调用")
+              f"约 {est} token   → 一次调用")
         return [jolt_ai.mock_value(elem, desc) for _ in range(n)]
 
     key = _cache_key(desc, items, ("batch", elem), role, provider.model)
@@ -1499,18 +1520,21 @@ def run_sc(desc, materials, typ, role, line, model=None, fresh=False):
     key = _cache_key(desc, materials, typ, role, provider.model)
 
     chars = sum(len(t) for _, t in materials)
+    mat_text = "".join(t for _, t in materials)
+    est = est_tokens(mat_text)
     if chars >= 8000:
-        print(f"jolt: W: 素材 {chars} 字，这次调用大约 {chars // 2} token", file=sys.stderr)
+        print(f"jolt: W: 素材 {chars} 字，这次调用大约 {est} token", file=sys.stderr)
 
     if DRY:
         hit_value, hit = _cache_get(key, typ)
         DRY_STATS["calls"] += 1
         DRY_STATS["chars"] += chars
+        DRY_STATS["tokens"] += est
         if hit:
             DRY_STATS["cached"] += 1
         tag = "已缓存" if hit else "将调用"
         shown = desc or "(无描述符)"
-        print(f"  sc   {shown}   素材 {chars} 字   约 {chars // 2} token   → {tag}")
+        print(f"  sc   {shown}   素材 {chars} 字   约 {est} token   → {tag}")
         return hit_value if hit else jolt_ai.mock_value(typ, desc)
     hit_value, hit = _cache_get(key, typ)
     if hit:
@@ -2983,7 +3007,7 @@ def main(argv):
             real = c - hit
             print()
             print(f"合计 {c} 次 AI 调用：{real} 次将真的发出，{hit} 次命中缓存")
-            print(f"素材 {DRY_STATS['chars']} 字，粗估 {DRY_STATS['chars'] // 2} token")
+            print(f"素材 {DRY_STATS['chars']} 字，粗估 {DRY_STATS['tokens']} token")
             if DRY_STATS["items"]:
                 print(f"其中 each 合并 {DRY_STATS['items']} 份素材")
         return 0
