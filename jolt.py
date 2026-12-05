@@ -1403,6 +1403,20 @@ def run_look(path, typ, line):
                               "ms": (time.time() - t0) * 1000.0})
 
 
+def _provider_for(model, line):
+    """按模型别名取 Provider。
+
+    配置里没有这个名字时要给可读的 JoltError——以前 RuntimeError 会直接冒成
+    Python Traceback，CI 上就是这么挂的（本机碰巧配了那两个模型，所以看不出来）。
+    """
+    if not model:
+        return PROVIDER
+    try:
+        return jolt_ai.Provider(model)
+    except RuntimeError as ex:
+        raise JoltError("E0902", str(ex), line) from None
+
+
 def run_sc_each(desc, items, typ, role, line, model=None):
     """一次请求处理多份素材，返回等长列表"""
     n = len(items)
@@ -1410,7 +1424,7 @@ def run_sc_each(desc, items, typ, role, line, model=None):
         return []
     elem = typ[1] if isinstance(typ, tuple) else "string"
     list_typ = ("list", elem)
-    provider = jolt_ai.Provider(model) if model else PROVIDER
+    provider = _provider_for(model, line)
 
     if DRY:
         chars = sum(len(t) for _, t in items)
@@ -1558,7 +1572,7 @@ def run_look(path, typ, line):
 
 def run_sc(desc, materials, typ, role, line, model=None, fresh=False):
     """查缓存 → 调用模型 → 写缓存；输出不合法就带着原因重试一次"""
-    provider = jolt_ai.Provider(model) if model else PROVIDER
+    provider = _provider_for(model, line)
     key = _cache_key(desc, materials, typ, role, provider.model)
 
     chars = sum(len(t) for _, t in materials)

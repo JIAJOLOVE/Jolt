@@ -161,6 +161,20 @@ packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安�
     打完必须 `dist\Jolt.exe tests\t01_hello.jol` 冒烟一次。
     方法不对时删 `build\pyi` 和 `dist\Jolt.exe` 强制重编。
     另外 `tools\make_installer.py` 会拦「exe 比源码旧」，这次就是它先叫的。
+26. **本机配置会把 CI 问题藏住**：CI 是空环境（没有 `~/.jolt/config.json`），本机有配置。
+    v0.0.5 就是这么一个 bug 挂的：`sc @别名` 指向不存在的配置时抛 `RuntimeError`，
+    本机碰巧配了那两个模型所以一直绿，CI 一上去就 Traceback。
+    规矩：**改了 `sc` / 模型配置 / 测试用例，先模拟空环境跑一遍 CI 的五步**：
+
+    ```powershell
+    $env:USERPROFILE = "$env:TEMP\emptyhome"; mkdir $env:USERPROFILE -Force
+    Remove-Item Env:\JOLT_API_KEY,Env:\JOLT_MOCK -ErrorAction SilentlyContinue
+    python tests\run_tests.py; python tools\check_jit.py
+    python tools\check_ai_parse.py; python jolt.py playground.jol
+    ```
+
+    现在 `JOLT_MOCK=1` 时不再要求别名指向的配置存在（离线本来不调模型），
+    非 mock 时缺配置给的是可读的 `E0902`，不是 Traceback。
 
 ---
 

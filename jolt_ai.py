@@ -119,11 +119,18 @@ def load_config():
 
 class Provider:
     def __init__(self, profile=None):
+        self.force_mock = os.environ.get("JOLT_MOCK") == "1"
         if profile:
             profiles, _ = load_profiles()
             base_cfg = dict(profiles.get(profile, {}))
             if not base_cfg:
-                raise RuntimeError(f'没有名为 {profile} 的模型配置，用 jolt setup 添加')
+                if self.force_mock:
+                    # 离线模式不会真的调模型，别名指向的配置存不存在无关紧要。
+                    # 这样测试和 --dry-run 不受本机配置影响（CI 上没有配置文件）。
+                    base_cfg = {}
+                else:
+                    raise RuntimeError(
+                        f'没有名为 {profile} 的模型配置，用 jolt setup 添加')
             cfg = base_cfg
         else:
             cfg = load_config()
@@ -131,7 +138,6 @@ class Provider:
         self.base = (cfg.get("base_url") or "https://api.openai.com/v1").rstrip("/")
         self.key = (cfg.get("api_key") or "").strip()
         self.model = cfg.get("model") or "gpt-4o-mini"
-        self.force_mock = os.environ.get("JOLT_MOCK") == "1"
         self.offline = self.force_mock or not self.key
 
     def describe(self):
