@@ -2,14 +2,12 @@
 
 给接手的人（或下一个对话）。看完这一页，就能接着干。
 
-> **最后更新：2026-12-05 22:05。当前状态：**
-> 版本 **0.0.5**（发版说明 `.github/release-v0.0.5.md`）。`VERSION`、README、扩展 `package.json`、
-> `tools/upload_release.py` 的 TAG/ASSETS 都已对齐；exe / vsix / 安装包 zip 都已打好，
-> `安装包/下载/` 里是 `Jolt-v0.0.5-win64.zip`，装好的 exe 自报 `Jolt 0.0.5`。
+> **最后更新：2026-12-05 22:20。当前状态：**
+> **0.0.5 已发布**：https://github.com/JIAJOLOVE/Jolt/releases/tag/v0.0.5
+> （tag 指 `1fd033c`；zip 30.3 MB、vsix 及其 zip 共三个附件，draft=false）
 > `python tests\run_tests.py` → **30/30 + 文档检查**，`check_jit` → **23/23**，`check_studio` → 通过。
 >
-> **只剩「推上去」这一步**（要网络和 git 凭据）：`git push` → 打 tag → `python tools\upload_release.py`。
-> 再往后是阶段 4：让一个人真的用它（功能够了，缺真实反馈）。
+> **下一个是阶段 4：让一个人真的用它**（功能够了，缺真实反馈）。
 > 编译器侧没有待办批次了：`exists` 已定不做（碰文件系统）。
 >
 > 几处**故意保留**的差异，别当 bug 去修：
