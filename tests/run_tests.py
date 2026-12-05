@@ -88,6 +88,13 @@ CASES = [
     )),
     ("t38_fresh.jol", "[mock]" + chr(10) + "[mock]" + chr(10)),
     ("t37_alias.jol", "词：\n情感：positive\n"),
+    ("t41_minmax.jol", """1
+3
+2
+5
+2.0
+0.0
+"""),
     ("t39_math.jol", (
         "3\n-4\n4\n-3\n3\n-3\n2\n-2\n"
         "7\n7\n7\n"

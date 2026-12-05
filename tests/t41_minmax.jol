@@ -1,0 +1,6 @@
+put - str(min([3,1,2])) to screen
+put - str(max([3,1,2])) to screen
+put - str(min(5, 2)) to screen
+put - str(max(5, 2)) to screen
+put - str(avg([1,2,3])) to screen
+put - str(avg([])) to screen
