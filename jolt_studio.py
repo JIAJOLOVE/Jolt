@@ -126,6 +126,13 @@ SKIP_DIRS = {".git", ".jol-cache", "__pycache__", "dist", "node_modules",
              ".vscode", ".github"}
 
 
+def icon_path():
+    """窗口和任务栏图标：开发时在 assets/，打包后在 _MEIPASS/assets/"""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(base, "assets", "jolt.ico")
+    return path if os.path.exists(path) else None
+
+
 def enable_dpi():
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
@@ -267,6 +274,12 @@ class Studio:
         self.root.minsize(900, 560)
         self.root.configure(bg=BG)
         dark_title(self.root.winfo_id())
+        ico = icon_path()
+        if ico:
+            try:
+                self.root.iconbitmap(ico)      # 不然任务栏是 tk 默认的羽毛
+            except tk.TclError:
+                pass
 
         self.ui = self._pick("Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI")
         self.mono = self._pick("Cascadia Mono", "Consolas", "Courier New")

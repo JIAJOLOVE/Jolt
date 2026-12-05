@@ -25,3 +25,6 @@ haha.jol
 安装包/下载/
 build/
 安装包.zip
+
+# 图标预览图（tools/make_icon.py 生成，只看不入库）
+assets/_preview.png

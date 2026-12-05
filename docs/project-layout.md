@@ -124,6 +124,7 @@ python tests\run_tests.py
 | `gen_builtins.py` | 从 `jolt.py` 导出内建函数表，重写 `docs/reference.md`；`--check` 还核对中文词典和两处高亮名单 | 加内建后 |
 | `check_studio.py` | Studio 编辑逻辑回归（缩进/注释/自动缩进）+ 方法名静态核对 | 改 Studio 编辑逻辑后 |
 | `make_installer.py` | 把 `packaging/` + `dist/Jolt.exe` 组装成 `安装包/下载/` 和 zip | 发版时 |
+| `make_icon.py` | 画图标（O 里一道闪电），每个尺寸单独调笔画，出 ico/png 和对比图 | 改图标时 |
 | `check_bottles.py` | 瓶子题对拍（随机小数据） | 改 `map` 后 |
 | `check_algo2.py` | 宝石 / 子序列对拍 | 改 `sort`/位运算后 |
 

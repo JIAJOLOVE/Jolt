@@ -107,6 +107,14 @@ def run_gui():
     root.minsize(680, 420)
     root.configure(bg=BG)
     dark_title(root.winfo_id())
+    ico = os.path.join(getattr(sys, "_MEIPASS",
+                               os.path.dirname(os.path.abspath(__file__))),
+                       "assets", "jolt.ico")
+    if os.path.exists(ico):
+        try:
+            root.iconbitmap(ico)
+        except tk.TclError:
+            pass
 
     fams = set(tkfont.families(root))
     ui = next((f for f in ("Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI")
