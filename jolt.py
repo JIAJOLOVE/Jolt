@@ -20,10 +20,52 @@ import re
 import json
 import time
 import math
+import ctypes
 import hashlib
 import fnmatch
 
 import jolt_ai
+
+
+def hide_own_console():
+    """双击启动 GUI 时把控制台藏掉；从终端启动就原样留着——那是用户自己的窗口。
+
+    判据：控制台里的进程**清一色都是自己这个可执行文件**，说明这个控制台是 Explorer
+    新建给我们的。只要里面混着 cmd / powershell 之类的壳，就是用户的终端，不能动。
+
+    为什么不能只看「进程数 == 1」：onefile 打包的 exe 是父子两个进程共享同一个控制台，
+    所以双击启动时数是 2，恰好和「挂在 cmd 上」撞车。比 exe 文件名才分得开。
+    非 Windows、取不到信息、调用失败，都静默跳过——这只是观感优化，不能影响启动。
+    """
+    if os.name != "nt":
+        return
+    try:
+        k32 = ctypes.windll.kernel32
+        buf = (ctypes.c_uint * 64)()
+        n = k32.GetConsoleProcessList(buf, 64)
+        if n <= 0:
+            return
+        me = os.path.basename(sys.executable).lower()
+        names = []
+        for i in range(n):
+            h = k32.OpenProcess(0x1000, False, buf[i])      # QUERY_LIMITED_INFORMATION
+            if not h:
+                names.append(None)
+                continue
+            try:
+                size = ctypes.c_ulong(1024)
+                path = ctypes.create_unicode_buffer(1024)
+                ok = k32.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size))
+                names.append(os.path.basename(path.value).lower() if ok else None)
+            finally:
+                k32.CloseHandle(h)
+        if not names or any(nm != me for nm in names):
+            return
+        hwnd = k32.GetConsoleWindow()
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(hwnd, 0)        # SW_HIDE
+    except Exception:
+        pass
 
 MODEL_ALIASES = {}
 PROVIDER = jolt_ai.Provider()

@@ -23,4 +23,12 @@ if not defined PYEXE (
     exit /b 1
 )
 
+rem 优先 pythonw：GUI 不该带一个黑窗口。找不到就退回 python，
+rem Studio 自己也会把控制台藏起来（jolt.hide_own_console）
+if /i "%PYEXE%"=="py" (
+    where pyw >nul 2>nul && set "PYEXE=pyw"
+) else (
+    for %%I in ("%PYEXE%") do if exist "%%~dpIpythonw.exe" set "PYEXE=%%~dpIpythonw.exe"
+)
+
 start "" %PYEXE% "%HERE%jolt_studio.py" %*

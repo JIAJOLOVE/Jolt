@@ -78,6 +78,7 @@ tools/           体检、对拍、打包、发布上传
 | 生成 HTML 报表（`esc/tag/tagc`） | ✅ |
 | Studio：文件树、多标签、帮写（出 `//` 注释）、提醒台、图片预览、另存为 | ✅ |
 | Studio 编辑手感：Ctrl+/ 注释、Tab/Shift+Tab 缩进、Enter 自动缩进、Ctrl+D 复制行、Ctrl+Shift+K 删行、Ctrl+G 跳行、Ctrl+F 查找、Ctrl+± 字号 | ✅ 工具 →「快捷键一览」有全表 |
+| GUI 启动不弹控制台（双击 exe / 桌面快捷方式） | ✅ 见坑 23；从终端启动不受影响 |
 | 单文件 exe + 安装脚本 | ✅ |
 | 编译器：数字、循环、列表、字符串、排序（30 倍） | ✅ |
 | 编译器：`abs` `sqrt` `round` `floor` `ceil`（原生机器码） | ✅ |
@@ -135,6 +136,13 @@ tools/           体检、对拍、打包、发布上传
     批次 2 在这里翻过车：写成 `0x39` 后编译出来的循环一次都不进，
     症状是 `min([3,1,2])` 返回 `3`（第一个元素）、`avg([1,2,3])` 返回 `0.333`，
     **不崩、不报错，只给错值**。写新比较前先确认方向，或者直接用现成的 `cmp_rax_rbx` 之类。
+23. **exe 是 console 子系统，双击必然先开一个黑窗**（`build/Jolt.spec` 里 `console=True`）。
+    **别为了美观改成 `--windowed`**：那样从 cmd 跑 `Jolt 脚本.jol` 输出就没地方去了。
+    现在的做法是两头堵：`jolt.hide_own_console()` 在 Studio / 模型配置 / exe 双击时把控制台藏掉，
+    判据是 `GetConsoleProcessList` 只返回 1（控制台是 Explorer 新建的；从终端启动会返回 ≥2，不动用户的窗口）；
+    快捷方式在 `install.ps1` 里设成 `WindowStyle = 7`（最小化启动），连闪都不闪。
+    开发用的 `jolt-studio.cmd` / `jolt-setup.cmd` 优先调 `pythonw`。
+    **改了这几处要重打包才生效**——装好的 exe 不会自己变。
 
 ---
 

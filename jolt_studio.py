@@ -1384,6 +1384,7 @@ def main(argv):
     if tk is None:
         print("这个 Python 没带 tkinter，无法启动工作室。", file=sys.stderr)
         return 2
+    jolt.hide_own_console()
     enable_dpi()
     Studio(argv[0] if argv else None).root.mainloop()
     return 0

@@ -24,6 +24,11 @@ def main(argv):
         sys.path.insert(0, base)
 
     args = list(argv)
+    # GUI 入口不要那个黑窗口：先把控制台藏了（从终端启动时它不会动，见 hide_own_console）
+    if not args or args[0] in ("studio", "setup"):
+        import jolt
+        jolt.hide_own_console()
+
     if args:
         cmd = args[0]
         if cmd == "studio":

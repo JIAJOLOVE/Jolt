@@ -279,6 +279,8 @@ def run_gui():
 def main(argv):
     if "--cli" in argv or "-c" in argv:
         return run_cli()
+    import jolt
+    jolt.hide_own_console()
     enable_dpi()
     return run_gui()
 

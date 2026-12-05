@@ -23,5 +23,11 @@ if not defined PYEXE (
     exit /b 1
 )
 
-%PYEXE% "%HERE%jolt_setup.py" %*
-if errorlevel 1 pause
+rem 配置窗口也是 GUI，同样不要黑窗口
+if /i "%PYEXE%"=="py" (
+    where pyw >nul 2>nul && set "PYEXE=pyw"
+) else (
+    for %%I in ("%PYEXE%") do if exist "%%~dpIpythonw.exe" set "PYEXE=%%~dpIpythonw.exe"
+)
+
+start "" %PYEXE% "%HERE%jolt_setup.py" %*
