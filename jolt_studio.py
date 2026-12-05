@@ -54,6 +54,41 @@ BUILTINS = {"abs", "args", "avg", "ceil", "count", "endswith", "esc", "exists",
             "values"}
 
 COMMENT = "//"
+INDENT = "    "
+
+
+def indent_lines(lines):
+    """Tab：非空行整体缩进一级，空行不碰（VSCode 也这样）"""
+    return [INDENT + s if s.strip() else s for s in lines]
+
+
+def dedent_lines(lines):
+    """Shift+Tab：去掉行首一级缩进；不够一级就把行首空白清掉"""
+    out = []
+    for s in lines:
+        if s.startswith(INDENT):
+            out.append(s[len(INDENT):])
+        elif s[:1] in (" ", "\t"):
+            out.append(s.lstrip(" \t"))
+        else:
+            out.append(s)
+    return out
+
+
+def auto_indent_width(line):
+    """Enter 之后新行缩进几个空格：跟上这一行；以 { 结尾多一级；本行以 } 开头少一级。
+
+    注释行（// 开头）不参与判断——里面写个 { 不该把下一行推深。
+    """
+    stripped = line.lstrip(" ")
+    indent = len(line) - len(stripped)
+    if stripped.startswith(COMMENT):
+        return indent
+    if stripped.startswith("}"):
+        return max(0, indent - len(INDENT))
+    if stripped.rstrip().endswith("{"):
+        return indent + len(INDENT)
+    return indent
 
 
 def toggle_comment_lines(lines):
@@ -223,6 +258,8 @@ class Studio:
         self.tok_out = 0
         self.started = 0.0
         self.stdin_text = ""
+        self.fsize = 11           # 编辑器字号，Ctrl+加号/减号 调
+        self._find = ""           # 上一次查找的词
 
         self.root = tk.Tk()
         self.root.title("Jolt Studio")
@@ -273,10 +310,10 @@ class Studio:
             b.pack(side="left", padx=(8, 0), pady=7)
             return b
 
-        btn("新建", self.new_file)
-        btn("打开", self.open_file)
+        btn("新建  Ctrl+N", self.new_file)
+        btn("打开  Ctrl+O", self.open_file)
         btn("打开文件夹", self.open_folder)
-        btn("保存", self.save_file)
+        btn("保存  Ctrl+S", self.save_file)
         btn("运行  Ctrl+Enter", self.run_code, accent=True)
         btn("☰", self.toggle_side)
 
@@ -286,7 +323,10 @@ class Studio:
             m.add_command(label="输入（给脚本喂数据）", command=self.edit_input)
             m.add_command(label="AI 帮写", command=self.ai_write)
             m.add_separator()
-            m.add_command(label="另存为", command=self.save_as)
+            m.add_command(label="另存为   Ctrl+Shift+S", command=self.save_as)
+            m.add_command(label="跳转到行   Ctrl+G", command=self.goto_line)
+            m.add_command(label="查找下一个   Ctrl+F", command=self.find_next)
+            m.add_command(label="快捷键一览", command=self.shortcuts)
             m.add_separator()
             m.add_command(label="配置模型", command=self.open_setup)
             m.tk_popup(bar.winfo_rootx() + 8, bar.winfo_rooty() + bar.winfo_height())
@@ -410,6 +450,15 @@ class Studio:
         r.bind("<Control-b>", lambda e: (self.toggle_side(), "break")[1])
         r.bind("<Control-Return>", lambda e: (self.run_code(), "break")[1])
         r.bind("<Control-slash>", lambda e: (self.toggle_comment(), "break")[1])
+        r.bind("<Control-d>", lambda e: (self.duplicate_line(), "break")[1])
+        r.bind("<Control-Shift-K>", lambda e: (self.delete_line(), "break")[1])
+        r.bind("<Control-g>", lambda e: (self.goto_line(), "break")[1])
+        r.bind("<Control-f>", lambda e: (self.find_next(), "break")[1])
+        r.bind("<Control-y>", lambda e: (self.redo(), "break")[1])
+        r.bind("<Control-equal>", lambda e: (self.zoom(1), "break")[1])
+        r.bind("<Control-plus>", lambda e: (self.zoom(1), "break")[1])
+        r.bind("<Control-minus>", lambda e: (self.zoom(-1), "break")[1])
+        r.bind("<Control-Key-0>", lambda e: (self.zoom(0), "break")[1])
 
     # ---------------- 文件树 ----------------
     def _tree_menu(self, evt):
@@ -620,12 +669,12 @@ class Studio:
         wrap.pack(fill="both", expand=True)
 
         numbers = tk.Text(wrap, width=4, bg=BG, fg="#4a4f58", bd=0,
-                          highlightthickness=0, font=(self.mono, 11),
+                          highlightthickness=0, font=(self.mono, self.fsize),
                           padx=4, pady=10, takefocus=0, state="disabled")
         numbers.pack(side="left", fill="y")
 
         text = tk.Text(wrap, bg=BG, fg=FG, insertbackground=ACCENT, bd=0,
-                       highlightthickness=0, wrap="none", font=(self.mono, 11),
+                       highlightthickness=0, wrap="none", font=(self.mono, self.fsize),
                        undo=True, selectbackground=SEL, padx=10, pady=10)
         text.pack(side="left", fill="both", expand=True)
 
@@ -637,12 +686,13 @@ class Studio:
         t = Tab(path, frame, text, numbers)
         for tag, opt in (
                 ("kw", {"foreground": "#c792ea"}),
-                ("verb", {"foreground": ACCENT, "font": (self.mono, 11, "bold")}),
+                ("verb", {"foreground": ACCENT, "font": (self.mono, self.fsize, "bold")}),
                 ("type", {"foreground": "#82aaff"}),
                 ("kind", {"foreground": WARN}),
                 ("builtin", {"foreground": "#a5d6a7"}),
                 ("str", {"foreground": "#c3e88d"}),
-                ("cmt", {"foreground": "#5f6672", "font": (self.mono, 10, "italic")}),
+                ("cmt", {"foreground": "#5f6672",
+                         "font": (self.mono, max(8, self.fsize - 1), "italic")}),
                 ("num", {"foreground": "#f78c6c"})):
             text.tag_configure(tag, **opt)
 
@@ -651,6 +701,10 @@ class Studio:
         text.bind("<<Modified>>", lambda e, tb=t: self._on_modified(tb))
         text.bind("<KeyRelease>", lambda e, tb=t: self._update_pos(tb))
         text.bind("<ButtonRelease-1>", lambda e, tb=t: self._update_pos(tb))
+        # Tab / Shift+Tab / Enter 要在控件自己身上拦，类绑定会先把 Tab 当制表符插进去
+        text.bind("<Tab>", lambda e, tb=t: self._indent_key(tb, False))
+        text.bind("<Shift-Tab>", lambda e, tb=t: self._indent_key(tb, True))
+        text.bind("<Return>", lambda e, tb=t: self._on_enter(tb))
 
         self.nb.add(frame, text=self._tab_label(t))
         self.tabs[path] = t
@@ -730,11 +784,9 @@ class Studio:
         except (tk.TclError, ValueError):
             pass
 
-    def toggle_comment(self):
-        """Ctrl+/：注释或取消注释选中的行；没选中就当前行。和 VSCode 一致"""
-        t = self._current()
-        if not t:
-            return
+    # ---------------- 编辑：行级操作 ----------------
+    def _line_range(self, t):
+        """返回 (Text, 起始行, 结束行)：有选区就按选区，没选区就是当前行"""
         text = t.text
         try:
             first = int(text.index("sel.first").split(".")[0])
@@ -744,15 +796,163 @@ class Studio:
                 last -= 1
         except tk.TclError:
             first = last = int(text.index("insert").split(".")[0])
-        lines = [text.get(f"{i}.0", f"{i}.end") for i in range(first, last + 1)]
-        new = toggle_comment_lines(lines)
-        if new == lines:
-            return
+        return text, first, last
+
+    def _replace_lines(self, t, first, last, new):
+        text = t.text
         text.delete(f"{first}.0", f"{last}.end")
         text.insert(f"{first}.0", "\n".join(new))
         self.highlight(t)
         self._renumber(t)
         self._update_pos(t)
+
+    def toggle_comment(self):
+        """Ctrl+/：注释或取消注释选中的行；没选中就当前行。和 VSCode 一致"""
+        t = self._current()
+        if not t:
+            return
+        text, first, last = self._line_range(t)
+        lines = [text.get(f"{i}.0", f"{i}.end") for i in range(first, last + 1)]
+        new = toggle_comment_lines(lines)
+        if new != lines:
+            self._replace_lines(t, first, last, new)
+
+    def indent_selection(self, outdent=False):
+        """整块缩进 / 反缩进（Tab、Shift+Tab 走这里）"""
+        t = self._current()
+        if not t:
+            return
+        text, first, last = self._line_range(t)
+        lines = [text.get(f"{i}.0", f"{i}.end") for i in range(first, last + 1)]
+        new = dedent_lines(lines) if outdent else indent_lines(lines)
+        if new != lines:
+            self._replace_lines(t, first, last, new)
+
+    def _indent_key(self, t, outdent):
+        """有选区就整块缩进；没选区时 Tab 插一级、Shift+Tab 反缩进当前行"""
+        if outdent or t.text.tag_ranges("sel"):
+            self.indent_selection(outdent)
+        else:
+            t.text.insert("insert", INDENT)
+            self._update_pos(t)
+        return "break"
+
+    def _on_enter(self, t):
+        """Enter 自动缩进：{ 后面多一级，} 开头少一级"""
+        text = t.text
+        if text.tag_ranges("sel"):
+            return None
+        line = text.index("insert").split(".")[0]
+        width = auto_indent_width(text.get(f"{line}.0", f"{line}.end"))
+        text.insert("insert", "\n" + " " * width)
+        text.see("insert")
+        self._update_pos(t)
+        return "break"
+
+    def duplicate_line(self):
+        """Ctrl+D：把选中的行（没选就当前行）复制一份塞到下面"""
+        t = self._current()
+        if not t:
+            return
+        text, first, last = self._line_range(t)
+        lines = [text.get(f"{i}.0", f"{i}.end") for i in range(first, last + 1)]
+        self._replace_lines(t, first, last, lines + lines)
+
+    def delete_line(self):
+        """Ctrl+Shift+K：整行删掉，连带换行一起删，不留空行"""
+        t = self._current()
+        if not t:
+            return
+        text, first, last = self._line_range(t)
+        total = int(text.index("end-1c").split(".")[0])
+        if last < total:
+            text.delete(f"{first}.0", f"{last + 1}.0")
+        else:
+            text.delete(f"{first}.0", f"{last}.end")
+        self.highlight(t)
+        self._renumber(t)
+        self._update_pos(t)
+
+    def redo(self):
+        """Ctrl+Y：重做（Ctrl+Z 撤销是 tkinter Text 自带的）"""
+        t = self._current()
+        if not t:
+            return
+        try:
+            t.text.edit_redo()
+        except tk.TclError:
+            pass
+
+    def goto_line(self):
+        """Ctrl+G：跳到某一行"""
+        t = self._current()
+        if not t:
+            return
+        total = int(t.text.index("end-1c").split(".")[0])
+        n = simpledialog.askinteger("跳到行", f"行号（1 - {total}）：",
+                                    parent=self.root, minvalue=1, maxvalue=total)
+        if not n:
+            return
+        t.text.mark_set("insert", f"{n}.0")
+        t.text.see("insert")
+        t.text.focus_set()
+        self._update_pos(t)
+
+    def find_next(self):
+        """Ctrl+F：查找并选中命中；再按一次从当前位置往下找，到底回到开头"""
+        t = self._current()
+        if not t:
+            return
+        needle = simpledialog.askstring("查找", "查找什么？",
+                                        initialvalue=getattr(self, "_find", ""),
+                                        parent=self.root)
+        if not needle:
+            return
+        self._find = needle
+        text = t.text
+        idx = text.search(needle, "insert", stopindex="end", nocase=True)
+        if not idx:
+            idx = text.search(needle, "1.0", stopindex="end", nocase=True)
+        if not idx:
+            self.lbl_stats.config(text=f"没找到：{needle}")
+            return
+        end = f"{idx}+{len(needle)}c"
+        text.tag_remove("sel", "1.0", "end")
+        text.tag_add("sel", idx, end)
+        text.mark_set("insert", end)
+        text.see(idx)
+        self._update_pos(t)
+
+    def zoom(self, delta):
+        """Ctrl+加号 / Ctrl+减号 调字号，Ctrl+0 还原到 11"""
+        self.fsize = 11 if delta == 0 else max(8, min(22, self.fsize + delta))
+        for t in self.tabs.values():
+            self._apply_font(t)
+
+    def _apply_font(self, t):
+        size = self.fsize
+        t.text.config(font=(self.mono, size))
+        t.numbers.config(font=(self.mono, size))
+        t.text.tag_configure("verb", font=(self.mono, size, "bold"))
+        t.text.tag_configure("cmt", font=(self.mono, max(8, size - 1), "italic"))
+
+    def shortcuts(self):
+        """工具 → 快捷键一览"""
+        messagebox.showinfo("快捷键", "\n".join((
+            "Ctrl+N / Ctrl+O / Ctrl+S   新建 / 打开 / 保存",
+            "Ctrl+Shift+S               另存为",
+            "Ctrl+W                     关闭当前标签",
+            "Ctrl+Enter                 运行",
+            "Ctrl+B                     收起 / 展开左边",
+            "Ctrl+/                     注释 / 取消注释",
+            "Tab / Shift+Tab            缩进 / 反缩进",
+            "Ctrl+D                     复制当前行",
+            "Ctrl+Shift+K               删掉当前行",
+            "Ctrl+G                     跳到某一行",
+            "Ctrl+F                     查找下一个",
+            "Ctrl+Z / Ctrl+Y            撤销 / 重做",
+            "Ctrl+加号 / Ctrl+减号      字号；Ctrl+0 还原",
+        )), parent=self.root)
 
     def _mark_title(self):
         t = self._current()

@@ -76,7 +76,8 @@ tools/           体检、对拍、打包、发布上传
 | `act`（点击/输入/按键/等待/AI 规划） | ✅ |
 | `open`（打开文件或网址）、`args/opt/has_arg` 命令行参数 | ✅ |
 | 生成 HTML 报表（`esc/tag/tagc`） | ✅ |
-| Studio：文件树、多标签、帮写、Ctrl+/ 注释切换、提醒台、图片预览、另存为 | ✅ |
+| Studio：文件树、多标签、帮写（出 `//` 注释）、提醒台、图片预览、另存为 | ✅ |
+| Studio 编辑手感：Ctrl+/ 注释、Tab/Shift+Tab 缩进、Enter 自动缩进、Ctrl+D 复制行、Ctrl+Shift+K 删行、Ctrl+G 跳行、Ctrl+F 查找、Ctrl+± 字号 | ✅ 工具 →「快捷键一览」有全表 |
 | 单文件 exe + 安装脚本 | ✅ |
 | 编译器：数字、循环、列表、字符串、排序（30 倍） | ✅ |
 | 编译器：`abs` `sqrt` `round` `floor` `ceil`（原生机器码） | ✅ |
@@ -249,6 +250,7 @@ python tools\check_jit.py          # 23 个解释器/编译器对拍
 python tools\health.py             # 全量体检
 python tools\gen_builtins.py       # 重新生成词典里的内建函数表
 python tools\gen_builtins.py --check  # 只查文档有没有落后（run_tests 已内置）
+python tools\check_studio.py       # Studio 编辑逻辑（缩进/注释/自动缩进 + 方法名核对）
 jolt 脚本.jol --dry-run             # 先看花多少 token
 jolt config                        # 看模型和来源
 python tools\upload_release.py      # 发版（改顶部常量）
@@ -271,6 +273,9 @@ python tools\upload_release.py      # 发版（改顶部常量）
 - 用户偏好：标识符只用 ASCII（`[a-z][a-z0-9_]*`），关键字不能和格式后缀撞（`wenben` 不用 `text`，`office` 不用 `doc`）
 - 用户偏好：**中英文标点可以混用**（全角、半角、`→` 之类都行）。写文档时就近顺手用，
   **不要为了「统一规范」去改已有的标点**——那是白改，还会把 diff 弄脏
+- **改 Studio 的编辑逻辑**（缩进、注释、自动缩进这类）先抽成模块级纯函数，再跑
+  `python tools\check_studio.py`：那个脚本不开窗口就能验，还会静态核对每个 `self.方法()`
+  调用都真实存在（手滑打错方法名，在界面上要按到那个键才炸）
 
 ---
 
