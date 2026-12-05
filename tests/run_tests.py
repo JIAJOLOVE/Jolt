@@ -214,6 +214,22 @@ def main():
             passed += 1
 
     print(f"\n{passed}/{len(cases)} passed")
+
+    # 文档不许落后于代码：内建函数表是从 jolt.py 导出的，对不上就是忘了重新生成
+    # 只跑单个用例时跳过，免得调试时被文档检查岔开
+    if not filt:
+        doc = subprocess.run(
+            [sys.executable, "-X", "utf8",
+             os.path.join(ROOT, "tools", "gen_builtins.py"), "--check"],
+            capture_output=True, cwd=ROOT)
+        if doc.returncode != 0:
+            err = doc.stderr.decode("utf-8", "replace").strip().splitlines()
+            print("FAIL 文档: 内建函数表和 jolt.py 对不上，跑 python tools\\gen_builtins.py 重新生成")
+            if err:
+                print("     " + err[0])
+            return 1
+        print("文档：内建函数表最新")
+
     return 0 if passed == len(cases) else 1
 
 

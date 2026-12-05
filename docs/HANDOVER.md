@@ -2,13 +2,14 @@
 
 给接手的人（或下一个对话）。看完这一页，就能接着干。
 
-> **最后更新：2026-12-05 21:20。当前状态：**
-> `python tests\run_tests.py` → **30/30**，`python tools\check_jit.py` → **23/23**。
-> 编译器的算法侧内建已经补齐：批次 1（取整）→ 批次 2（`min` `max` `avg`）→ 批次 3（`pad`）全部完成，
-> 每个都同时进了 run_tests 与 check_jit。
+> **最后更新：2026-12-05 21:40。当前状态：**
+> `python tests\run_tests.py` → **30/30 + 文档检查**，`python tools\check_jit.py` → **23/23**。
+> 编译器批次 1（取整）→ 2（`min` `max` `avg`）→ 3（`pad`）全部完成，每批都同时进了两个用例集。
+> 阶段 3（文档自动生成）也做完了：`tools/gen_builtins.py` 从源码导出内建表，
+> 文档落后于代码时 `run_tests.py` 直接 FAIL。
 >
-> **下一个是阶段 3：文档自动生成**（从 `jolt.py` 的源码导出内建函数表），见第七节。
-> 编译器侧没有待办批次了：`exists` 已定不做（碰文件系统），`pad` 刚做完。
+> **下一个是阶段 4：让一个人真的用它**（功能够了，缺真实反馈）。编译器侧没有待办批次了：
+> `exists` 已定不做（碰文件系统），`pad` 刚做完。
 >
 > 几处**故意保留**的差异，别当 bug 去修：
 > - `min(3, 2.5)` 这种 int/float 混用，编译器直接拒绝（理由见第七节批次 2）
@@ -218,11 +219,21 @@ tools/           体检、对拍、打包、发布上传
 - 对拍用随机生成：4 个种子 × 270 行（int 列表、float 列表、同类型两参数），约 1080 个值逐字节一致。
   生成器一次性，不入库。
 
-### 阶段 3：文档自动生成（⏳ 下一个）
+### 阶段 3：文档自动生成（✅ 完成）
 
-内建函数表从 `jolt.py` 的源码导出 → 生成词典那一节 → 防止文档继续落后。
+`tools/gen_builtins.py` 解析 `jolt.py` 的 `apply_builtin`，拿到**函数名和参数个数**，
+重写 `docs/reference.md` 第 4 节（标记区，幂等）。说明文字维护在工具的 `CATALOG` 里，
+两边对不上就报错——**加内建忘了写文档 = 构建失败**，这才是「防落后」的地方。
 
-现在文档里**没有**：`nl/tab/esc/tag/tagc/args/opt/has_arg/repaint/syntax_ok/strip_fence/fresh/@别名/object 类型/多维数组/open`。
+- `python tools\gen_builtins.py` 重新生成；`--check` 只检查（已接进 `run_tests.py`，落后即 FAIL）
+- `词典/中文词典.md` 是手写的（要中文名和例子），生成不了，只做**覆盖率核对**：
+  每个内建都要在这一节出现，每个分组的「（N）」要和表里行数一致
+- 现状：**45 个内建**，两处都齐。这次补了 `max`、`esc/tag/tagc/nl/tab/strip_fence`、
+  `args/opt/has_arg`、`syntax_ok/repaint` 共 12 条
+- 变异测试验过两条拦截：注入一个没有 `need(N)` 的内建 → 报「推不出参数个数」；
+  注入一个带 `need(1)` 的假内建 → 报「CATALOG 里没有说明」
+- 还不在词典里的**不是函数**，得手写：`open`（先落盘再打开文件/网址）、`sc … fresh`、
+  `let @别名 = "配置"`、`object` 类型、多维数组 `F[i][j]`。工具管不了这类
 
 ### 阶段 4：让一个人真的用它
 
@@ -233,9 +244,11 @@ tools/           体检、对拍、打包、发布上传
 ## 八、常用命令
 
 ```powershell
-python tests\run_tests.py          # 28 个用例
-python tools\check_jit.py          # 20 个解释器/编译器对拍
+python tests\run_tests.py          # 30 个用例 + 文档是否落后
+python tools\check_jit.py          # 23 个解释器/编译器对拍
 python tools\health.py             # 全量体检
+python tools\gen_builtins.py       # 重新生成词典里的内建函数表
+python tools\gen_builtins.py --check  # 只查文档有没有落后（run_tests 已内置）
 jolt 脚本.jol --dry-run             # 先看花多少 token
 jolt config                        # 看模型和来源
 python tools\upload_release.py      # 发版（改顶部常量）
@@ -248,6 +261,8 @@ python tools\upload_release.py      # 发版（改顶部常量）
 ## 九、工作方式约定
 
 - **省 token 优先**：能一次做的别分三次；改文档留到发版时统一做
+- **加内建 = 改三处**：`apply_builtin`（源码）、`tools/gen_builtins.py` 的 `CATALOG`（说明）、
+  `词典/中文词典.md`（中文名 + 例子）。漏哪一处 `run_tests.py` 都会 FAIL
 - **网络断了直接停**，不要反复重试
 - **推送前先看 `git status`**，exe 和 `安装包/下载/` 不进仓库
 - 提交信息用英文短句，正文说清「为什么」
