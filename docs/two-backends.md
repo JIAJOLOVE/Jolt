@@ -29,7 +29,10 @@ for i in 1..1000000 {
 put - str(n) to screen
 ```
 
-数字与取整（`abs` `sqrt` `round` `floor` `ceil` `min` `max` `avg`）、字符串、列表、映射（只读）、循环、判断、排序、切片——**都快**。
+数字与取整（`abs` `sqrt` `round` `floor` `ceil` `min` `max` `avg`）、字符串（含 `pad`）、列表、映射（只读）、循环、判断、排序、切片——**都快**。
+
+`pad` 的宽度按**字节**算（编译器的字符串就是 `char*`），`len`、`count` 对中文也一样；
+解释器按字符算，所以 `pad("中", 4)` 两边补的空格数不同——写对拍用例时别混非 ASCII。
 
 `min` / `max` / `avg` 支持 `list[int]` 与 `list[float]`，也支持 `min(a, b)` 两参数形式；
 但两参数要求两边**同一类型**：`min(3, 2.5)` 这种混用编译器会拒绝——

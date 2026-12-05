@@ -35,6 +35,7 @@ DEFAULT = [
     "tests/t39_math.jol",
     "tests/t40_math2.jol",
     "tests/t41_minmax.jol",
+    "tests/t42_pad.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",

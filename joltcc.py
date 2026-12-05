@@ -277,6 +277,7 @@ class Compiler:
         self.starts_ref = [0]
         self.ends_ref = [0]
         self.trim_ref = [0]
+        self.pad_ref = [0]
         self.upper_ref = [0]
         self.lower_ref = [0]
         self.replace_ref = [0]
@@ -373,6 +374,7 @@ class Compiler:
         self.emit_startswith(e)
         self.emit_endswith(e)
         self.emit_trim(e)
+        self.emit_pad(e)
         self.emit_case(e, True)
         self.emit_case(e, False)
         self.emit_replace(e)
@@ -812,6 +814,29 @@ class Compiler:
         e.mov_rcx_rax()
         self.call_code(self.avg_int_ref if elem == "int" else self.avg_float_ref)
 
+    def emit_pad_call(self, args, d):
+        """pad(s, n)：解释器要求第 1 个是 string、第 2 个是 int，这里同样挡掉别的类型"""
+        e = self.e
+        if len(args) != 2:
+            raise CodeGenError(f"pad 需要 2 个参数（字符串, 宽度），这里是 {len(args)} 个")
+        t0, t1 = self.expr_type(args[0]), self.expr_type(args[1])
+        if t0 != "string":
+            raise CodeGenError(
+                f"编译器的 pad 第 1 个参数需要字符串，这里是 {t0}。\n"
+                f"  请用解释器运行：jolt 你的脚本.jol")
+        if t1 != "int":
+            raise CodeGenError(
+                f"编译器的 pad 第 2 个参数需要 int（宽度），这里是 {t1}。\n"
+                f"  请用解释器运行：jolt 你的脚本.jol")
+        ta, tb = self.temp(d), self.temp(d + 1)
+        self.expr(args[0], d + 2)
+        e.store_rax(ta)
+        self.expr(args[1], d + 2)
+        e.store_rax(tb)
+        e.load_rcx(ta)
+        e.load_rdx(tb)
+        self.call_code(self.pad_ref)
+
     # --- split(s, sep) -> list[string] ---
     def emit_split(self, e):
         self.split_ref[0] = e.pos()
@@ -1211,6 +1236,71 @@ class Compiler:
         e.b(0xC6, 0x04, 0x08, 0x00)               # buf[n] = 0
         e.load_rax(-40)
         e.add_rsp(128)
+        e.pop_rbp()
+        e.ret()
+
+    # --- pad(s, n) -> 右边补空格到 n ---
+    def emit_pad(self, e):
+        """解释器是 s.ljust(n)：不够长就补空格，够长就原样返回（不截断）。
+
+        宽度按**字节**算，因为编译器的字符串就是 char*：一个汉字三个字节，
+        所以非 ASCII 串补的空格数会和解释器（按字符算）不同——和 len/count 同一类既有边界。
+        """
+        self.pad_ref[0] = e.pos()
+
+        def callf(name):
+            e.b(0x49, 0xBB)
+            p = e.pos()
+            e.i64(0)
+            e.patches.append((p, "func", name))
+            e.call_r11()
+
+        # -8 s  -16 n  -24 len  -32 buf
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # s
+        e.b(0x48, 0x89, 0x95); e.i32(-16)         # n
+        e.load_rcx(-8)
+        callf("strlen")
+        e.b(0x48, 0x89, 0x85); e.i32(-24)         # len
+
+        e.load_rax(-16)
+        e.cmp_rax_mem(-24)                        # n ? len
+        j_short = e.jcc_ph("le")                  # n <= len：原样返回
+
+        e.load_rax(-16)
+        e.add_rax_imm8(1)                         # n + 1
+        e.mov_rcx_rax()
+        callf("malloc")
+        e.b(0x48, 0x89, 0x85); e.i32(-32)         # buf
+
+        e.mov_rcx_rax()                           # memcpy(buf, s, len)
+        e.load_rax(-8)
+        e.mov_rdx_rax()
+        e.load_r8(-24)
+        callf("memcpy")
+
+        e.load_rax(-32)                           # memset(buf + len, ' ', n - len)
+        e.b(0x48, 0x03, 0x85); e.i32(-24)
+        e.mov_rcx_rax()
+        e.mov_rax_imm(0x20)
+        e.mov_rdx_rax()
+        e.load_rax(-16)
+        e.b(0x48, 0x2B, 0x85); e.i32(-24)         # rax = n - len
+        e.mov_r8_rax()
+        callf("memset")
+
+        e.load_rax(-32)                           # buf[n] = 0
+        e.load_rcx(-16)
+        e.b(0xC6, 0x04, 0x08, 0x00)
+        e.load_rax(-32)
+        j_end = e.jmp_ph()
+
+        e.patch_jump(j_short, e.pos())            # 够长：直接给原串
+        e.load_rax(-8)
+        e.patch_jump(j_end, e.pos())
+        e.add_rsp(96)
         e.pop_rbp()
         e.ret()
 
@@ -2190,6 +2280,8 @@ class Compiler:
                 return "int"
             if name == "avg":
                 return "float"
+            if name == "pad":
+                return "string"
             if name in ("round", "floor", "ceil"):
                 return "int"
             if name == "abs":
@@ -2895,6 +2987,9 @@ class Compiler:
                 self.expr(args[0], d)
                 e.mov_rcx_rax()
                 self.call_code(self.trim_ref)
+                return
+            if name == "pad":
+                self.emit_pad_call(args, d)
                 return
             if name == "count":
                 ta = self.temp(d)
