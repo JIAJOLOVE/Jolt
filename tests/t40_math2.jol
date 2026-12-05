@@ -1,0 +1,41 @@
+// 批次 2：min / max / avg —— 解释器和编译器必须给出同样的数
+// 两参数形式只写同一类型：混用会被编译器拒绝（类型随胜出元素变，静态编译表达不了）
+
+list[int] a = [5, -2, 9, -7, 0, 3]
+put - str(min(a)) to screen              // -7
+put - str(max(a)) to screen              // 9
+put - str(avg(a)) to screen              // 1.33333333333333
+
+// 列表字面量、还有负数
+put - str(min([3, 1, 2])) to screen      // 1
+put - str(max([3, 1, 2])) to screen      // 3
+put - str(min([7])) to screen            // 7
+
+// 两参数，都是 int
+put - str(min(-4, -9)) to screen         // -9
+put - str(max(-4, -9)) to screen         // -4
+put - str(min(4, 4)) to screen           // 4
+put - str(max(4, 4)) to screen           // 4
+
+// 浮点列表：比较走 comisd，不走整数比较
+list[float] f = [2.5, -1.25, 4.75]
+put - str(min(f)) to screen              // -1.25
+put - str(max(f)) to screen              // 4.75
+put - str(min([2.5, 1.5])) to screen     // 1.5
+put - str(max([2.5, 1.5])) to screen     // 2.5
+
+// 两参数，都是 float
+put - str(min(3.5, 2.25)) to screen      // 2.25
+put - str(max(3.5, 2.25)) to screen      // 3.5
+
+// avg 的边角：单元素、空列表 0.0、负数
+put - str(avg([1, 2])) to screen         // 1.5
+put - str(avg([])) to screen             // 0.0
+put - str(avg([-1, -2, -4])) to screen   // -2.33333333333333
+
+// 放进循环里：min 的结果当 int 用
+int best = 0
+for i in 1..4 {
+    best = max(best, i * 3)
+}
+put - str(best) to screen                // 12

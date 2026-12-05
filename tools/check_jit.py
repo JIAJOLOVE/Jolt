@@ -33,6 +33,8 @@ DEFAULT = [
     "tests/t26_float.jol",
     "tests/t27_floatcmp.jol",
     "tests/t39_math.jol",
+    "tests/t40_math2.jol",
+    "tests/t41_minmax.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",

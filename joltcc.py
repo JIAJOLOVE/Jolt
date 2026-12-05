@@ -129,6 +129,7 @@ class Emitter:
         code = {"+": 0x58, "-": 0x5C, "--": 0x5C, "*": 0x59, "/": 0x5E}[op]
         self.b(0xF2, 0x0F, code, 0xC1)         # addsd/subsd/mulsd/divsd xmm0, xmm1    def mov_rdx_rax(self):    self.b(0x48, 0x89, 0xC2)
     def cmp_rax_imm8(self, v): self.b(0x48, 0x83, 0xF8, v & 0xFF)
+    def cmp_rax_mem(self, disp): self.b(0x48, 0x3B, 0x85); self.i32(disp)  # cmp rax, [rbp+disp]
     def shl_rax_3(self):      self.b(0x48, 0xC1, 0xE0, 0x03)
     def mov_r8_imm(self, v):  self.b(0x49, 0xB8); self.i64(v)
     def mov_r9_imm(self, v):  self.b(0x49, 0xB9); self.i64(v)
@@ -168,6 +169,7 @@ class Emitter:
     # 比较
     def test_rax_rax(self):  self.b(0x48, 0x85, 0xC0)
     def cmp_rax_rbx(self):   self.b(0x48, 0x39, 0xD8)
+    def cmp_rax_rcx(self):   self.b(0x48, 0x39, 0xC8)
     def inc_rax(self):       self.b(0x48, 0x83, 0xC0, 0x01)
     def dec_rax(self):       self.b(0x48, 0x83, 0xE8, 0x01)
     def setcc_al(self, cc):
@@ -282,6 +284,12 @@ class Compiler:
         self.join_str_ref = [0]
         self.split_ref = [0]
         self.sum_ref = [0]
+        self.min_ref = [0]        # min(list[int])
+        self.min_float_ref = [0]  # min(list[float])
+        self.max_ref = [0]
+        self.max_float_ref = [0]
+        self.avg_int_ref = [0]
+        self.avg_float_ref = [0]
         self.dtoa_ref = [0]
         self.fmt_g = 0
         self.suffix_dot0 = 0
@@ -316,6 +324,8 @@ class Compiler:
 
         self.fmt_int = e.data_cstr("%lld\n")
         self.err_oob = e.data_cstr("jolt: E0304 index out of range\n")
+        self.err_min_empty = e.data_cstr("jolt: E0301 min of empty list\n")
+        self.err_max_empty = e.data_cstr("jolt: E0301 max of empty list\n")
         self.fmt_str = e.data_cstr("%s\n")
         self.fmt_lld = e.data_cstr("%lld")
         self.fmt_g = e.data_cstr("%.15g")
@@ -370,6 +380,12 @@ class Compiler:
         self.emit_join(e, False)
         self.emit_split(e)
         self.emit_sum(e)
+        self.emit_minmax(e, "min", "int")
+        self.emit_minmax(e, "min", "float")
+        self.emit_minmax(e, "max", "int")
+        self.emit_minmax(e, "max", "float")
+        self.emit_avg(e, "int")
+        self.emit_avg(e, "float")
         self.emit_dtoa(e)
         return frame
 
@@ -572,6 +588,229 @@ class Compiler:
         e.add_rsp(96)
         e.pop_rbp()
         e.ret()
+
+    # --- min(list) / max(list)：int 比较整数，float 搬进 xmm 用 comisd ---
+    def emit_minmax(self, e, kind, elem):
+        """kind = "min" 或 "max"；elem = "int" 或 "float"。
+
+        元素类型不同，比较指令就不同，所以 int / float 各出一份：
+        int 用 cmp，float 把位模式搬进 xmm 用 comisd。调用点按静态类型选入口。
+
+        列表布局照 emit_sum：[0] 长度、[8] 容量、[16] 数据起点，元素 8 字节。
+        -8 list -16 n -24 i -32 best
+        best 存的是元素本身（int 原值，float 是 double 位模式），所以返回类型
+        由调用方按元素类型决定，和解释器「返回元素本身」一致。
+        空列表和解释器一样报错退出，不返回 0：静默返回 0 会让 min([]) 变成合法值。
+        """
+        if kind == "min":
+            ref = self.min_ref if elem == "int" else self.min_float_ref
+        else:
+            ref = self.max_ref if elem == "int" else self.max_float_ref
+        ref[0] = e.pos()
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # [rbp-8] = list
+        e.load_rbx(-8)
+        e.ld_rax_rbx(0)                           # n
+        e.b(0x48, 0x89, 0x85); e.i32(-16)
+        e.test_rax_rax()
+        j_nonempty = e.jcc_ph("ne")
+
+        # 空列表：打印后 exit(1)，和索引越界同一套做法
+        q = e.pos()
+        e.mov_rcx_imm(0)
+        e.patches.append((q + 2, "data",
+                          self.err_min_empty if kind == "min" else self.err_max_empty))
+        e.xor_eax_eax()
+        self.call_rt("printf")
+        e.mov_rcx_imm(1)
+        self.call_rt("exit")
+
+        e.patch_jump(j_nonempty, e.pos())
+        e.load_rbx(-8)
+        e.ld_rcx_rbx(16)                          # data
+        e.b(0x48, 0x8B, 0x01)                     # mov rax, [rcx]  第一个元素
+        e.b(0x48, 0x89, 0x85); e.i32(-32)         # best
+        e.mov_rax_imm(1)
+        e.b(0x48, 0x89, 0x85); e.i32(-24)         # i = 1
+
+        LOOP = e.pos()
+        e.load_rax(-24)
+        e.cmp_rax_mem(-16)
+        jend = e.jcc_ph("ge")
+        e.load_rbx(-8)
+        e.ld_rcx_rbx(16)
+        e.load_rdx(-24)
+        e.ld_rax_rcx_rdx8()                       # rax = data[i]
+        if elem == "float":
+            e.movq_xmm0_rax()                     # xmm0 = cur
+            e.load_rax(-32)
+            e.movq_xmm1_rax()                     # xmm1 = best
+            e.comisd_xmm0_xmm1()                  # cur ? best
+            # 浮点比较用 CF：ae = 无符号 >=，be = 无符号 <=
+            jskip = e.jcc_ph("ae" if kind == "min" else "be")
+            e.movq_rax_xmm0()
+            e.b(0x48, 0x89, 0x85); e.i32(-32)
+        else:
+            e.cmp_rax_mem(-32)                    # cur ? best
+            jskip = e.jcc_ph("ge" if kind == "min" else "le")
+            e.b(0x48, 0x89, 0x85); e.i32(-32)
+        e.patch_jump(jskip, e.pos())
+        e.b(0x48, 0xFF, 0x85); e.i32(-24)         # i += 1
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+        END = e.pos()
+        e.patch_jump(jend, END)
+        e.load_rax(-32)
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
+
+    # --- avg(list) -> double 位模式 ---
+    def emit_avg(self, e, elem):
+        """elem = "int" / "float"。
+
+        解释器是「整数累加完再除」，所以 int 列表先按整数加、最后一次 cvtsi2sd 再除；
+        这样和解释器逐值一致，也不用担心大整数先转 double 丢精度。
+        空列表返回 0.0（位模式就是 0），和 min 相反：avg([]) 在解释器里是合法值。
+        """
+        ref = self.avg_int_ref if elem == "int" else self.avg_float_ref
+        ref[0] = e.pos()
+        e.push_rbp()
+        e.mov_rbp_rsp()
+        e.sub_rsp(96)
+        e.b(0x48, 0x89, 0x8D); e.i32(-8)          # [rbp-8] = list
+        e.load_rbx(-8)
+        e.ld_rax_rbx(0)                           # n
+        e.b(0x48, 0x89, 0x85); e.i32(-16)
+        e.test_rax_rax()
+        j_nonempty = e.jcc_ph("ne")
+        e.mov_rax_imm(0)                          # 0.0
+        j_done = e.jmp_ph()
+        e.patch_jump(j_nonempty, e.pos())
+
+        e.load_rbx(-8)
+        e.ld_rcx_rbx(16)
+        e.b(0x48, 0x8B, 0x01)                     # mov rax, [rcx]
+        e.b(0x48, 0x89, 0x85); e.i32(-32)         # total = data[0]
+        e.mov_rax_imm(1)
+        e.b(0x48, 0x89, 0x85); e.i32(-24)         # i = 1
+
+        LOOP = e.pos()
+        e.load_rax(-24)
+        e.cmp_rax_mem(-16)
+        jend = e.jcc_ph("ge")
+        e.load_rbx(-8)
+        e.ld_rcx_rbx(16)
+        e.load_rdx(-24)
+        e.ld_rax_rcx_rdx8()                       # rax = data[i]
+        if elem == "int":
+            e.b(0x48, 0x01, 0x85); e.i32(-32)     # total += 整数
+        else:
+            e.movq_xmm0_rax()                     # xmm0 = cur
+            e.load_rax(-32)
+            e.movq_xmm1_rax()                     # xmm1 = total
+            e.fop("+")
+            e.movq_rax_xmm0()
+            e.b(0x48, 0x89, 0x85); e.i32(-32)
+        e.b(0x48, 0xFF, 0x85); e.i32(-24)         # i += 1
+        j = e.jmp_ph(); e.patch_jump(j, LOOP)
+        END = e.pos()
+        e.patch_jump(jend, END)
+
+        e.load_rax(-32)                           # total
+        if elem == "int":
+            e.cvtsi2sd_xmm0()                     # xmm0 = (double)total
+        else:
+            e.movq_xmm0_rax()
+        e.load_rax(-16)                           # n
+        e.cvtsi2sd_xmm1()                         # xmm1 = (double)n
+        e.fop("/")
+        e.movq_rax_xmm0()                         # rax = 结果位模式
+        e.patch_jump(j_done, e.pos())
+        e.add_rsp(96)
+        e.pop_rbp()
+        e.ret()
+
+    # --- min/max/avg 的调用点 ---
+    def list_elem_type(self, x, who):
+        """列表的静态元素类型；不是数字列表就编译期报错，别让它跑到运行期出错值"""
+        t = self.expr_type(x)
+        if isinstance(t, tuple) and t[1] in ("int", "float"):
+            if x[0] == "listlit":
+                kinds = {self.expr_type(i) for i in x[1]}
+                if "int" in kinds and "float" in kinds:
+                    raise CodeGenError(
+                        f"编译器的 {who} 不支持 int 和 float 混在同一个列表里：\n"
+                        f"  机器码的列表不打类型标签，两种数混存会被当成同一种去比，"
+                        f"结果是个错值而不是报错。\n"
+                        f"  把列表写成同一类型，或请用解释器运行：jolt 你的脚本.jol")
+            return t[1]
+        shown = f"list[{t[1]}]" if isinstance(t, tuple) else str(t)
+        raise CodeGenError(
+            f"编译器的 {who} 只接受数字列表，这里是 {shown}。\n"
+            f"  请用解释器运行：jolt 你的脚本.jol")
+
+    def emit_minmax_call(self, name, args, d):
+        """min/max：一个列表参数走运行时助手，两个数字参数就地比较。
+
+        两参数形式要求两边同一类型：解释器返回的是「胜出的那个元素本身」，
+        int 赢了是 int、float 赢了是 float，静态编译表达不了这种「类型随数据变」。
+        硬把 int 提升成 float 会把 3 印成 3.0，属于静默改值，宁可编译期拒绝。
+        """
+        e = self.e
+        if len(args) == 1:
+            elem = self.list_elem_type(args[0], name)
+            self.expr(args[0], d)
+            e.mov_rcx_rax()
+            if elem == "int":
+                self.call_code(self.min_ref if name == "min" else self.max_ref)
+            else:
+                self.call_code(self.min_float_ref if name == "min"
+                               else self.max_float_ref)
+            return
+        if len(args) != 2:
+            raise CodeGenError(
+                f"{name} 需要 1 个列表或 2 个数字，这里是 {len(args)} 个参数")
+        ta, tb = self.temp(d), self.temp(d + 1)
+        ta_t, tb_t = self.expr_type(args[0]), self.expr_type(args[1])
+        if "float" in (ta_t, tb_t) and ta_t != tb_t:
+            raise CodeGenError(
+                f"编译器的 {name} 不支持 int 和 float 混用（{ta_t} 与 {tb_t}）：\n"
+                f"  解释器返回胜出的那个元素本身，类型随数据变，静态编译表达不了。\n"
+                f"  两边写成同一类型，或请用解释器运行：jolt 你的脚本.jol")
+        self.expr(args[0], d + 2)
+        e.store_rax(ta)
+        self.expr(args[1], d + 2)
+        e.store_rax(tb)
+        if ta_t == "float":
+            e.load_rax(ta)
+            e.movq_xmm0_rax()                    # xmm0 = a
+            e.load_rax(tb)
+            e.movq_xmm1_rax()                    # xmm1 = b
+            e.comisd_xmm0_xmm1()                 # a ? b
+            # 相等时保留 a，和解释器 min/max 取第一个的行为一致
+            jkeep = e.jcc_ph("be" if name == "min" else "ae")
+            jend = e.jmp_ph()                    # rax 里已经是 b
+            e.patch_jump(jkeep, e.pos())
+            e.movq_rax_xmm0()
+            e.patch_jump(jend, e.pos())
+        else:
+            e.load_rax(ta)
+            e.load_rcx(tb)
+            e.cmp_rax_rcx()
+            jkeep = e.jcc_ph("le" if name == "min" else "ge")
+            e.mov_rax_rcx()                      # 换成 b
+            e.patch_jump(jkeep, e.pos())
+
+    def emit_avg_call(self, args, d):
+        e = self.e
+        if len(args) != 1:
+            raise CodeGenError(f"avg 需要 1 个列表，这里是 {len(args)} 个参数")
+        elem = self.list_elem_type(args[0], "avg")
+        self.expr(args[0], d)
+        e.mov_rcx_rax()
+        self.call_code(self.avg_int_ref if elem == "int" else self.avg_float_ref)
 
     # --- split(s, sep) -> list[string] ---
     def emit_split(self, e):
@@ -1938,6 +2177,19 @@ class Compiler:
                 return ("list", "string")
             if name == "sum":
                 return "int"
+            if name in ("min", "max"):
+                args = x[2]
+                if len(args) == 2:
+                    if "float" in (self.expr_type(args[0]), self.expr_type(args[1])):
+                        return "float"
+                    return "int"
+                if len(args) == 1:
+                    t = self.expr_type(args[0])
+                    if isinstance(t, tuple) and t[1] == "float":
+                        return "float"
+                return "int"
+            if name == "avg":
+                return "float"
             if name in ("round", "floor", "ceil"):
                 return "int"
             if name == "abs":
@@ -1954,10 +2206,14 @@ class Compiler:
                 return self.expr_type(x[2][0])
             return "int"
         if k == "listlit":
+            elem = "int"
             for item in x[1]:
-                if self.expr_type(item) == "string":
+                t = self.expr_type(item)
+                if t == "string":
                     return ("list", "string")
-            return ("list", "int")
+                if t == "float":
+                    elem = "float"
+            return ("list", elem)
         if k == "dictlit":
             return "map"
         if k == "wild":
@@ -2584,6 +2840,12 @@ class Compiler:
                 self.expr(args[0], d)
                 e.mov_rcx_rax()
                 self.call_code(self.sum_ref)
+                return
+            if name in ("min", "max"):
+                self.emit_minmax_call(name, args, d)
+                return
+            if name == "avg":
+                self.emit_avg_call(args, d)
                 return
             if name == "split":
                 ta = self.temp(d)
