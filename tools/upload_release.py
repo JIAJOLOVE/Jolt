@@ -5,13 +5,16 @@ import subprocess
 import sys
 import urllib.request
 
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 REPO = "JIAJOLOVE/Jolt"
-TAG = "v0.0.4"
-NAME = "Jolt v0.0.4"
-NOTES = r"D:\JIAJOLOVEYUYAN\.github\release-v0.0.4.md"
+TAG = "v0.0.5"
+NAME = "Jolt v0.0.5"
+NOTES = os.path.join(HERE, ".github", "release-v0.0.5.md")
 ASSETS = [
-    r"D:\JIAJOLOVEYUYAN\安装包\下载\Jolt-v0.0.4-win64.zip",
-    r"D:\JIAJOLOVEYUYAN\dist\jolt-0.0.4.vsix",
+    os.path.join(HERE, "安装包", "下载", "Jolt-v0.0.5-win64.zip"),
+    os.path.join(HERE, "dist", "jolt-0.0.5.vsix"),
+    os.path.join(HERE, "dist", "jolt-0.0.5.vsix.zip"),
 ]
 
 

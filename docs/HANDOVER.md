@@ -2,14 +2,15 @@
 
 给接手的人（或下一个对话）。看完这一页，就能接着干。
 
-> **最后更新：2026-12-05 21:40。当前状态：**
-> `python tests\run_tests.py` → **30/30 + 文档检查**，`python tools\check_jit.py` → **23/23**。
-> 编译器批次 1（取整）→ 2（`min` `max` `avg`）→ 3（`pad`）全部完成，每批都同时进了两个用例集。
-> 阶段 3（文档自动生成）也做完了：`tools/gen_builtins.py` 从源码导出内建表，
-> 文档落后于代码时 `run_tests.py` 直接 FAIL。
+> **最后更新：2026-12-05 22:05。当前状态：**
+> 版本 **0.0.5**（发版说明 `.github/release-v0.0.5.md`）。`VERSION`、README、扩展 `package.json`、
+> `tools/upload_release.py` 的 TAG/ASSETS 都已对齐；exe / vsix / 安装包 zip 都已打好，
+> `安装包/下载/` 里是 `Jolt-v0.0.5-win64.zip`，装好的 exe 自报 `Jolt 0.0.5`。
+> `python tests\run_tests.py` → **30/30 + 文档检查**，`check_jit` → **23/23**，`check_studio` → 通过。
 >
-> **下一个是阶段 4：让一个人真的用它**（功能够了，缺真实反馈）。编译器侧没有待办批次了：
-> `exists` 已定不做（碰文件系统），`pad` 刚做完。
+> **只剩「推上去」这一步**（要网络和 git 凭据）：`git push` → 打 tag → `python tools\upload_release.py`。
+> 再往后是阶段 4：让一个人真的用它（功能够了，缺真实反馈）。
+> 编译器侧没有待办批次了：`exists` 已定不做（碰文件系统）。
 >
 > 几处**故意保留**的差异，别当 bug 去修：
 > - `min(3, 2.5)` 这种 int/float 混用，编译器直接拒绝（理由见第七节批次 2）
@@ -35,7 +36,7 @@
 
 `sc`（调模型）只用在「生成」和「语义判断」上；其余全是代码。实测比对话式省 58% 输出 token，多步流程省 2.8 倍。
 
-仓库：`https://github.com/JIAJOLOVE/Jolt` ｜ 当前版本 **0.0.4**（代码已远超这个版本，下一个发 **0.0.5**）
+仓库：`https://github.com/JIAJOLOVE/Jolt` ｜ 当前版本 **0.0.5**（发版清单见 `.github/release-v0.0.5.md`）
 
 ---
 
@@ -277,7 +278,18 @@ jolt config                        # 看模型和来源
 python tools\upload_release.py      # 发版（改顶部常量）
 ```
 
-打包 exe：`python -m PyInstaller --onefile --console --name Jolt --icon assets\jolt.ico --hidden-import ... --add-data ... jolt_launcher.py`（完整命令见 `.github/release-v0.0.4.md` 或 `安装包/`）
+打包 exe：用 `build\Jolt.spec`（`python -m PyInstaller --noconfirm --distpath dist --workpath build\pyi build\Jolt.spec`）。
+**注意用装了 PyInstaller 的那个 Python**（本机在 `C:\Users\尊宝\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`），
+默认的 `python` 没装。打完必须跑一次 `dist\Jolt.exe tests\t01_hello.jol` 冒烟（见坑 25）。
+
+发版五步（前四步本机做完就能验，最后一步才联网）：
+
+1. 改版本：`jolt.py` 的 `VERSION`、`editors/vscode/package.json`、README 里的版本字样、
+   `tools/upload_release.py` 的 `TAG`/`NAME`/`NOTES`/`ASSETS`，再写 `.github/release-vX.md`
+2. 打产物：PyInstaller（见上）→ `python tools\build_vsix.py` → `python tools\make_installer.py`
+3. 检查：`run_tests` / `check_jit` / `check_studio` / `gen_builtins --check`，再 `Jolt --version`
+4. 装机自测：`dist\Jolt.exe` 装到 `%LOCALAPPDATA%\Jolt`，双击确认无黑窗、图标正常
+5. 推送：`git push` → 打 tag → `python tools\upload_release.py`
 
 ---
 

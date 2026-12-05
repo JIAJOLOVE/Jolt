@@ -2,7 +2,7 @@
 
 **唤醒 Deep Sleep 的 AI 流水线脚本语言。**
 
-`v0.0.4` · 零依赖 · 克隆即跑
+`v0.0.5` · 零依赖 · 克隆即跑
 
 一行代码 = 一次 AI 调用 + 一个带类型的值。没有胶水代码，没有提示词工程，没有解析 JSON 的三十行。
 
@@ -285,16 +285,16 @@ VS Code 扩展提供 **语法高亮 + 40 多个代码片段 + 右键运行/配�
 
 ```powershell
 python tools\build_vsix.py
-code --install-extension dist\jolt-0.0.4.vsix
+code --install-extension dist\jolt-0.0.5.vsix
 ```
 
-**方式二：从 Releases 下载** `jolt-0.0.4.vsix`，直接安装
+**方式二：从 Releases 下载** `jolt-0.0.5.vsix`，直接安装
 
 ```powershell
-code --install-extension jolt-0.0.4.vsix
+code --install-extension jolt-0.0.5.vsix
 ```
 
-> 附件里还有一份 `jolt-0.0.4.vsix.zip`，内容相同，适合浏览器把 `.vsix` 当成不可下载类型的情况——解压后再装。
+> 附件里还有一份 `jolt-0.0.5.vsix.zip`，内容相同，适合浏览器把 `.vsix` 当成不可下载类型的情况——解压后再装。
 
 ### 有什么
 
@@ -325,7 +325,7 @@ python tools\check_jit.py    # 编译器 vs 解释器逐字节对拍
 | [项目结构](docs/project-layout.md) | 每个文件是干什么的、改什么该动哪个文件 |
 | [语言规范](spec/ail-v0.06.md) | 完整设计与语义 |
 | [playground.jol](playground.jol) | 47 行可运行示例 |
-| [发布说明](.github/release-v0.0.4.md) | v0.0.4 内容与已知限制 |
+| [发布说明](.github/release-v0.0.5.md) | v0.0.5 内容与已知限制 |
 
 ---
 
