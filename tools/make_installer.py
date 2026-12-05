@@ -26,7 +26,7 @@ ICON = os.path.join(ROOT, "assets", "jolt.ico")
 MANUAL = os.path.join(ROOT, "安装包", "安装说明.md")
 
 MEMBERS = ["Jolt.exe", "jolt.ico", "install.ps1", "uninstall.ps1",
-           "安装.cmd", "卸载.cmd", "安装说明.md", "示例.jol"]
+           "jolt-gui.vbs", "安装.cmd", "卸载.cmd", "安装说明.md", "示例.jol"]
 
 
 def version():

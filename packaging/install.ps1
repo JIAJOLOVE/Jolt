@@ -22,7 +22,7 @@ Write-Host "安装到: $target"
 New-Item -ItemType Directory -Path $target -Force | Out-Null
 
 Copy-Item $src (Join-Path $target "Jolt.exe") -Force
-foreach ($f in @("安装说明.md")) {
+foreach ($f in @("安装说明.md", "jolt-gui.vbs")) {
     $p = Join-Path $here $f
     if (Test-Path $p) { Copy-Item $p (Join-Path $target $f) -Force }
 }
@@ -34,16 +34,15 @@ $ws = New-Object -ComObject WScript.Shell
 $desktop = [Environment]::GetFolderPath("Desktop")
 $programs = [Environment]::GetFolderPath("Programs")
 
-function New-Shortcut($path, $arguments, $icon) {
+function New-Shortcut($path, $sub, $icon) {
     $lnk = $ws.CreateShortcut($path)
-    $lnk.TargetPath = $exe
-    $lnk.Arguments = $arguments
+    # 走隐藏启动器：Jolt.exe 是 console 子系统的，直接双击必然先开黑窗；
+    # wscript 用窗口样式 0 拉起它，控制台生下来就是隐藏的，连闪都没有
+    $lnk.TargetPath = Join-Path $env:WINDIR "System32\wscript.exe"
+    $lnk.Arguments = "`"$(Join-Path $target 'jolt-gui.vbs')`" $sub"
     $lnk.WorkingDirectory = $target
     $lnk.IconLocation = "$icon,0"
     $lnk.Description = "Jolt"
-    # 最小化启动：控制台连闪都不闪。程序起来后自己还会再藏一次
-    # （jolt.hide_own_console，管的是「双击 exe」这种没走快捷方式的情况）
-    $lnk.WindowStyle = 7
     $lnk.Save()
 }
 

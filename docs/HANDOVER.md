@@ -109,6 +109,8 @@ packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安�
 
 9. **PowerShell 的 here-string 会吃掉 `\n`、`$`、引号**。写补丁脚本时**先把 Python 脚本写到 `.py` 文件再执行**，不要用 `@'...'@ | python -`。
 10. **`.ps1` 必须 UTF-8 带 BOM**；`package.json` **不能有 BOM**（Node 会拒绝）。同一个项目里规矩相反。
+    而且**改文件时 BOM 很容易被吃掉**（编辑器、脚本、甚至这里的编辑工具都会）——改完核一下头三个字节
+    是不是 `EF BB BF`，不是就补回去，否则 PowerShell 5.1 会按 GBK 读中文。
 11. **环境变量 `JOLT_API_KEY` 优先级最高**，会覆盖配置文件。用户说「配了不生效」先跑 `jolt config` 看来源。
 12. **缓存键包含模型名**。漏了会导致两个模型互相复用答案。
 13. **缓存键还带 `PROMPT_VERSION`**（在 `jolt_ai.py`）。改了 `build_prompt` 的结构就必须 +1，
@@ -140,10 +142,15 @@ packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安�
     **不崩、不报错，只给错值**。写新比较前先确认方向，或者直接用现成的 `cmp_rax_rbx` 之类。
 23. **exe 是 console 子系统，双击必然先开一个黑窗**（`build/Jolt.spec` 里 `console=True`）。
     **别为了美观改成 `--windowed`**：那样从 cmd 跑 `Jolt 脚本.jol` 输出就没地方去了。
-    现在的做法是两头堵：`jolt.hide_own_console()` 在 Studio / 模型配置 / exe 双击时把控制台藏掉，
-    判据是 `GetConsoleProcessList` 只返回 1（控制台是 Explorer 新建的；从终端启动会返回 ≥2，不动用户的窗口）；
-    快捷方式在 `install.ps1` 里设成 `WindowStyle = 7`（最小化启动），连闪都不闪。
-    开发用的 `jolt-studio.cmd` / `jolt-setup.cmd` 优先调 `pythonw`。
+    现在是三道防线：
+    - **快捷方式**指向 `wscript.exe` + `jolt-gui.vbs`：VBS 用窗口样式 0 拉起 exe，
+      控制台**生下来就是隐藏的，连闪都没有**。实测过：直接双击 exe 会闪约 1 秒
+      （那是 PyInstaller 解包的时间，程序自己来不及藏），走 VBS 则全程零可见窗口。
+      `.vbs` 必须是 **ASCII**（WScript 按 ANSI 读，写中文会读坏）。
+    - **程序自己兜底**：`jolt.hide_own_console()` 管「直接双击 exe」这种没走快捷方式的情况。
+      判据是控制台里**全是自己这个 exe**——onefile 是父子两进程共享同一个控制台，
+      所以「进程数 == 1 才藏」是错的，必须比 exe 文件名。从终端启动时不动用户的窗口。
+    - 开发用的 `jolt-studio.cmd` / `jolt-setup.cmd` 优先调 `pythonw`。
     **改了这几处要重打包才生效**——装好的 exe 不会自己变。
 24. **`安装包/下载/` 不进版本库**（`.gitignore` 里排除了）。手改那里的 `install.ps1` 等于没改，
     下次组装就被覆盖，别人 clone 也看不到。**安装脚本的源文件在 `packaging/`**，
