@@ -2,6 +2,17 @@
 
 给接手的人（或下一个对话）。看完这一页，就能接着干。
 
+> **最后更新：2026-12-05 20:40。当前状态：**
+> `git status` 干净，`python tests\run_tests.py` → **28/28**，`python tools\check_jit.py` → **20/20**。
+> 编译器批次 1（round/floor/ceil + abs/neg 修复）已完成并入库；
+> 批次 2（min/max/avg）**代码还没写**，但交接文档、测试用例、以及本地模型的方案都已备好：
+> - `docs/阶段2-批次2-交接.md` —— 怎么实现，逐条语义
+> - `docs/阶段2-批次2-大小姐方案.md` —— 本地模型出的方案 + 被纠正的地方
+> - `tests/t41_minmax.jol` —— 已入库的解释器用例（编译器侧还没有实现，所以它只进 run_tests，不进 check_jit）
+>
+> 另外这台机器上还跑着一套本地 AI 工作台（Ollama + Open-WebUI + ComfyUI），
+> 操作手册与坑在 **`D:\AI\HANDOVER.md`**；本文件只管 Jolt 仓库本身。
+
 ---
 
 ## 一、这是什么
@@ -92,6 +103,15 @@ tools/           体检、对拍、打包、发布上传
     以前全被判非法，触发重试就是双倍 token。`parse_reply` 现在按前缀认（是/对/真/有/能…
     否/不/错/假/无/没…），enum 同时认「2」「第二个」「二」。
     **原则：能少调一次就少调一次，别用提示词去凑，解析端放宽更省。**
+16. **提示词自相矛盾，会直接压过工具清单**。给本地模型挂了工具，却在人格里写「你没有工具、不能创建文件」，
+    它就真的只回「请少侠执行」。8B 注意力有限：**一条否定句能压过整张工具表**。挂工具就要同时改人格。
+17. **更新模型预设会覆盖 meta**。`setup_models.py` 重建 meta 时会把 `toolIds` 冲掉，工具从模型上消失
+    （症状：她说「当前工具库无写文件接口」）。改完预设要重新挂工具。
+18. **这台机器没有 `pwsh`**，只有 `powershell.exe`。子进程里写死 `pwsh` 会报「系统找不到指定的文件」，
+    要用 `shutil.which` 探测再退回 `powershell`。
+19. **Windows PowerShell 5.1 的输出是 GBK**，按 UTF-8 解码会乱码（`2026��12��5��`）；解码要 utf-8 → gbk 兜底。
+20. **本地 8B 会把「打算做」写成「做完了」**，还会编出像模像样的数字（实测编过 `17/21 passed`）。
+    别信文字，只信三样：`D:\AI\agent_log\command.log`、目标文件是否真的存在、`git status` / `git diff`。
 
 ---
 
@@ -143,9 +163,9 @@ tools/           体检、对拍、打包、发布上传
 |---|---|---|
 | 1 | `round` `floor` `ceil` | ✅ 原生 SSE2，`t39_math.jol` 覆盖 |
 | 1b | `abs` 浮点路径、`-2.7` 这种负浮点字面量 | ✅ 顺手修掉的既有 bug |
-| 2 | `min` `avg` | 未做 |
-| 3 | `pad` | 未做 |
-| 4 | `exists` | 未做 |
+| 2 | `min` `max` `avg` | ⏳ **下一个就做这个**：语义与实现套路见 `docs/阶段2-批次2-交接.md`；解释器侧用例 `t41_minmax.jol` 已入库 |
+| 3 | `pad` | 未做（纯字符串，`s.ljust(n)`） |
+| 4 | ~~`exists`~~ | ❌ **不做了**：它要碰文件系统，违反编译器边界；编译器遇到它继续提示「请用 jolt 运行」 |
 
 做过的、可复用的经验：
 
@@ -172,7 +192,7 @@ tools/           体检、对拍、打包、发布上传
 ## 八、常用命令
 
 ```powershell
-python tests\run_tests.py          # 27 个用例
+python tests\run_tests.py          # 28 个用例
 python tools\check_jit.py          # 20 个解释器/编译器对拍
 python tools\health.py             # 全量体检
 jolt 脚本.jol --dry-run             # 先看花多少 token
