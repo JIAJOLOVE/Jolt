@@ -1,0 +1,16 @@
+// 用本地 qwen3:8b 为 Jolt 设计 logo 的生图提示词
+// 跑法（本地模型，不花一分钱 token）：
+//   $env:JOLT_BASE_URL='http://127.0.0.1:11434/v1'
+//   $env:JOLT_MODEL='qwen3:8b'
+//   $env:JOLT_API_KEY='ollama'
+//   python jolt.py examples/logo.jol
+
+string brief = "Jolt 是一门给 AI 流水线用的脚本语言。核心主张：能用代码算出来的，禁止调模型。气质是快、准、克制。"
+
+// 1) 英文生图提示词（给 SDXL 用）
+sc - "你是品牌设计师。根据素材设计一个极简几何风格的软件 logo，只输出一句英文生图提示词，逗号分隔关键词，不要解释、不要引号" brief -> string prompt
+put - "PROMPT: " + prompt to screen
+
+// 2) 中文版，给人看的设计说明
+sc - "用一句中文说清这个 logo 的视觉隐喻，不超过 30 字" brief -> string idea
+put - "IDEA: " + idea to screen
