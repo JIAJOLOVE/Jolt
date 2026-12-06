@@ -189,8 +189,11 @@ packaging/       安装脚本**源文件**（install.ps1 / uninstall.ps1 / 安�
 1. 先打印目标函数的**行号范围**：`def expr(` 到下一个 `def ` 之间
 2. 在范围内搜锚点，**断言锚点在范围内**再替换
 3. 加 `--dump`，先看生成的机器码字节，手工核对编码
-4. **一次只加一个函数**，跑通一个再加下一个
-5. 每次改完必跑：`python tests\run_tests.py` 和 `python tools\check_jit.py`
+4. 改完跑 `python tools\check_encoding.py`：capstone 把字节反汇编回来，直接断言
+   `cmp rax, [rbp-x]` 的方向对不对（写反了 `0x39` 会变成 `cmp [rbp-x], rax`，
+   不报错、只给错值——这批内建里就翻过这个车）。这批检查已进 CI
+5. **一次只加一个函数**，跑通一个再加下一个
+6. 每次改完必跑：`python tests\run_tests.py` 和 `python tools\check_jit.py`
 
 **机器码出错不报错，只会崩溃（`0xC0000409`）或算错。** 所以一次只改一点。
 
@@ -295,6 +298,7 @@ python tools\health.py             # 全量体检
 python tools\gen_builtins.py       # 重新生成词典里的内建函数表
 python tools\gen_builtins.py --check  # 只查文档有没有落后（run_tests 已内置）
 python tools\check_studio.py       # Studio 编辑逻辑（缩进/注释/自动缩进 + 方法名核对）
+python tools\check_encoding.py     # 反汇编自检（要 capstone；没装会跳过）
 python tools\make_installer.py     # 组装安装包（先 PyInstaller 出 dist\Jolt.exe）
 jolt 脚本.jol --dry-run             # 先看花多少 token
 jolt config                        # 看模型和来源

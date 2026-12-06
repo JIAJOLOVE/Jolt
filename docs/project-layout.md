@@ -124,6 +124,7 @@ python tests\run_tests.py
 | `build_vsix.py` | 把 `editors/vscode/` 打成 VSIX（纯 zip，不需要 npm） | 改扩展后 |
 | `gen_builtins.py` | 从 `jolt.py` 导出内建函数表，重写 `docs/reference.md`；`--check` 还核对中文词典和两处高亮名单 | 加内建后 |
 | `check_studio.py` | Studio 编辑逻辑回归（缩进/注释/自动缩进）+ 方法名静态核对 | 改 Studio 编辑逻辑后 |
+| `check_encoding.py` | 用 capstone 反汇编 joltcc 的字节，断言 `cmp` 方向、`comisd`、`cvtsi2sd` 等（没装 capstone 就跳过） | 改机器码后必跑 |
 | `make_installer.py` | 把 `packaging/` + `dist/Jolt.exe` 组装成 `安装包/下载/` 和 zip | 发版时 |
 | `make_icon.py` | 画图标（O 里一道闪电），每个尺寸单独调笔画，出 ico/png 和对比图 | 改图标时 |
 | `check_bottles.py` | 瓶子题对拍（随机小数据） | 改 `map` 后 |
