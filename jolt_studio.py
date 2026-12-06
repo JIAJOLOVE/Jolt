@@ -1266,19 +1266,10 @@ class Studio:
             def worker():
                 try:
                     import jolt_ai
+                    import jolt_skills
                     p = jolt_ai.Provider()
-                    prompt = (
-                        "用 Jolt 语言写代码实现下面的需求，只输出代码本身，不要解释、"
-                        "不要代码围栏。\n"
-                        "每段关键逻辑前面写一行注释，注释必须用 // 开头——"
-                        "Jolt 只有 // 这一种注释，没有 #，也没有 /* */。\n"
-                        "语法：声明 int/string/bool/list[T] 名 = 值；"
-                        "减法必须写 --（单横线是参数分隔符）；没有 while，"
-                        "循环只有 for（for i in 1..n 是闭区间）和 if；索引从 1 开始。\n"
-                        "内建函数（只能从这里挑）：" + " ".join(sorted(BUILTINS)) + "。\n"
-                        "AI 调用 sc - \"描述\" 素材 -> 类型 变量；输出 put - 值 to screen。\n"
-                        "需求：" + want
-                    )
+                    # 提示词本体在 jolt_skills.py：它是可被优化的对象，不该埋在界面代码里
+                    prompt = jolt_skills.write_prompt(want, BUILTINS)
                     code = p.complete(prompt) or ""
                 except Exception as ex:
                     code = "// 生成失败：" + str(ex)

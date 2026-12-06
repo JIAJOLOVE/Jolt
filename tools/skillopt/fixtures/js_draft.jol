@@ -1,0 +1,21 @@
+//* 竹筅击拂轨迹点分解
+//* 用Jolt生成动画轨迹点数组
+
+// 这是「大小姐」当时交上来的原始稿：整份是 JavaScript，Jolt 一行都不认。
+// 留作评分器的反例：tools/skill_eval.py --candidate 这份，应该是 0 分。
+
+let points = []
+
+points.push({x: 120, y: 80, t: 0})
+
+for (let i = 1; i <= 10; i++) {
+    points.push({
+        x: 120 - 5*i,
+        y: 80 + 10*i,
+        t: i
+    })
+}
+
+points.push({x: 110, y: 90, t: 30})
+
+sc(points)

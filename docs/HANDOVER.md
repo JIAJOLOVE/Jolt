@@ -299,6 +299,7 @@ python tools\gen_builtins.py       # 重新生成词典里的内建函数表
 python tools\gen_builtins.py --check  # 只查文档有没有落后（run_tests 已内置）
 python tools\check_studio.py       # Studio 编辑逻辑（缩进/注释/自动缩进 + 方法名核对）
 python tools\check_encoding.py     # 反汇编自检（要 capstone；没装会跳过）
+python tools\skill_eval.py --selftest   # 帮写技能的任务集自检（不调模型）
 python tools\make_installer.py     # 组装安装包（先 PyInstaller 出 dist\Jolt.exe）
 jolt 脚本.jol --dry-run             # 先看花多少 token
 jolt config                        # 看模型和来源
@@ -334,6 +335,9 @@ python tools\upload_release.py      # 发版（改顶部常量）
 - 用户偏好：标识符只用 ASCII（`[a-z][a-z0-9_]*`），关键字不能和格式后缀撞（`wenben` 不用 `text`，`office` 不用 `doc`）
 - 用户偏好：**中英文标点可以混用**（全角、半角、`→` 之类都行）。写文档时就近顺手用，
   **不要为了「统一规范」去改已有的标点**——那是白改，还会把 diff 弄脏
+- **改 AI 帮写的提示词**：只改 `jolt_skills.py` 的 `BODY`，别写回界面代码。
+  改完跑 `python tools\skill_eval.py --selftest`（验证任务集没坏）和
+  `--candidate 某个.jol`（看评分器对已知好/坏代码的判断还对不对）。详见 `docs/skillopt.md`
 - **改 Studio 的编辑逻辑**（缩进、注释、自动缩进这类）先抽成模块级纯函数，再跑
   `python tools\check_studio.py`：那个脚本不开窗口就能验，还会静态核对每个 `self.方法()`
   调用都真实存在（手滑打错方法名，在界面上要按到那个键才炸）

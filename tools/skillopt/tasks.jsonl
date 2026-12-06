@@ -1,0 +1,8 @@
+{"id": "sort3", "ask": "把列表 [3,1,2] 排序后用逗号连接输出", "stdin": "", "expected": "1,2,3", "ref": "list[int] xs = [3, 1, 2]\nput - join(sort(xs), \",\") to screen"}
+{"id": "sum100", "ask": "计算 1 加到 100 的和并输出", "stdin": "", "expected": "5050", "ref": "int t = 0\nfor i in 1..100 {\n    t += i\n}\nput - str(t) to screen"}
+{"id": "even42", "ask": "判断 42 是不是偶数，输出 true 或 false", "stdin": "", "expected": "true", "ref": "int n = 42\nput - str(n % 2 == 0) to screen"}
+{"id": "minmax", "ask": "列表 [5,-2,9,-7] 的最小值和最大值，用一个空格分开输出", "stdin": "", "expected": "-7 9", "ref": "list[int] xs = [5, -2, 9, -7]\nput - str(min(xs)) + \" \" + str(max(xs)) to screen"}
+{"id": "avg3", "ask": "列表 [1,2,3] 的平均值，直接输出", "stdin": "", "expected": "2.0", "ref": "list[int] xs = [1, 2, 3]\nput - str(avg(xs)) to screen"}
+{"id": "pad5", "ask": "把字符串 \"ab\" 右补空格到 5 位，用方括号包住输出", "stdin": "", "expected": "[ab   ]", "ref": "put - \"[\" + pad(\"ab\", 5) + \"]\" to screen"}
+{"id": "words4", "ask": "统计字符串 \"a b c d\" 按空白切开的词数并输出", "stdin": "", "expected": "4", "ref": "list[string] ws = split_ws(\"a b c d\")\nput - str(len(ws)) to screen"}
+{"id": "ends", "ask": "列表 [7,1,9,3] 的第一个和最后一个元素，用逗号连接输出", "stdin": "", "expected": "7,3", "ref": "list[int] xs = [7, 1, 9, 3]\nput - str(xs[1]) + \",\" + str(xs[4]) to screen"}

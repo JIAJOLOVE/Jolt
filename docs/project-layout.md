@@ -14,6 +14,7 @@
 | `jolt_setup.py` | **配置向导**。GUI（tkinter）和 `--cli` 两种形态 | 加预设时改 |
 | `jolt_hud.py` | **实时控制窗**。显示当前模型、调用次数、token、耗时 | 想加新指标时改 |
 | `jolt_studio.py` | **桌面应用**。编辑器 + 运行 + 输出 + token 统计 | 想改界面时改 |
+| `jolt_skills.py` | **AI 帮写的技能文档**（提示词正文）。它是可被优化的对象，单独成文 | 调提示词时改 |
 | `jolt_launcher.py` | **exe 入口**。按参数分流到工作室 / 跑脚本 / 配置；GUI 分支会藏掉控制台 | 很少动 |
 | `jolt.cmd` | **Windows 启动器**。找 Python、转发参数。`jolt x.jol` 就是它 | 很少动 |
 | `jolt-run.cmd` | 右键菜单「Run Jolt」调用的包装，跑完 `pause` | 很少动 |
@@ -125,6 +126,7 @@ python tests\run_tests.py
 | `gen_builtins.py` | 从 `jolt.py` 导出内建函数表，重写 `docs/reference.md`；`--check` 还核对中文词典和两处高亮名单 | 加内建后 |
 | `check_studio.py` | Studio 编辑逻辑回归（缩进/注释/自动缩进）+ 方法名静态核对 | 改 Studio 编辑逻辑后 |
 | `check_encoding.py` | 用 capstone 反汇编 joltcc 的字节，断言 `cmp` 方向、`comisd`、`cvtsi2sd` 等（没装 capstone 就跳过） | 改机器码后必跑 |
+| `skill_eval.py` | 给「AI 帮写」的技能文档打分：`syntax_ok` + 真跑比输出；`--selftest` 不调模型 | 改提示词后 |
 | `make_installer.py` | 把 `packaging/` + `dist/Jolt.exe` 组装成 `安装包/下载/` 和 zip | 发版时 |
 | `make_icon.py` | 画图标（O 里一道闪电），每个尺寸单独调笔画，出 ico/png 和对比图 | 改图标时 |
 | `check_bottles.py` | 瓶子题对拍（随机小数据） | 改 `map` 后 |
