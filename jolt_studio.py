@@ -1268,8 +1268,8 @@ class Studio:
                     import jolt_ai
                     import jolt_skills
                     p = jolt_ai.Provider()
-                    # 提示词本体在 jolt_skills.py：它是可被优化的对象，不该埋在界面代码里
-                    prompt = jolt_skills.write_prompt(want, BUILTINS)
+                    # 提示词本体在 jolt_skills.py；实测「规则 + 一个例子」比「只有规则」高得多
+                    prompt = jolt_skills.write_prompt_example(want, BUILTINS)
                     code = p.complete(prompt) or ""
                 except Exception as ex:
                     code = "// 生成失败：" + str(ex)

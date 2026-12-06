@@ -24,3 +24,31 @@ def write_prompt(need, names):
     names 是可用内建名（由调用方传，避免这里再维护一份会走散的清单）。
     """
     return BODY.format(builtins=" ".join(sorted(names)), need=need)
+
+
+# 示例臂：小模型对「一个完整例子」的敏感度往往大于对十行规则。
+# tools/skill_eval.py --live --example 用的就是这份。
+EXAMPLE = """
+示例（照着这个风格写）：
+需求：把列表 [3,1,2] 排序后用逗号连接输出
+代码：
+// 排序后连接输出
+list[int] xs = [3, 1, 2]
+put - join(sort(xs), ",") to screen"""
+
+
+def write_prompt_example(need, names):
+    """在规则后面附一个可运行的例子（few-shot 臂）"""
+    return BODY.format(builtins=" ".join(sorted(names)), need=need) + "\n" + EXAMPLE
+
+
+# 第三臂：例子 + 常用内建的参数个数。实测里 pad/count 的失败都是「参数个数用错」，
+# 不是语法错，所以光给名字不够，得给签名。
+SIGNATURES = """
+常用签名（参数个数别弄错）：pad(s, n)、count(s, sub)、join(xs, sep)、split(s, sep)、split_ws(s)、replace(s, a, b)、slice(xs, a, b)、index(xs, v)、has(m, k)、min(xs) 或 min(a, b)"""
+
+
+def write_prompt_signatures(need, names):
+    """例子 + 常用内建签名（第三臂）"""
+    return (BODY.format(builtins=" ".join(sorted(names)), need=need)
+            + "\n" + EXAMPLE + "\n" + SIGNATURES)

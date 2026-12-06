@@ -178,7 +178,16 @@ class Provider:
             raise RuntimeError(f"连不上 {self.base}: {ex.reason}") from None
         LAST_USAGE.clear()
         LAST_USAGE.update(payload.get("usage") or {})
-        return payload["choices"][0]["message"]["content"]
+        text = payload["choices"][0]["message"]["content"] or ""
+        if not text.strip():
+            # 思考模型（qwen3 之类）会把整个预算花在推理上，答案一个字都没开始就被截断。
+            # 实测过一次：79 秒、1024 token 全用于思考、正文空串。
+            # 静默返回空串会让上层判「输出不合法」然后重试，再烧一次 token——所以这里说话。
+            used = (payload.get("usage") or {}).get("completion_tokens") or 0
+            raise RuntimeError(
+                f"模型返回空正文（思考用掉 {used} token，顶到 max_tokens={body['max_tokens']}）——"
+                "这是思考模型的常见情况。换非思考模型，或在提示词末尾加 /no_think。")
+        return text
 
 
     def complete_vision(self, user_prompt, image_b64, mime="image/png"):

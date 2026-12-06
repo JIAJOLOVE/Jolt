@@ -71,8 +71,11 @@ def syntax_ok(src):
 
 
 def strip_fence(code):
-    """模型爱把代码包在 ``` 里，先撕掉"""
+    """模型爱把代码包在 ``` 里，先撕掉；再清掉 qwen 之类的思考段"""
     t = code.strip()
+    for tag in ("Thinking Process:", "思考过程：", "Thinking:"):
+        if t.startswith(tag):
+            t = t.split("\n\n", 1)[-1]
     if t.startswith("```"):
         lines = t.splitlines()
         lines = lines[1:]
@@ -80,6 +83,43 @@ def strip_fence(code):
             lines = lines[:-1]
         t = "\n".join(lines)
     return t.strip()
+
+
+def looks_degenerate(code):
+    """识别小模型的退化重复：同一段字串反复嵌套/复读"""
+    if len(code) < 120:
+        return False
+    for size in (20, 40, 80):
+        chunk = code[:size]
+        if chunk and code.count(chunk) >= 6:
+            return True
+    return False
+
+
+def ask_model(provider, prompt, max_tokens=600, no_think=True):
+    """直接调 OpenAI 兼容端点。
+
+    不走 jolt_ai.Provider.complete：那边写死 max_tokens=1024，而 qwen3 会把预算
+    全花在思考上、正文返回空。这里要能自己定预算，并支持 /no_think 软开关。
+    """
+    import urllib.request
+    text = prompt + (" /no_think" if no_think else "")
+    body = {
+        "model": provider.model,
+        "messages": [{"role": "user", "content": text}],
+        "temperature": 0,
+        "max_tokens": max_tokens,
+    }
+    req = urllib.request.Request(
+        provider.base + "/chat/completions",
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + (provider.key or "none")},
+        method="POST")
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    msg = payload["choices"][0]["message"]
+    return (msg.get("content") or "").strip(), payload.get("usage") or {}
 
 
 def score_one(task, src):
@@ -121,25 +161,34 @@ def run_candidate(tasks, path):
     return 0
 
 
-def run_live(tasks, limit, model):
+def run_live(tasks, limit, model, arm="base", max_tokens=600):
     import jolt_ai
     from jolt_studio import BUILTINS
 
     provider = jolt_ai.Provider(model) if model else jolt_ai.Provider()
     picked = tasks[:limit]
-    print(f"=== 真调模型（{len(picked)} 题，模型 {provider.model} / {provider.describe()}） ===")
-    passed, tokens = 0, 0
+    builders = {
+        "base": ("基线臂（只有规则）", jolt_skills.write_prompt),
+        "example": ("示例臂（规则+例子）", jolt_skills.write_prompt_example),
+        "signatures": ("签名臂（例子+常用签名）", jolt_skills.write_prompt_signatures),
+    }
+    label, build = builders.get(arm, builders["base"])
+    print(f"=== {label} | {len(picked)} 题 | {provider.model} @ {provider.base} ===")
+    passed, total_tok = 0, 0
     for t in picked:
-        prompt = jolt_skills.write_prompt(t["ask"], BUILTINS)
-        tokens += jolt.est_tokens(prompt) + 60
-        raw = provider.complete(prompt) or ""
+        prompt = build(t["ask"], BUILTINS)
+        raw, usage = ask_model(provider, prompt, max_tokens=max_tokens)
+        total_tok += usage.get("total_tokens") or 0
         src = strip_fence(raw)
-        ok, why = score_one(t, src)
+        if not src:
+            ok, why = False, "没给正文（思考吃光了预算）"
+        elif looks_degenerate(src):
+            ok, why = False, "退化重复（同一段反复嵌套）"
+        else:
+            ok, why = score_one(t, src)
         passed += 1 if ok else 0
-        print(f"{'ok  ' if ok else 'fail'} {t['id']:<10} {why if not ok else ''}")
-    n = len(picked)
-    print(f"\n{passed}/{n} 通过，约 {tokens} token")
-    print(f"照这个比例，{len(tasks)} 题一轮约 {int(tokens / max(1, n) * len(tasks))} token")
+        print(f"{'ok  ' if ok else 'fail'} {t['id']:<10} {'' if ok else why}")
+    print(f"\n{passed}/{len(picked)} 通过，实际 {total_tok} token")
     return 0
 
 
@@ -152,7 +201,10 @@ def main(argv):
     if "--live" in argv:
         limit = int(argv[argv.index("--limit") + 1]) if "--limit" in argv else len(tasks)
         model = argv[argv.index("--model") + 1] if "--model" in argv else None
-        return run_live(tasks, limit, model)
+        max_tokens = int(argv[argv.index("--max-tokens") + 1]) if "--max-tokens" in argv else 600
+        arm = argv[argv.index("--arm") + 1] if "--arm" in argv else (
+            "example" if "--example" in argv else "base")
+        return run_live(tasks, limit, model, arm, max_tokens)
     print(__doc__)
     return 2
 
