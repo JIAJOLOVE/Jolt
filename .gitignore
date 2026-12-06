@@ -31,3 +31,6 @@ build/
 
 # 图标预览图（tools/make_icon.py 生成，只看不入库）
 assets/_preview.png
+
+# bench 用的大输入（tools/gen_bench_inputs.py 生成）
+tests/_big_*.txt
