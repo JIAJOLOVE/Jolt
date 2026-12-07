@@ -1,10 +1,10 @@
 // 批量：一次请求处理多份素材，而不是循环里调 N 次
 mount_dir - fixture - * - order -> array F
 
-sc - "分析:安全,一句话" each F[*][*] code in C -> list[string] 结论
+sc - "分析:安全,一句话" each F[*][*] code in C -> list[string] verdicts
 
-put - "批量返回 " + str(len(结论)) + " 条" to screen
-for line in 结论 {
+put - "批量返回 " + str(len(verdicts)) + " 条" to screen
+for line in verdicts {
     put - line to screen
 }
 

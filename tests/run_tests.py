@@ -9,6 +9,7 @@
 """
 
 import os
+import re
 import sys
 import subprocess
 
@@ -234,6 +235,44 @@ def run_one(name, expected, stdin_text=None):
     return False
 
 
+def _strip_noise(text):
+    """把 // 注释和 "..." 字符串换成等长空格，位置不变，只为找标识符"""
+    out = []
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i))
+            i = j
+        elif c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            out.append(" " * (min(j + 1, n) - i))
+            i = min(j + 1, n)
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def non_ascii_identifiers():
+    """返回 [(文件名, [中文标识符...]), ...]；只扫 tests/*.jol"""
+    found = []
+    for name in [c[0] for c in CASES]:
+        path = os.path.join(HERE, name)
+        if not os.path.exists(path):
+            continue
+        clean = _strip_noise(open(path, encoding="utf-8-sig").read())
+        words = sorted({w for w in re.findall(r"[^\W\d]\w*", clean, re.UNICODE)
+                        if any(ord(ch) > 127 for ch in w)})
+        if words:
+            found.append((name, words))
+    return found
+
+
 def main():
     filt = sys.argv[1] if len(sys.argv) > 1 else ""
     cases = [c for c in CASES if filt in c[0]]
@@ -264,6 +303,19 @@ def main():
                 print("     " + err[0])
             return 1
         print("文档：内建函数表最新")
+
+        # 标识符风格：测试用例只用 ASCII，示例可以保留中文。
+        # 理由：示例是给人读的，中文名更好懂；测试是机器跑的，ASCII 名省得
+        # 跨编辑器/跨工具链出岔子。这条以前只是交接单里的偏好，没人执行，
+        # 结果 4 个用例混着中文名——现在让它变成会红的检查。
+        bad = non_ascii_identifiers()
+        if bad:
+            print(f"FAIL 标识符: {len(bad)} 个测试用例用了中文标识符")
+            for name, words in bad[:5]:
+                print(f"     {name}: {' '.join(words)}")
+            print("     改成 ASCII（示例不受限）")
+            return 1
+        print("标识符：测试用例全 ASCII")
 
     return 0 if passed == len(cases) else 1
 

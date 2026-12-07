@@ -2,8 +2,8 @@
 shoot - screen -> image shot
 put - "截到了: " + shot to screen
 
-look - shot -> string 描述
-put - 描述 to screen
+look - shot -> string desc
+put - desc to screen
 
 // 也可以直接看一张已有图片
 shoot - "assets/jolt.png" -> image logo
