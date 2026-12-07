@@ -1,6 +1,18 @@
 // 最小示例：扫一个目录，让 AI 逐个文件看，把结论写成报告
-mount_dir - ../tests/fixture - *.c - order -> array F
+// 路径相对**本文件所在目录**（examples/），不是当前工作目录——
+// 写成绝对路径别人 clone 下来就跑不了
+mount_dir - . - *.jol - order -> array F
 
-sc - "分析:安全,一句话,中文" F[*][*] code in C -> list[string] issues
+// 叶子是 file 对象，len(F[*][*]) 不按叶子算（会得到 1），
+// 想数文件个数只能老老实实遍历
+int n = 0
+for f in F[*][*] {
+    n += 1
+}
+put - "扫到 " + str(n) + " 个 jol 文件（含本文件自己）" to screen
+
+sc - "分析:安全,一句话,中文" F[*][*] code in jolt -> list[string] issues
 
 put - issues path: "report.txt"
+commit
+put - "结论已写入 report.txt" to screen
