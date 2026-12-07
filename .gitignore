@@ -34,3 +34,7 @@ assets/_preview.png
 
 # bench 用的大输入（tools/gen_bench_inputs.py 生成）
 tests/_big_*.txt
+
+# 示例跑出来的产物（examples/公益.jol）
+examples/公益短文-生成.txt
+examples/公益图片/
