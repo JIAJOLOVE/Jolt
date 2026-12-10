@@ -29,6 +29,7 @@ DEFAULT = [
     "tests/t19_macro.jol",
     "tests/t20_str.jol",
     "tests/t24_sc_native.jol",
+    "tests/t43_sum_float.jol",
     "tests/t25_strops.jol",
     "tests/t26_float.jol",
     "tests/t27_floatcmp.jol",
@@ -40,6 +41,11 @@ DEFAULT = [
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",
 ]
+
+# 编译器必须明确拒绝的用例（不能静默算错），值是错误里必须出现的片段
+MUST_FAIL = {
+    "tests/t43_sum_float.jol": "sum(list[float])",
+}
 
 STDIN = {
     "tests/t15_input.jol": "5 1 2 4 3 5\n2\n4\n",
@@ -77,6 +83,21 @@ def main(argv):
             continue
         a_out, a_err, a_rc = run(JOLT, path, STDIN.get(rel))
         b_out, b_err, b_rc = run(JOLTCC, path, STDIN.get(rel))
+
+        if rel in MUST_FAIL:
+            want = MUST_FAIL[rel]
+            if a_rc != 0:
+                print(f"SKIP {rel} (interpreter exit {a_rc})")
+                continue
+            if b_rc == 0:
+                print(f"FAIL {rel}: 编译器本该拒绝，却算出了 {b_out.strip()!r}")
+                continue
+            if want not in b_err:
+                print(f"FAIL {rel}: 报错里没有 {want!r}")
+                continue
+            print(f"PASS {rel} (编译器正确拒绝)")
+            ok += 1
+            continue
         if b_rc != 0:
             print(f"FAIL {rel}: compiler exit {b_rc}  {b_err.strip().splitlines()[:1]}")
             continue

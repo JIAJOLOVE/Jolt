@@ -8,13 +8,13 @@ import urllib.request
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 REPO = "JIAJOLOVE/Jolt"
-TAG = "v0.0.6"
-NAME = "Jolt v0.0.6"
-NOTES = os.path.join(HERE, ".github", "release-v0.0.6.md")
+TAG = "v0.0.7"
+NAME = "Jolt v0.0.7"
+NOTES = os.path.join(HERE, ".github", "release-v0.0.7.md")
 ASSETS = [
-    os.path.join(HERE, "安装包", "下载", "Jolt-v0.0.6-win64.zip"),
-    os.path.join(HERE, "dist", "jolt-0.0.6.vsix"),
-    os.path.join(HERE, "dist", "jolt-0.0.6.vsix.zip"),
+    os.path.join(HERE, "安装包", "下载", "Jolt-v0.0.7-win64.zip"),
+    os.path.join(HERE, "dist", "jolt-0.0.7.vsix"),
+    os.path.join(HERE, "dist", "jolt-0.0.7.vsix.zip"),
 ]
 
 

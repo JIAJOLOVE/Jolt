@@ -2,7 +2,7 @@
   "name": "jolt",
   "displayName": "Jolt",
   "description": "Jolt 语言支持：语法高亮、代码片段、一键运行",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "publisher": "jiajolove",
   "license": "MIT",
   "engines": {

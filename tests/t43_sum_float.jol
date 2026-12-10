@@ -1,0 +1,4 @@
+// 回归用例：编译器必须拒绝 sum(list[float])，不能静默算错
+// 期望：解释器输出 4.0；编译器报错「编译器暂不支持 sum(list[float])」
+list[float] xs = [1.5, 2.5]
+put - str(sum(xs)) to screen

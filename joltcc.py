@@ -2929,6 +2929,11 @@ class Compiler:
                     self.emit_round_to_int(name)
                 return
             if name == "sum":
+                st = self.expr_type(args[0])
+                if isinstance(st, tuple) and st[0] == "list" and st[1] == "float":
+                    raise CodeGenError(
+                        "编译器暂不支持 sum(list[float])：浮点求和会算错。\n"
+                        "  请用解释器运行：jolt 你的脚本.jol")
                 self.expr(args[0], d)
                 e.mov_rcx_rax()
                 self.call_code(self.sum_ref)
