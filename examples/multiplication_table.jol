@@ -7,3 +7,4 @@ for i in 1..9 {
     lines += join(cells, "  ")
 }
 put - lines to screen
+

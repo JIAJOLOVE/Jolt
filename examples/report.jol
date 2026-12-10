@@ -10,9 +10,10 @@ for f in F[*][*] {
     n += 1
 }
 put - "扫到 " + str(n) + " 个 jol 文件（含本文件自己）" to screen
-
+//
 sc - "分析:安全,一句话,中文" F[*][*] code in jolt -> list[string] issues
 
 put - issues path: "report.txt"
 commit
 put - "结论已写入 report.txt" to screen
+

@@ -23,3 +23,5 @@ put - "已写入 公益短文-生成.txt" to screen
 
 // 出图（在 powershell 里逐条跑，把提示词替换进去）：
 //   D:\AI\comfyui\.venv\Scripts\python.exe D:\AI\tools\comfy_generate.py "提示词" 景点1.png 1024 1024
+
+

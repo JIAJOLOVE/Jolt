@@ -35,3 +35,4 @@ put - h path: "报告.html"
 put - "已生成 报告.html（" + str(len(h)) + " 字节）" to screen
 
 open - "报告.html"
+

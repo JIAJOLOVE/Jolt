@@ -1,6 +1,3 @@
 // 一行代码，一次 AI 调用，一个带类型的值
-sc - "翻译:zh>en" "今天天气很好" -> string english
-
-put - english to screen
-
-
+sc - "ai向人表白，总共900字左右" -> string ai
+put - ai to screen

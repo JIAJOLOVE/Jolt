@@ -14,3 +14,4 @@ put - "PROMPT: " + prompt to screen
 // 2) 中文版，给人看的设计说明
 sc - "用一句中文说清这个 logo 的视觉隐喻，不超过 30 字" brief -> string idea
 put - "IDEA: " + idea to screen
+

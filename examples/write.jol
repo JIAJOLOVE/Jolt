@@ -1,7 +1,10 @@
 // 生成一篇短文并存盘
 string topic = "为什么脚本语言适合调用 AI"
 
-sc - "写作:议论文,中文,面向工程师,五百字左右" topic -> string body
+sc - "议论文,中文,面向普通人,五百字左右" topic -> string body
 
 put - body path: "essay.md"
+put - body to screen
 put - "已写入 essay.md，" + str(len(body)) + " 字" to screen
+
+
