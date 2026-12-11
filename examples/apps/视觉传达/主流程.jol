@@ -87,6 +87,16 @@ for 一行 in 行 {
 put - "─" * 50 to screen
 put - "  正在拼预览页…" to screen
 
+// ── 皮肤：设计师只改 皮肤/ 目录，不用碰这个脚本
+string 皮肤CSS = ""
+if exists("皮肤/样式.css") { 皮肤CSS = read("皮肤/样式.css") }
+string 页背景 = ""
+if exists("皮肤/背景.png") { 页背景 = "../皮肤/背景.png" }
+string 卡背景 = ""
+if exists("皮肤/卡片.png") { 卡背景 = "../皮肤/卡片.png" }
+string 页眉图 = ""
+if exists("皮肤/页眉.png") { 页眉图 = "../皮肤/页眉.png" }
+
 string h = "<!doctype html><meta charset='utf-8'>"
 h += tag("title", "出稿预览")
 h += "<style>"
@@ -102,6 +112,10 @@ h += ".chips{margin-top:16px}"
 h += ".chip{display:inline-block;width:26px;height:26px;border-radius:7px;margin-right:8px;vertical-align:middle}"
 h += ".meta{color:#999;font-size:12px;margin-left:6px}"
 h += "img{width:100%;height:240px;object-fit:cover;display:block}"
+if len(页背景) > 0 { h += "body{background-image:url('" + 页背景 + "');background-size:cover;background-attachment:fixed;background-position:center}" }
+if len(卡背景) > 0 { h += ".card{background-image:url('" + 卡背景 + "');background-size:cover;background-position:center}" }
+if len(页眉图) > 0 { h += ".hero{height:200px;border-radius:14px;margin:0 0 26px;background-image:url('" + 页眉图 + "');background-size:cover;background-position:center}" }
+if len(皮肤CSS) > 0 { h += 皮肤CSS }
 h += "</style>"
 h += tag("h1", "出稿预览")
 h += "<div class='sub'>共 " + str(总数) + " 条 · 由 Jolt 生成 · 模型 " + str(有AI) + " · 本地出图 " + str(有图) + "</div>"
