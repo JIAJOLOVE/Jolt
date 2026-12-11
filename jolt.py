@@ -3157,6 +3157,10 @@ def main(argv):
         print(f"当前模型切换为: {name}（{profiles[name].get('model', '')}）")
         return 0
 
+    if len(argv) >= 2 and argv[1] == "serve":
+        import jolt_server
+        return jolt_server.main(argv[2:])
+
     if len(argv) >= 2 and argv[1] == "blocks":
         import jolt_blocks
         return jolt_blocks.main([])
