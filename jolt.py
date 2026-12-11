@@ -67,6 +67,15 @@ def hide_own_console():
     except Exception:
         pass
 
+
+
+# 动词短名 ↔ 旧长名（旧名继续可用，不破坏已有脚本）
+ALIAS = {
+    "verb": {"vectorize": "vec", "imagegen": "gen",
+             "imageedit": "edit", "repaint": "paint"},
+    "builtin": {},
+}
+
 MODEL_ALIASES = {}
 PROVIDER = jolt_ai.Provider()
 HUD = None          # 控制窗注入的监听函数；None 时静默
@@ -515,7 +524,7 @@ class Parser:
     # --- 图片动词：vectorize / imagegen / imageedit / repaint ---
     def imageverb_stmt(self):
         line = self.next().line
-        fname = self.toks[self.p - 1].val
+        fname = ALIAS["verb"].get(self.toks[self.p - 1].val, self.toks[self.p - 1].val)
         self.expect("-")
         args = []
         while not self.at("->") and self.peek().kind != TK_EOF:
@@ -761,7 +770,7 @@ class Parser:
             if self.peek().kind == TK_NAME and self.peek().val in ("k", "m"):
                 self.next()
             return ("budget", num.val, t.line)
-        if v == "mount_dir":
+        if v in ("mount", "mount_dir"):
             return self.mount_stmt()
         if v == "include":
             self.next()
@@ -793,7 +802,8 @@ class Parser:
             return self.visual_stmt("shoot")
         if v == "look":
             return self.visual_stmt("look")
-        if v in ("vectorize", "imagegen", "imageedit", "repaint"):
+        if v in ("vec", "vectorize", "gen", "imagegen", "edit", "imageedit",
+                 "paint", "repaint"):
             return self.imageverb_stmt()
 
         if v == "open":
@@ -2774,7 +2784,7 @@ class Interp:
             except Exception:
                 return False
 
-        if name == "imageedit":
+        if name in ("edit", "imageedit"):
             if len(vals) < 2:
                 raise JoltError("E0306", "imageedit 需要图片路径和提示词", line)
             import jolt_image
@@ -2792,7 +2802,7 @@ class Interp:
             except RuntimeError as ex:
                 raise JoltError("E0902", f"修图失败：{ex}", line) from None
 
-        if name == "vectorize":
+        if name in ("vec", "vectorize"):
             if not vals:
                 raise JoltError("E0306", "vectorize 需要图片路径", line)
             import jolt_vector
@@ -2807,7 +2817,7 @@ class Interp:
             except Exception as ex:
                 raise JoltError("E0301", f"矢量化失败：{ex}", line) from None
 
-        if name == "imagegen":
+        if name in ("gen", "imagegen"):
             if not vals:
                 raise JoltError("E0306", "imagegen 需要提示词", line)
             import jolt_image
@@ -2823,7 +2833,7 @@ class Interp:
             except RuntimeError as ex:
                 raise JoltError("E0902", f"出图失败：{ex}", line) from None
 
-        if name == "repaint":
+        if name in ("paint", "repaint"):
             if not vals:
                 raise JoltError("E0306", "repaint 需要图片路径", line)
             import jolt_img

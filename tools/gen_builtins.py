@@ -34,9 +34,13 @@ END = "<!-- END BUILTINS -->"
 ARITY = {
     "min": "1 或 2",
     "max": "1 或 2",
+    "paint": "1 或 2",
     "repaint": "1 或 2",
+    "vec": "1 到 3",
     "vectorize": "1 到 3",
+    "edit": "2 或 3",
     "imageedit": "2 或 3",
+    "gen": "1 到 3",
     "imagegen": "1 到 3",
     "args": "0",
     "nl": "0",
@@ -100,10 +104,16 @@ CATALOG = {
     "has_arg": ("命令行参数", "有没有这个参数 → bool"),
     # 开发 / 图片
     "syntax_ok": ("开发", "这段文本能不能解析（只看语法）→ bool"),
-    "repaint": ("图片", "一笔一笔重绘图片；第二个参数是层数，默认 5"),
-    "imagegen": ("图片", "本地出图（ComfyUI）；参数：提示词 [宽 高]，结果存到脚本旁的 图片/"),
-    "imageedit": ("图片", "图生图：保留轮廓按提示词重画；参数：路径 提示词 [改动强度 0.3-0.9]"),
-    "vectorize": ("图片", "位图转 SVG；参数：路径 [颜色数 3-16] [coarse|medium|fine]"),
+    "paint": ("图片", "一笔一笔重绘图片；第二个参数是层数，默认 5"),
+    "gen": ("图片", "本地出图（ComfyUI）；参数：提示词 [宽 高]，结果存到脚本旁的 图片/"),
+    "edit": ("图片", "图生图：保留轮廓按提示词重画；参数：路径 提示词 [改动强度 0.3-0.9]"),
+    "vec": ("图片", "位图转 SVG；参数：路径 [颜色数 3-16] [coarse|medium|fine]"),
+    "vectorize": ("图片", "同 vec（旧名）"),
+    "edit": ("图片", "图生图：保留轮廓按提示词重画；参数：路径 提示词 [改动强度 0.3-0.9]"),
+    "imageedit": ("图片", "同 edit（旧名）"),
+    "gen": ("图片", "本地出图（ComfyUI）；参数：提示词 [宽 高]"),
+    "imagegen": ("图片", "同 gen（旧名）"),
+    "repaint": ("图片", "同 paint（旧名）"),
 }
 
 
@@ -322,7 +332,7 @@ def check_editor_lists(names):
 
 # 动词：解析器分派的那几个，三处名单必须一致
 VERBS = ["sc", "look", "shoot", "read", "put", "draw", "open", "act",
-         "mount_dir", "vectorize", "imagegen", "imageedit", "repaint"]
+         "mount", "vec", "gen", "edit", "paint"]
 
 
 def check_verbs(root=None):

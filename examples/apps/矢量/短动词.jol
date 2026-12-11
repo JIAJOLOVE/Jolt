@@ -1,0 +1,17 @@
+// 短动词写法
+shoot - "../../../assets/poster.png" -> image 原图
+
+paint - 原图 -> image 画            // 一笔一笔重绘
+vec - 原图 -> string 矢量            // 位图转 SVG
+
+// 需要 ComfyUI 在跑：
+// gen  - "青花瓷少女，白底" -> image 新图
+// edit - 原图 "水墨风格" -> image 改后
+
+put - "重绘：" + 画 to screen
+put - "矢量：" + 矢量 to screen
+put - "SVG " + str(len(read(矢量))) + " 字节" to screen
+
+// 旧长名仍然能用
+vec2 = vectorize(原图)
+put - "长名也通：" + vec2 to screen
