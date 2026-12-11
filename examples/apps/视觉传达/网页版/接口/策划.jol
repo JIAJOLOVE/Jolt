@@ -1,0 +1,25 @@
+// 海报方案：一次模型调用，出 9 个字段
+string 品牌 = opt("--品牌", "")
+string 场景 = opt("--场景", "")
+string 风格 = opt("--风格", "")
+string 语气 = opt("--语气", "")
+string 比例 = opt("--比例", "")
+string 简报 = opt("--简报", "")
+string 补充 = opt("--补充", "")
+string 意见 = opt("--意见", "")
+
+string 素材 = "品牌：" + 品牌 + "；场景：" + 场景 + "；风格：" + 风格 + "；语气：" + 语气 + "；比例：" + 比例 + "；简报：" + 简报 + "；补充：" + 补充
+if len(trim(意见)) > 0 { 素材 = 素材 + "；上一版修改意见：" + 意见 }
+
+// sc 的描述符必须是字符串字面量，动态内容放进素材
+sc - "为一张海报出创意方案：创意主题、主标题、副标题、主文案、辅助文案、配色方案（给两个十六进制色）、字体建议、版式建议、图像提示词；素材里若有修改意见，按意见调整" 素材 -> object{theme: string, title: string, sub: string, body: string, aux: string, colors: string, font: string, layout: string, image: string} 案
+
+put - "创意主题：" + 案.theme to screen
+put - "主标题：" + 案.title to screen
+put - "副标题：" + 案.sub to screen
+put - "主文案：" + 案.body to screen
+put - "辅助文案：" + 案.aux to screen
+put - "配色方案：" + 案.colors to screen
+put - "字体建议：" + 案.font to screen
+put - "版式建议：" + 案.layout to screen
+put - "图像提示词：" + 案.image to screen

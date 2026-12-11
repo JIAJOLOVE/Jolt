@@ -92,7 +92,9 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- GET ----------
     def do_GET(self):
-        path = self.path.split("?")[0]
+        import urllib.parse as _up
+        # 浏览器会把中文文件名百分号编码，必须先解码再找文件
+        path = _up.unquote(self.path.split("?")[0])
         if path in ("/", "/index.html"):
             for name in ("界面.html", "index.html"):
                 p = os.path.join(ROOT, name)

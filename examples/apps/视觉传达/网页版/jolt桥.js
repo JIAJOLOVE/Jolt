@@ -5,10 +5,6 @@
    同一个调用，转成一次 Jolt 脚本执行。
    ============================================================ */
 (function () {
-  if (typeof api !== 'function') {
-    console.error('找不到 api()，桥接层未生效');
-    return;
-  }
 
   const SCRIPTS = {
     t2i: '接口/文生图.jol',
@@ -51,6 +47,24 @@
   }
 
   const first = d => (d.files || [])[0];
+
+  // 把脚本输出的「键：值」行收成一个对象
+  const BRIEF_MAP = {
+    '创意主题': '创意主题', '主标题': '主标题', '副标题': '副标题',
+    '主文案': '主文案', '辅助文案': '辅助文案', '配色方案': '配色方案',
+    '字体建议': '字体建议', '版式建议': '版式建议', '图像提示词': '图像提示词'
+  };
+  function parseBrief(out) {
+    const data = {};
+    (out || '').split('\n').forEach(line => {
+      const m = line.match(/^([^：:]{2,6})[：:]([\s\S]*)$/);
+      if (!m) return;
+      const k = BRIEF_MAP[m[1].trim()];
+      if (k) data[k] = m[2].trim();
+    });
+    return data;
+  }
+
   const errText = d => {
     const raw = (d.stderr || d.error || '执行失败').split('\n').filter(Boolean);
     return (raw[raw.length - 1] || '执行失败').slice(-260);
@@ -225,6 +239,32 @@
       throw new Error('模型未就绪，先运行 jolt setup 配置');
     },
 
+    /* ---------- 海报方案 ---------- */
+    '/api/plan': async b => {
+      const d = await run('接口/策划.jol', [
+        '--品牌', b.brand || '', '--场景', b.scene || '', '--风格', b.style || '',
+        '--语气', b.tone || '', '--比例', b.ratio || '', '--简报', b.brief || '',
+        '--补充', b.extra || ''
+      ]);
+      if (!d.ok) return { ok: true, plans: [{ ok: false, error: errText(d) }] };
+      return {
+        ok: true, elapsed_ms: Math.round((d.seconds || 0) * 1000),
+        plans: [{ ok: true, variant: 'A', angle: b.brand || '', data: parseBrief(d.stdout) }]
+      };
+    },
+    '/api/refine': async b => {
+      const d = await run('接口/策划.jol', [
+        '--品牌', b.brand || '', '--场景', b.scene || '', '--风格', b.style || '',
+        '--语气', b.tone || '', '--比例', b.ratio || '', '--简报', b.brief || '',
+        '--补充', b.extra || '', '--意见', (b.refine_notes || []).join('；')
+      ]);
+      if (!d.ok) return { ok: true, plans: [{ ok: false, error: errText(d) }] };
+      return {
+        ok: true, elapsed_ms: Math.round((d.seconds || 0) * 1000),
+        plans: [{ ok: true, variant: 'A', angle: b.brand || '', data: parseBrief(d.stdout) }]
+      };
+    },
+
     /* ---------- 海报文案（brief） ---------- */
     '/api/brief/build': async b => {
       const d = await run(SCRIPTS.poster, ['--主题', b.theme || b.topic || '海报',
@@ -238,12 +278,21 @@
     }
   };
 
-  // 替换唯一的后端入口
-  api = async function (path, body) {
+  // 替换唯一的后端入口。界面的脚本可能比本文件晚执行，所以轮询等待它出现。
+  const patched = async function (path, body) {
     const fn = MAP[path];
     if (!fn) throw new Error('Jolt 版尚未接入：' + path);
     return await fn(body || {});
   };
+  let tries = 0;
+  function patchApi() {
+    if (typeof api === 'function' && !api.__jolt) {
+      patchApi.done = true;
+      try { api = patched; window.api = patched; } catch (e) {}
+    }
+    if (!patchApi.done && tries++ < 400) setTimeout(patchApi, 25);
+  }
+  patchApi();
 
   /* ---------- 少数直接 fetch 的接口，就地应答 ---------- */
   const json = obj => new Response(JSON.stringify(obj), {

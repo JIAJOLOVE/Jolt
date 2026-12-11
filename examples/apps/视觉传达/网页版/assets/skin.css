@@ -1,0 +1,81 @@
+/* ============================================================
+   界面皮肤 —— 设计师专用
+   ------------------------------------------------------------
+   改这个文件 → 保存 → 回到应用按 Ctrl+R → 立刻生效。
+   不用碰 界面.html / jolt桥.js / 接口\*.jol。
+
+   贴图放进 assets\skin\ ，文件名见下面每一段。
+   ============================================================ */
+
+/* ---------- 1. 主标题（「文生图」这些字） ---------- */
+.hubcard .ht {
+  font-size: 26px;        /* 默认约 18px，放大到 26 */
+  font-weight: 800;
+  letter-spacing: .5px;
+  margin: 10px 0 8px;
+}
+
+/* 「基础」「主视觉」这类小标签：别跟着放大，形成对比 */
+.hubcard .ht i {
+  font-size: 13px;
+  font-weight: 600;
+  margin-left: 10px;
+  padding: 2px 8px;
+  vertical-align: middle;
+}
+
+/* 卡片描述文字 */
+.hubcard .hd {
+  font-size: 13px;
+  line-height: 1.7;
+  opacity: .8;
+}
+
+/* 图标放大一档，和标题配平 */
+.hubcard .hi { width: 54px; height: 54px; }
+
+/* ---------- 2. 卡片贴图 ---------- */
+/* 把图片放成 assets\skin\bg-<名字>.png，下面会自动铺上去。
+   没有这个文件就什么都不显示，不会报错。 */
+
+.hubcard { position: relative; overflow: hidden; }
+
+.hubcard::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  opacity: .30;           /* 觉得抢眼就调小，0.25-0.4 比较稳 */
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 0;
+}
+.hubcard > * { position: relative; z-index: 1; }
+
+.hubcard[data-mode="t2i"]::before     { background-image: url("skin/bg-t2i.png"); }
+.hubcard[data-mode="poster"]::before  { background-image: url("skin/bg-poster.png"); }
+.hubcard[data-mode="illus"]::before   { background-image: url("skin/bg-illus.png"); }
+.hubcard[data-mode="upscale"]::before { background-image: url("skin/bg-upscale.png"); }
+.hubcard[data-mode="textfix"]::before { background-image: url("skin/bg-textfix.png"); }
+.hubcard[data-mode="vector"]::before  { background-image: url("skin/bg-vector.png"); }
+.hubcard[data-mode="retouch"]::before { background-image: url("skin/bg-retouch.png"); }
+.hubcard[data-mode="adobe"]::before   { background-image: url("skin/bg-adobe.png"); }
+
+/* ---------- 3. 替换图标（要手动开一次） ---------- */
+/* CSS 没法判断文件在不在。放了 assets\skin\icon-t2i.png 之后，
+   把下面这段的注释符号去掉即可。
+
+.hubcard[data-mode="t2i"] .hi svg { display: none; }
+.hubcard[data-mode="t2i"] .hi {
+  background-image: url("skin/icon-t2i.png");
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+*/
+
+/* ---------- 4. 品牌区 ---------- */
+header h1 { letter-spacing: 1px; }
+
+/* ---------- 5. 自己的规则写在这下面 ---------- */
