@@ -6,6 +6,7 @@
 **拼出来的代码天生合法**，不会有括号漏了、缩进错了这类问题。
 """
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -136,6 +137,7 @@ class App:
         self.root = root
         self.jolt_path = jolt_path
         self.blocks = []
+        self.project_path = None
 
         root.title("Jolt Blocks")
         root.geometry("1180x720")
@@ -150,7 +152,7 @@ class App:
 
         # 底部按钮先占位
         bar = tk.Frame(root, bg=PANEL, height=48)
-        bar.pack(side="bottom", fill="x")
+        bar.pack(side="top", fill="x")
         bar.pack_propagate(False)
 
         def btn(text, cmd, accent=False):
@@ -171,6 +173,8 @@ class App:
         btn("删除", self.delete)
         btn("清空", self.clear)
         btn("保存 .jol", self.save)
+        btn("打开工程", self.open_project)
+        btn("保存工程", self.save_project)
         self.lbl = tk.Label(bar, text="", bg=PANEL, fg=MUTED, font=(self.ui, 9))
         self.lbl.pack(side="right", padx=12)
 
@@ -183,8 +187,25 @@ class App:
         left.pack_propagate(False)
         tk.Label(left, text="积木", bg=PANEL, fg=MUTED, font=(self.ui, 9),
                  anchor="w").pack(fill="x", padx=12, pady=(10, 4))
-        pal = tk.Frame(left, bg=PANEL)
-        pal.pack(fill="both", expand=True, padx=6)
+        # 积木太多会撑高窗口，放进可滚动区域
+        pal_wrap = tk.Frame(left, bg=PANEL)
+        pal_wrap.pack(fill="both", expand=True, padx=(0, 2), pady=(0, 6))
+        pal_canvas = tk.Canvas(pal_wrap, bg=PANEL, bd=0, highlightthickness=0)
+        pal_sb = tk.Scrollbar(pal_wrap, command=pal_canvas.yview, width=10,
+                              bg=PANEL, troughcolor=PANEL, bd=0)
+        pal_canvas.configure(yscrollcommand=pal_sb.set)
+        pal_sb.pack(side="right", fill="y")
+        pal_canvas.pack(side="left", fill="both", expand=True)
+        pal = tk.Frame(pal_canvas, bg=PANEL)
+        pal_canvas.create_window((0, 0), window=pal, anchor="nw")
+        pal.bind("<Configure>",
+                 lambda e: pal_canvas.configure(scrollregion=pal_canvas.bbox("all")))
+        pal_canvas.bind("<Configure>",
+                        lambda e: pal_canvas.itemconfigure(1, width=e.width))
+
+        def pal_wheel(ev):
+            pal_canvas.yview_scroll(int(-1 * (ev.delta / 120)), "units")
+        pal_canvas.bind_all("<MouseWheel>", pal_wheel)
 
         for cat, color, items in CATS:
             tk.Label(pal, text=cat, bg=PANEL, fg=color, font=(self.ui, 9),
@@ -258,7 +279,15 @@ class App:
                         lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
 
         self.selected = None
+        # 控件都建完再钉一次尺寸，否则内容会把窗口撑出屏幕、底部工具栏看不见
+        root.update_idletasks()
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        w = min(1180, sw - 80)
+        h = min(720, int(sh * 0.78))
+        root.geometry(f"{w}x{h}+{(sw - w) // 2}+30")
         root.bind("<Control-Return>", lambda e: self.run())
+        root.bind("<Control-s>", lambda e: self.save_project())
+        root.bind("<Control-o>", lambda e: self.open_project())
         self.refresh()
 
     # ---------- 数据 ----------
@@ -488,6 +517,53 @@ class App:
         with open(p, "w", encoding="utf-8", newline="\n") as f:
             f.write(self.build_code())
         self.lbl.config(text="已保存 " + os.path.basename(p))
+
+    # ---------- 工程（积木本身） ----------
+    def save_project(self):
+        p = filedialog.asksaveasfilename(
+            title="保存积木工程", defaultextension=".jolb",
+            filetypes=[("Jolt 积木工程", "*.jolb")], initialfile="我的积木.jolb")
+        if not p:
+            return
+        data = {
+            "format": "jolt-blocks/1",
+            "blocks": [{"kind": b.kind, "params": b.params, "depth": b.depth}
+                       for b in self.blocks],
+        }
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        self.project_path = p
+        self.lbl.config(text="工程已保存 " + os.path.basename(p))
+
+    def open_project(self):
+        p = filedialog.askopenfilename(
+            title="打开积木工程",
+            filetypes=[("Jolt 积木工程", "*.jolb"), ("全部", "*.*")])
+        if not p:
+            return
+        try:
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception as ex:
+            messagebox.showerror("Jolt Blocks", "读不了这个工程：\n" + str(ex))
+            return
+        raw = data.get("blocks") if isinstance(data, dict) else data
+        if not isinstance(raw, list):
+            messagebox.showerror("Jolt Blocks", "工程格式不对：缺少 blocks")
+            return
+        self.blocks = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("kind", "")
+            if kind not in TEMPLATES:
+                continue
+            self.blocks.append(Block(kind, item.get("params") or {},
+                                     int(item.get("depth") or 0)))
+        self.project_path = p
+        self.selected = len(self.blocks) - 1 if self.blocks else None
+        self.refresh()
+        self.lbl.config(text=f"已打开 {os.path.basename(p)}（{len(self.blocks)} 块）")
 
 
 def main(argv):
