@@ -2817,6 +2817,14 @@ class Interp:
             except Exception as ex:
                 raise JoltError("E0301", f"矢量化失败：{ex}", line) from None
 
+        if name == "basename":
+            need(1)
+            return os.path.basename(to_str(vals[0]).replace(chr(92), "/"))
+
+        if name == "dirname":
+            need(1)
+            return os.path.dirname(to_str(vals[0]).replace(chr(92), "/")) or "."
+
         if name == "can_gen":
             try:
                 import jolt_image

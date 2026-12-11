@@ -22,7 +22,9 @@ START_HINT = (
     r"  D:\AI\comfyui\.venv\Scripts\python.exe D:\AI\comfyui\ComfyUI-master\main.py"
 )
 
-DEFAULT_NEGATIVE = "blurry, low quality, watermark, text"
+DEFAULT_NEGATIVE = ("text, letters, words, chinese characters, calligraphy, "
+                    "watermark, signature, logo, stamp, ui, screenshot, "
+                    "blurry, low quality, jpeg artifacts")
 
 
 class ComfyDown(RuntimeError):
@@ -120,9 +122,12 @@ def generate(prompt, out_dir, width=1024, height=1024, seed=42, steps=4,
 
     ckpt = _checkpoint()
     pid = uuid.uuid4().hex
-    _post("/prompt", {"prompt": workflow(prompt, ckpt, width, height, seed, steps, negative),
-                      "client_id": pid})
-    filename, sub = _wait_image(pid)
+    wf = workflow(prompt, ckpt, width=width, height=height, seed=seed,
+                  steps=steps, negative=negative)
+    resp = _post("/prompt", {"prompt": wf, "client_id": pid})
+    # ComfyUI 自己分配 prompt_id，client_id 只是我们这边的标记
+    real_id = resp.get("prompt_id") or pid
+    filename, sub = _wait_image(real_id)
 
     q = f"/view?filename={urllib.parse.quote(filename)}&subfolder={urllib.parse.quote(sub)}&type=output"
     with urllib.request.urlopen(COMFY + q, timeout=60) as r:

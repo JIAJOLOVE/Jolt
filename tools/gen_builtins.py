@@ -44,6 +44,8 @@ ARITY = {
     "imagegen": "1 到 3",
     "args": "0",
     "can_gen": "0",
+    "basename": "1",
+    "dirname": "1",
     "can_ai": "0",
     "nl": "0",
     "tab": "0",
@@ -106,6 +108,8 @@ CATALOG = {
     "has_arg": ("命令行参数", "有没有这个参数 → bool"),
     # 开发 / 图片
     "syntax_ok": ("开发", "这段文本能不能解析（只看语法）→ bool"),
+    "basename": ("字符串", "取路径里的文件名"),
+    "dirname": ("字符串", "取路径里的目录部分"),
     "can_gen": ("开发", "本地出图服务（ComfyUI）是否在线 → bool"),
     "can_ai": ("开发", "是否配了可用的模型 API Key → bool"),
     "paint": ("图片", "一笔一笔重绘图片；第二个参数是层数，默认 5"),
