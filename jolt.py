@@ -940,14 +940,21 @@ class Parser:
 
         idx = raw.find("mount_dir")
         if idx < 0:
-            raise JoltError("E0101", "mount_dir 行解析失败", line)
-        rest = raw[idx + len("mount_dir"):].strip()
+            # 短名 mount 也要认
+            mm = re.search(r"\bmount\b", raw)
+            if not mm:
+                raise JoltError("E0101", "mount 行解析失败", line)
+            idx = mm.start()
+            skip = len("mount")
+        else:
+            skip = len("mount_dir")
+        rest = raw[idx + skip:].strip()
 
         if "->" not in rest:
             raise JoltError("E0101", "mount_dir 缺少 -> array NAME", line)
         lhs, rhs = rest.split("->", 1)
         rhs = rhs.strip()
-        m = re.match(r"^array\s+([A-Za-z_][A-Za-z0-9_]*)$", rhs)
+        m = re.match(r"^array\s+([^\W\d]\w*)$", rhs, re.UNICODE)
         if not m:
             raise JoltError("E0101", "mount_dir 目标必须写成 array NAME", line)
         target = m.group(1)

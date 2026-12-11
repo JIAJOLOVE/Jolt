@@ -51,6 +51,17 @@ CATS = [
         ("矢量化", "vec", {"src": "图", "name": "矢量"}),
         ("一笔一笔重绘", "paint", {"src": "图", "name": "画"}),
         ("本地出图", "gen", {"prompt": '"水墨风景"', "name": "新图"}),
+        ("图上写字", "draw_text", {"src": "图", "text": '"标题"',
+                              "x": "40", "y": "40", "size": "48",
+                              "color": '"white"'}),
+    ]),
+    ("文件", "#89ddff", [
+        ("挂载目录", "mount", {"dir": "素材", "pattern": "*.png", "name": "文件列表"}),
+        ("读文件", "read_file", {"path": '"任务/任务.txt"', "name": "内容"}),
+    ]),
+    ("动作", "#ff8b8b", [
+        ("点击", "act_click", {"x": "100", "y": "100"}),
+        ("输入文字", "act_type", {"text": '"你好"'}),
     ]),
     ("输出", "#f0c674", [
         ("打印", "put_screen", {"expr": '"你好"'}),
@@ -82,6 +93,11 @@ TEMPLATES = {
     "put_path":   'put - {expr} path: {path}',
     "open":    'open - {path}',
     "rule":    'put - "─" * 40 to screen',
+    "mount":     'mount - {dir} - {pattern} - order -> array {name}',
+    "read_file": 'string {name} = read({path})',
+    "act_click": 'act - click {x}, {y}',
+    "act_type":  'act - type {text}',
+    "draw_text": 'draw - {src} text {text} at {x}, {y} size {size} color {color}',
 }
 
 CLOSERS = {"if", "else", "for", "foreach"}
@@ -303,15 +319,87 @@ class App:
                      font=(self.mono, 10), anchor="w", justify="left",
                      padx=8, pady=5).pack(side="left", fill="x", expand=True)
             row.bind("<Button-1>", lambda e, i=idx: self.pick(i))
+            row.bind("<Double-Button-1>", lambda e, i=idx: self.edit_params(i))
             for ch in card.winfo_children():
                 ch.bind("<Button-1>", lambda e, i=idx: self.pick(i))
+                ch.bind("<Double-Button-1>", lambda e, i=idx: self.edit_params(i))
             card.bind("<Button-1>", lambda e, i=idx: self.pick(i))
+            card.bind("<Double-Button-1>", lambda e, i=idx: self.edit_params(i))
         self.lbl_count.config(text=f"{len(self.blocks)} 块")
         self.sync_code()
 
     def pick(self, i):
         self.selected = i
         self.refresh()
+
+    # ---------- 参数编辑 ----------
+    LABELS = {
+        "typ": "类型", "name": "变量名", "value": "值", "cond": "条件",
+        "var": "循环变量", "a": "从", "b": "到", "list": "列表",
+        "desc": "描述符", "mat": "素材", "src": "源", "path": "路径",
+        "expr": "内容", "prompt": "提示词", "dir": "目录",
+        "pattern": "匹配", "text": "文字", "x": "X", "y": "Y",
+        "size": "字号", "color": "颜色",
+    }
+
+    def edit_params(self, i):
+        if not (0 <= i < len(self.blocks)):
+            return
+        b = self.blocks[i]
+        if not b.params:
+            self.lbl.config(text="这块没有参数")
+            return
+
+        win = tk.Toplevel(self.root)
+        win.title("编辑积木参数")
+        win.configure(bg=BG)
+        win.geometry("460x" + str(90 + 46 * len(b.params)))
+        win.minsize(400, 200)
+        dark_title(win.winfo_id())
+        win.transient(self.root)
+
+        tk.Label(win, text=b.code(), bg=BG, fg=MUTED, font=(self.mono, 9),
+                 anchor="w", wraplength=420, justify="left").pack(
+            fill="x", padx=16, pady=(12, 8))
+
+        vars_ = {}
+        for key in b.params:
+            row = tk.Frame(win, bg=BG)
+            row.pack(fill="x", padx=16, pady=3)
+            tk.Label(row, text=self.LABELS.get(key, key), bg=BG, fg=MUTED,
+                     font=(self.ui, 9), width=8, anchor="w").pack(side="left")
+            v = tk.StringVar(value=str(b.params[key]))
+            vars_[key] = v
+            if key == "typ":
+                cb = ttk.Combobox(row, textvariable=v, values=TYPE_CHOICES,
+                                  state="readonly", font=(self.mono, 10))
+                cb.pack(side="left", fill="x", expand=True)
+            else:
+                e = tk.Entry(row, textvariable=v, bg=PANEL, fg=FG,
+                             insertbackground=ACCENT, bd=0, font=(self.mono, 10))
+                e.pack(side="left", fill="x", expand=True, ipady=4)
+                if key in ("value", "expr", "path", "prompt", "cond"):
+                    e.focus_set()
+
+        bar = tk.Frame(win, bg=BG)
+        bar.pack(side="bottom", fill="x", padx=16, pady=10)
+
+        def ok():
+            for key, v in vars_.items():
+                b.params[key] = v.get()
+            win.destroy()
+            self.refresh()
+
+        def cancel():
+            win.destroy()
+
+        tk.Button(bar, text="确定", command=ok, bd=0, bg=ACCENT, fg="#101315",
+                  font=(self.ui, 10), padx=18, pady=4, cursor="hand2").pack(side="right")
+        tk.Button(bar, text="取消", command=cancel, bd=0, bg=PANEL, fg=FG,
+                  font=(self.ui, 10), padx=14, pady=4, cursor="hand2").pack(
+            side="right", padx=(0, 8))
+        win.bind("<Return>", lambda e: ok())
+        win.bind("<Escape>", lambda e: cancel())
 
     # ---------- 代码 ----------
     def build_code(self):
