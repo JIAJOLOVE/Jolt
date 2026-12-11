@@ -550,6 +550,14 @@ class Parser:
         w = self.expect_name().val
         if w == "scale":
             return ("draw", target, "scale", [self.expr()], line)
+        if w == "tune":
+            args = [self.expr()]
+            for _ in range(3):
+                self.expect(",")
+                args.append(self.expr())
+            return ("draw", target, "tune", args, line)
+        if w in ("rotate", "dpi", "filter"):
+            return ("draw", target, w, [self.expr()], line)
         if w in ("crop", "blur", "rect"):
             args = [self.expr()]
             for _ in range(3):
@@ -1882,6 +1890,18 @@ class Interp:
                                              size=int(v[3]), color=str(v[4]))
                 elif op == "scale":
                     out = jolt_img.scale(path, float(v[0]))
+                elif op == "tune":
+                    import jolt_img_edit
+                    out = jolt_img_edit.tune(path, v[0], v[1], v[2], v[3])
+                elif op == "rotate":
+                    import jolt_img_edit
+                    out = jolt_img_edit.rotate(path, v[0])
+                elif op == "filter":
+                    import jolt_img_edit
+                    out = jolt_img_edit.apply_filter(path, str(v[0]))
+                elif op == "dpi":
+                    import jolt_img_edit
+                    out = jolt_img_edit.set_dpi(path, v[0])
                 elif op == "crop":
                     out = jolt_img.crop(path, v[0], v[1], v[2], v[3])
                 elif op == "blur":

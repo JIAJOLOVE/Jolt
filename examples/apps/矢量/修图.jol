@@ -1,0 +1,13 @@
+shoot - "../../../assets/poster.png" -> image 图
+
+draw - 图 tune 1.15, 1.20, 1.10, 0.4
+put - "调色后 " + 图 to screen
+
+draw - 图 filter "复古"
+put - "滤镜后 " + 图 to screen
+
+draw - 图 rotate 90
+put - "旋转后 " + 图 to screen
+
+draw - 图 dpi 300
+put - "标定后 " + 图 to screen
