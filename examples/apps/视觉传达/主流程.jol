@@ -121,7 +121,13 @@ h += tag("h1", "出稿预览")
 h += "<div class='sub'>共 " + str(总数) + " 条 · 由 Jolt 生成 · 模型 " + str(有AI) + " · 本地出图 " + str(有图) + "</div>"
 
 for i in 1..总数 {
-    h += "<div class='card'>"
+    string 本底 = ""
+    if exists("皮肤/卡片" + str(i) + ".png") { 本底 = "../皮肤/卡片" + str(i) + ".png" }
+    if len(本底) > 0 {
+        h += "<div class='card' style='background-image:url(" + 本底 + ");background-size:cover;background-position:center'>"
+    } else {
+        h += "<div class='card'>"
+    }
     if len(出图[i]) > 0 {
         h += "<img src='../图片/" + esc(basename(出图[i])) + "'>"
     }
