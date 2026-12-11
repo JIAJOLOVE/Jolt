@@ -1,0 +1,129 @@
+// 视觉传达批量出稿器
+// ────────────────────────────────────────────────
+// 读任务 → 生成文案（一次模型调用/条）→ 代码排版 → 出图 → 拼预览页 → 打开
+//
+// 花 token 的只有「写文案」这一步；排版、拼页面、落图全是代码
+// ComfyUI 没开时会自动降级成纯文字版（照样出预览页）
+
+string 任务文本 = read("任务/任务.txt")
+list[string] 行 = split(任务文本, nl())
+
+int 总数 = 0
+list[string] 名字 = []
+list[string] 主标题 = []
+list[string] 副标题 = []
+list[string] 主文案 = []
+list[string] 主色 = []
+list[string] 辅色 = []
+list[string] 出图 = []
+
+bool 有AI = can_ai()
+bool 有图 = can_gen()
+
+put - "═" * 50 to screen
+put - "  视觉传达批量出稿器" to screen
+put - "  模型：" + str(有AI) + "   本地出图：" + str(有图) to screen
+put - "═" * 50 to screen
+
+for 一行 in 行 {
+    if len(trim(一行)) == 0 { continue }
+    if startswith(trim(一行), "#") { continue }
+
+    list[string] 段 = split(一行, "|")
+    string 主题 = 段[1]
+    string 用途 = "通用"
+    string 风格 = "简洁"
+    if len(段) >= 2 { 用途 = 段[2] }
+    if len(段) >= 3 { 风格 = 段[3] }
+
+    总数 += 1
+
+    // ── 文案：唯一花 token 的地方
+    string t = "新稿"
+    string s = "副标题待定"
+    string b = "正文待定"
+    string c1 = "#2f6f6a"
+    string c2 = "#f0e6d2"
+
+    if 有AI {
+        sc - "为这个主题写一句主标题、一句副标题、一句主文案，并给出两个十六进制配色" 一行 -> object{title: string, subtitle: string, body: string, c1: string, c2: string} 稿
+        t = 稿.title
+        s = 稿.subtitle
+        b = 稿.body
+        c1 = 稿.c1
+        c2 = 稿.c2
+    } else {
+        t = 主题
+        s = 用途 + " · " + 风格
+        b = "（未配置模型，这是占位文案）"
+    }
+
+    // ── 排版：字数决定字号，纯代码
+    int 标题字号 = 88
+    if len(t) > 8 { 标题字号 = 68 }
+    if len(t) > 14 { 标题字号 = 52 }
+    if len(t) > 22 { 标题字号 = 40 }
+
+    // ── 出图：ComfyUI 在跑才做，否则留空
+    string 图 = ""
+    if 有图 {
+        string 提示 = 风格 + "，" + 主题 + "，留出下方三分之一空白给文字，无文字"
+        gen - 提示 1024 -> image 底图
+        图 = 底图
+    }
+
+    名字 += 主题
+    主标题 += t
+    副标题 += s
+    主文案 += b
+    主色 += c1
+    辅色 += c2
+    出图 += 图
+
+    put - "  [" + str(总数) + "] " + 主题 + "  →  " + t to screen
+}
+
+// ── 拼预览页
+put - "─" * 50 to screen
+put - "  正在拼预览页…" to screen
+
+string h = "<!doctype html><meta charset='utf-8'>"
+h += tag("title", "出稿预览")
+h += "<style>"
+h += "body{font-family:system-ui,'Microsoft YaHei';background:#f5f4f0;margin:0;padding:40px}"
+h += "h1{font-size:20px;color:#333;font-weight:600;margin:0 0 6px}"
+h += ".sub{color:#888;font-size:13px;margin-bottom:28px}"
+h += ".card{background:#fff;border-radius:14px;padding:0;margin:0 0 26px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.07)}"
+h += ".txt{padding:26px 30px}"
+h += ".t{font-size:30px;font-weight:800;line-height:1.2;margin:0 0 10px}"
+h += ".s{font-size:15px;opacity:.75;margin:0 0 14px}"
+h += ".b{font-size:14px;line-height:1.8;opacity:.85;margin:0}"
+h += ".chips{margin-top:16px}"
+h += ".chip{display:inline-block;width:26px;height:26px;border-radius:7px;margin-right:8px;vertical-align:middle}"
+h += ".meta{color:#999;font-size:12px;margin-left:6px}"
+h += "img{width:100%;display:block}"
+h += "</style>"
+h += tag("h1", "出稿预览")
+h += "<div class='sub'>共 " + str(总数) + " 条 · 由 Jolt 生成 · 模型 " + str(有AI) + " · 本地出图 " + str(有图) + "</div>"
+
+for i in 1..总数 {
+    h += "<div class='card'>"
+    if len(出图[i]) > 0 {
+        h += "<img src='" + esc(名字[i]) + ".png'>"
+    }
+    h += "<div class='txt'>"
+    h += "<div class='t' style='color:" + 主色[i] + "'>" + esc(主标题[i]) + "</div>"
+    h += "<div class='s' style='color:" + 主色[i] + "'>" + esc(副标题[i]) + "</div>"
+    h += "<div class='b'>" + esc(主文案[i]) + "</div>"
+    h += "<div class='chips'>"
+    h += "<span class='chip' style='background:" + 主色[i] + "'></span>"
+    h += "<span class='chip' style='background:" + 辅色[i] + "'></span>"
+    h += "<span class='meta'>" + esc(名字[i]) + "</span>"
+    h += "</div></div></div>"
+}
+
+put - h path: "成品/预览.html"
+put - "  预览页已写入 成品/预览.html" to screen
+put - "═" * 50 to screen
+
+open - "成品/预览.html"

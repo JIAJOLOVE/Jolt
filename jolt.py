@@ -2817,6 +2817,17 @@ class Interp:
             except Exception as ex:
                 raise JoltError("E0301", f"矢量化失败：{ex}", line) from None
 
+        if name == "can_gen":
+            try:
+                import jolt_image
+                return bool(jolt_image.alive())
+            except Exception:
+                return False
+
+        if name == "can_ai":
+            p2 = jolt_ai.Provider()
+            return (not p2.offline) and bool(p2.key)
+
         if name in ("gen", "imagegen"):
             if not vals:
                 raise JoltError("E0306", "imagegen 需要提示词", line)
