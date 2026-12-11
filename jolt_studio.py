@@ -46,9 +46,9 @@ TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map",
          "point", "array"}
 KINDS = {"wenben", "code", "data", "image", "office", "bin"}
 BUILTINS = {"abs", "args", "avg", "ceil", "count", "endswith", "esc", "exists",
-            "floor", "has", "has_arg", "input", "input_all", "index", "join",
+            "floor", "has", "has_arg", "imagegen", "input", "input_all", "index", "join",
             "keys", "len", "lower", "max", "min", "nl", "num", "opt", "pad",
-            "read", "replace", "repaint", "reverse", "round", "syntax_ok",
+            "read", "replace", "repaint", "reverse", "round", "syntax_ok", "tag", "tagc", "strip_fence", "vectorize",
             "slice", "sort", "split", "split_ws", "sqrt", "startswith", "str",
             "strip_fence", "sum", "tab", "tag", "tagc", "trim", "upper",
             "values"}

@@ -35,6 +35,8 @@ ARITY = {
     "min": "1 或 2",
     "max": "1 或 2",
     "repaint": "1 或 2",
+    "vectorize": "1 到 3",
+    "imagegen": "1 到 3",
     "args": "0",
     "nl": "0",
     "tab": "0",
@@ -98,6 +100,8 @@ CATALOG = {
     # 开发 / 图片
     "syntax_ok": ("开发", "这段文本能不能解析（只看语法）→ bool"),
     "repaint": ("图片", "一笔一笔重绘图片；第二个参数是层数，默认 5"),
+    "imagegen": ("图片", "本地出图（ComfyUI）；参数：提示词 [宽 高]，结果存到脚本旁的 图片/"),
+    "vectorize": ("图片", "位图转 SVG；参数：路径 [颜色数 3-16] [coarse|medium|fine]"),
 }
 
 
