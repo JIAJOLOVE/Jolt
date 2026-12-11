@@ -27,6 +27,9 @@ ROOT = os.getcwd()
 PORT = 8766
 LOCK = threading.Lock()
 
+# 窗口心跳：页面每几秒 ping 一次，断流就认为窗口关了
+HEART = {"last": 0.0, "seen": False, "enabled": False, "grace": 10.0}
+
 
 def safe_join(root, rel):
     """把相对路径钉死在 root 里面，防目录穿越。"""
@@ -127,6 +130,10 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- POST ----------
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/api/ping":
+            HEART["last"] = time.time()
+            HEART["seen"] = True
+            return self.send_json({"ok": True})
         if path == "/api/shutdown":
             self.send_json({"ok": True})
             threading.Timer(0.4, self.server.shutdown).start()
@@ -305,6 +312,22 @@ def open_app_window(url, size="1440,940"):
     return None
 
 
+def watch_window(server):
+    """窗口关了就把服务带走。"""
+    while True:
+        time.sleep(2.0)
+        if not HEART["enabled"] or not HEART["seen"]:
+            continue
+        idle = time.time() - HEART["last"]
+        if idle > HEART["grace"]:
+            print("窗口已关闭，服务退出")
+            try:
+                server.shutdown()
+            except Exception:
+                pass
+            return
+
+
 def main(argv):
     global ROOT, PORT
     args = [a for a in argv if not a.startswith("-")]
@@ -322,6 +345,10 @@ def main(argv):
     print(f"Jolt 服务已启动  {url}")
     print(f"  根目录 {ROOT}")
     print("  Ctrl+C 停止")
+    if "--exit-on-close" in argv:
+        HEART["enabled"] = True
+        threading.Thread(target=watch_window, args=(srv,), daemon=True).start()
+
     if "--open" in argv:
         mode = "app"
         for a in argv:

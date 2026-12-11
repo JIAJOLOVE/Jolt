@@ -19,13 +19,13 @@ if not errorlevel 1 (
 rem Start the server without a console window, then let it open the app window.
 where pyw >nul 2>nul
 if not errorlevel 1 (
-  start "" /min pyw "%JOLT%" serve "." --port=8766 --open
+  start "" /min pyw "%JOLT%" serve "." --port=8766 --open --exit-on-close
   exit /b 0
 )
 where py >nul 2>nul
 if not errorlevel 1 (
-  start "" /min py "%JOLT%" serve "." --port=8766 --open
+  start "" /min py "%JOLT%" serve "." --port=8766 --open --exit-on-close
   exit /b 0
 )
-start "" /min pythonw "%JOLT%" serve "." --port=8766 --open
+start "" /min pythonw "%JOLT%" serve "." --port=8766 --open --exit-on-close
 exit /b 0

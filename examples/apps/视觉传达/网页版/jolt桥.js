@@ -140,6 +140,13 @@
     },
 
     /* ---------- 作品列表 ---------- */
+    '/api/shutdown': async () => {
+      await fetch('/api/shutdown', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' });
+      document.body.innerHTML = '<div style="height:100vh;display:flex;align-items:center;justify-content:center;background:#07120E;color:#33DE9C;font-family:system-ui;font-size:18px">已退出，可以关闭窗口了</div>';
+      setTimeout(() => window.close(), 900);
+      return { ok: true };
+    },
+
     '/api/outputs/list': async () => {
       const d = await fetch('/api/images').then(r => r.json());
       const items = (d.images || []).map(x => ({
@@ -204,5 +211,17 @@
 
   // 告诉界面：后端是 Jolt
   window.__JOLT_BRIDGE__ = true;
+
+  // 窗口心跳：窗口一关，服务自己退出
+  function ping() {
+    fetch('/api/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .catch(() => {});
+  }
+  ping();
+  setInterval(ping, 3000);
+  window.addEventListener('beforeunload', () => {
+    try { navigator.sendBeacon('/api/ping', '{}'); } catch (e) {}
+  });
+
   console.log('Jolt 桥接层已就位');
 })();
