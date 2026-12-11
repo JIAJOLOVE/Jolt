@@ -3001,13 +3001,29 @@ class Interp:
 # 入口
 # ============================================================
 
-USAGE = """Jolt v{ver} — 最小离线解释器
+USAGE = """Jolt v{ver}
 
 用法:
-    python jolt.py <file.jol>
+    jolt <脚本.jol>            跑脚本
+    jolt studio [文件]         打开工作室
+    jolt blocks               积木编辑器（不用记语法）
+    jolt setup                配置模型
+    jolt config               看当前模型与来源
+    jolt use <配置名>          切换模型
+    jolt cache [clear]        看 / 清缓存
+    jolt hud <脚本.jol>        带实时监控跑
+    jolt --version            版本
 
-v0.1 只跑纯本地代码: 声明、表达式、内建函数、循环、mount_dir、put。
-sc（AI 调用）尚未实现。
+脚本参数:
+    --dry-run                 只报计划，不调模型
+    --no-cache                跳过缓存
+
+其他后端:
+    python joltcc.py <脚本.jol>   编译成机器码（算法子集，约 30 倍）
+
+例子:
+    jolt playground.jol
+    jolt 脚本.jol --dry-run
 """
 
 
@@ -3113,6 +3129,10 @@ def main(argv):
         jolt_ai.save_profiles(profiles, name)
         print(f"当前模型切换为: {name}（{profiles[name].get('model', '')}）")
         return 0
+
+    if len(argv) >= 2 and argv[1] == "blocks":
+        import jolt_blocks
+        return jolt_blocks.main([])
 
     if len(argv) >= 2 and argv[1] == "cache":
         return cache_command(argv[2:])
