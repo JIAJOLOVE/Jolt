@@ -2821,7 +2821,8 @@ class Interp:
                 src = os.path.join(base, src)
             prompt = to_str(vals[1])
             denoise = float(vals[2]) if len(vals) > 2 else 0.6
-            out = os.path.join(os.path.dirname(src), "修改")
+            out = os.path.join(
+                os.environ.get("JOLT_OUT_DIR") or os.path.dirname(src), "图片")
             try:
                 return jolt_image.edit(src, prompt, out, denoise=denoise)
             except jolt_image.ComfyDown as ex:
@@ -2870,10 +2871,12 @@ class Interp:
             prompt = to_str(vals[0])
             w = int(vals[1]) if len(vals) > 1 else 1024
             h = int(vals[2]) if len(vals) > 2 else w
-            base = os.path.dirname(os.path.abspath(SCRIPT_PATH)) if SCRIPT_PATH else os.getcwd()
+            seed = int(vals[3]) if len(vals) > 3 else 42
+            base = os.environ.get("JOLT_OUT_DIR") or (
+                os.path.dirname(os.path.abspath(SCRIPT_PATH)) if SCRIPT_PATH else os.getcwd())
             out = os.path.join(base, "图片")
             try:
-                return jolt_image.generate(prompt, out, width=w, height=h)
+                return jolt_image.generate(prompt, out, width=w, height=h, seed=seed)
             except jolt_image.ComfyDown as ex:
                 raise JoltError("E0904", str(ex), line) from None
             except RuntimeError as ex:
