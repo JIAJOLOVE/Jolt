@@ -40,13 +40,14 @@ SEL = "#2f3238"
 
 KW = {"let", "if", "else", "for", "in", "where", "break", "continue",
       "and", "or", "not", "true", "false", "macro", "include", "each"}
-VERBS = {"sc", "look", "shoot", "read", "put", "to", "screen", "path",
-         "mount_dir", "budget", "commit", "append", "new", "order", "recursive"}
+VERBS = {"sc", "look", "shoot", "read", "put", "draw", "open", "act",
+         "to", "screen", "path", "mount_dir", "budget", "commit",
+         "append", "new", "order", "recursive"}
 TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map",
          "point", "array"}
 KINDS = {"wenben", "code", "data", "image", "office", "bin"}
 BUILTINS = {"abs", "args", "avg", "ceil", "count", "endswith", "esc", "exists",
-            "floor", "has", "has_arg", "imagegen", "input", "input_all", "index", "join",
+            "floor", "has", "has_arg", "imagegen", "imageedit", "input", "input_all", "index", "join",
             "keys", "len", "lower", "max", "min", "nl", "num", "opt", "pad",
             "read", "replace", "repaint", "reverse", "round", "syntax_ok", "tag", "tagc", "strip_fence", "vectorize",
             "slice", "sort", "split", "split_ws", "sqrt", "startswith", "str",

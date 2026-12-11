@@ -71,7 +71,7 @@ map m = {}
 ---
 
 <!-- BEGIN BUILTINS（由 python tools/gen_builtins.py 生成，别手改） -->
-## 4. 内建函数（47 个）
+## 4. 内建函数（48 个）
 
 > 函数名与参数个数由 `jolt.py` 的 `apply_builtin` 导出。加完新内建跑一遍 `python tools/gen_builtins.py`；`--check` 会在文档落后时退出 1。
 
@@ -163,6 +163,7 @@ map m = {}
 
 | 函数 | 参数个数 | 说明 |
 |---|---|---|
+| `imageedit` | 2 或 3 | 图生图：保留轮廓按提示词重画；参数：路径 提示词 [改动强度 0.3-0.9] |
 | `imagegen` | 1 到 3 | 本地出图（ComfyUI）；参数：提示词 [宽 高]，结果存到脚本旁的 图片/ |
 | `repaint` | 1 或 2 | 一笔一笔重绘图片；第二个参数是层数，默认 5 |
 | `vectorize` | 1 到 3 | 位图转 SVG；参数：路径 [颜色数 3-16] [coarse|medium|fine] |

@@ -785,9 +785,6 @@ class Parser:
             return self.draw_stmt()
         if v == "act":
             return self.act_stmt()
-        if v == "scw":
-            raise JoltError("E0901", "scw 暂未实现", t.line)
-
         if t.kind == TK_NAME and self.peek(1).val == "+=":
             name = self.next().val
             self.next()
@@ -2750,6 +2747,24 @@ class Interp:
                 return True
             except Exception:
                 return False
+
+        if name == "imageedit":
+            if len(vals) < 2:
+                raise JoltError("E0306", "imageedit 需要图片路径和提示词", line)
+            import jolt_image
+            src = to_str(vals[0])
+            if not os.path.isabs(src):
+                base = os.path.dirname(os.path.abspath(SCRIPT_PATH)) if SCRIPT_PATH else os.getcwd()
+                src = os.path.join(base, src)
+            prompt = to_str(vals[1])
+            denoise = float(vals[2]) if len(vals) > 2 else 0.6
+            out = os.path.join(os.path.dirname(src), "修改")
+            try:
+                return jolt_image.edit(src, prompt, out, denoise=denoise)
+            except jolt_image.ComfyDown as ex:
+                raise JoltError("E0904", str(ex), line) from None
+            except RuntimeError as ex:
+                raise JoltError("E0902", f"修图失败：{ex}", line) from None
 
         if name == "vectorize":
             if not vals:

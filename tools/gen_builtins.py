@@ -36,6 +36,7 @@ ARITY = {
     "max": "1 或 2",
     "repaint": "1 或 2",
     "vectorize": "1 到 3",
+    "imageedit": "2 或 3",
     "imagegen": "1 到 3",
     "args": "0",
     "nl": "0",
@@ -101,6 +102,7 @@ CATALOG = {
     "syntax_ok": ("开发", "这段文本能不能解析（只看语法）→ bool"),
     "repaint": ("图片", "一笔一笔重绘图片；第二个参数是层数，默认 5"),
     "imagegen": ("图片", "本地出图（ComfyUI）；参数：提示词 [宽 高]，结果存到脚本旁的 图片/"),
+    "imageedit": ("图片", "图生图：保留轮廓按提示词重画；参数：路径 提示词 [改动强度 0.3-0.9]"),
     "vectorize": ("图片", "位图转 SVG；参数：路径 [颜色数 3-16] [coarse|medium|fine]"),
 }
 
@@ -317,7 +319,60 @@ def check_editor_lists(names):
     return problems
 
 
+
+# 动词：解析器分派的那几个，三处名单必须一致
+VERBS = ["sc", "look", "shoot", "read", "put", "draw", "open", "mount_dir", "act"]
+
+
+def check_verbs(root=None):
+    """动词名单三处对齐：Studio 高亮、扩展语法、中文词典。"""
+    import os
+    import re as _re
+    root = root or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    problems = []
+    want = set(VERBS)
+
+    studio = open(os.path.join(root, "jolt_studio.py"), encoding="utf-8-sig").read()
+    at = studio.find("VERBS = {")
+    end = studio.find("}", at)
+    have = set(_re.findall(r'"(\w+)"', studio[at:end]))
+    miss = want - have
+    if miss:
+        problems.append("Studio VERBS 缺动词：" + "、".join(sorted(miss)))
+
+    tm_path = os.path.join(root, "editors", "vscode", "syntaxes", "jolt.tmLanguage.json")
+    tm = open(tm_path, encoding="utf-8").read()
+    m = _re.search(r"sc\|[a-z_|]+", tm)
+    if not m:
+        problems.append("扩展语法里找不到动词正则")
+    else:
+        have = set(m.group(0).split("|"))
+        miss = want - have
+        if miss:
+            problems.append("扩展语法缺动词：" + "、".join(sorted(miss)))
+
+    dic = open(os.path.join(root, "词典", "中文词典.md"), encoding="utf-8").read()
+    a = dic.find("## 二、动词")
+    b = dic.find("\n## ", a + 5)
+    body = dic[a:b if b > 0 else len(dic)]
+    have = set(_re.findall(r"\| `(\w+)`", body))
+    miss = want - have
+    if miss:
+        problems.append("中文词典动词表缺：" + "、".join(sorted(miss)))
+    return problems
+
+
 def main(argv):
+    vp = check_verbs()
+    for p in vp:
+        print("gen_builtins:", p)
+    if vp:
+        return 1
+
+    for p in check_verbs():
+        print("gen_builtins:", p)
+    if check_verbs():
+        return 1
     check = "--check" in argv
     try:
         block = build_locked()

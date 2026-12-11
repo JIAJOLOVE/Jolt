@@ -132,3 +132,69 @@ def generate(prompt, out_dir, width=1024, height=1024, seed=42, steps=4,
         f.write(blob)
     os.replace(tmp, target)
     return target
+
+def _upload(path):
+    """把本地图片送进 ComfyUI 的 input 目录，返回它用的文件名"""
+    import mimetypes
+    boundary = "----jolt" + uuid.uuid4().hex
+    name = os.path.basename(path)
+    with open(path, "rb") as f:
+        blob = f.read()
+    ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    body = b""
+    body += ("--%s\r\n" % boundary).encode()
+    body += ('Content-Disposition: form-data; name="image"; filename="%s"\r\n' % name).encode()
+    body += ("Content-Type: %s\r\n\r\n" % ctype).encode()
+    body += blob + b"\r\n"
+    body += ("--%s\r\n" % boundary).encode()
+    body += b'Content-Disposition: form-data; name="overwrite"\r\n\r\ntrue\r\n'
+    body += ("--%s--\r\n" % boundary).encode()
+    req = urllib.request.Request(
+        COMFY + "/upload/image", data=body, method="POST",
+        headers={"Content-Type": "multipart/form-data; boundary=" + boundary})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        info = json.loads(r.read().decode("utf-8"))
+    return info.get("name") or name
+
+
+def edit(src, prompt, out_dir, denoise=0.6, steps=4, seed=42,
+         negative=DEFAULT_NEGATIVE):
+    """图生图：保留轮廓，按提示词重画。denoise 越高改得越多（0.3–0.9）。"""
+    if not alive():
+        raise ComfyDown(START_HINT)
+
+    key = hashlib.sha256(json.dumps(
+        [os.path.basename(src), os.path.getsize(src), prompt, denoise, steps, seed],
+        ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    os.makedirs(out_dir, exist_ok=True)
+    target = os.path.join(out_dir, key + ".png")
+    if os.path.isfile(target) and os.path.getsize(target) > 0:
+        return target
+
+    name = _upload(src)
+    ckpt = _checkpoint()
+    wf = {
+        "3": {"class_type": "KSampler", "inputs": {
+            "seed": seed, "steps": steps, "cfg": 1.0,
+            "sampler_name": "euler_ancestral", "scheduler": "normal",
+            "denoise": denoise, "model": ["4", 0], "positive": ["6", 0],
+            "negative": ["7", 0], "latent_image": ["11", 0]}},
+        "4": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": ckpt}},
+        "10": {"class_type": "LoadImage", "inputs": {"image": name}},
+        "11": {"class_type": "VAEEncode", "inputs": {"pixels": ["10", 0], "vae": ["4", 2]}},
+        "6": {"class_type": "CLIPTextEncode", "inputs": {"text": prompt, "clip": ["4", 1]}},
+        "7": {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": ["4", 1]}},
+        "8": {"class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["4", 2]}},
+        "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "jolt_edit", "images": ["8", 0]}},
+    }
+    pid = uuid.uuid4().hex
+    _post("/prompt", {"prompt": wf, "client_id": pid})
+    filename, sub = _wait_image(pid)
+    q = f"/view?filename={urllib.parse.quote(filename)}&subfolder={urllib.parse.quote(sub)}&type=output"
+    with urllib.request.urlopen(COMFY + q, timeout=60) as r:
+        blob = r.read()
+    tmp = target + ".part"
+    with open(tmp, "wb") as f:
+        f.write(blob)
+    os.replace(tmp, target)
+    return target

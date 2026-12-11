@@ -72,7 +72,7 @@
     },
     "verbs": {
       "name": "keyword.other.jolt",
-      "match": "\\b(sc|scw|look|shoot|act|read|put|to|screen|path|mount_dir|budget|commit|append|new|order|recursive)\\b"
+      "match": "\\b(sc|look|shoot|read|put|draw|open|act|to|screen|path|mount_dir|budget|commit|append|new|order|recursive)\\b"
     },
     "visual": {
       "name": "constant.language.visual.jolt",
@@ -80,7 +80,7 @@
     },
     "builtins": {
       "name": "support.function.builtin.jolt",
-      "match": "\\b(abs|args|avg|ceil|count|endswith|esc|exists|floor|has|has_arg|index|input|input_all|join|keys|len|lower|max|min|nl|num|opt|pad|read|replace|repaint|vectorize|imagegen|reverse|round|slice|sort|split|split_ws|sqrt|startswith|str|strip_fence|sum|syntax_ok|tab|tag|tagc|trim|upper|values)\\b(?=\\s*\\()"
+      "match": "\\b(abs|args|avg|ceil|count|endswith|esc|exists|floor|has|has_arg|index|input|input_all|join|keys|len|lower|max|min|nl|num|opt|pad|read|replace|repaint|vectorize|imagegen|imageedit|reverse|round|slice|sort|split|split_ws|sqrt|startswith|str|strip_fence|sum|syntax_ok|tab|tag|tagc|trim|upper|values)\\b(?=\\s*\\()"
     },
     "fields": {
       "name": "variable.other.property.file.jolt",
