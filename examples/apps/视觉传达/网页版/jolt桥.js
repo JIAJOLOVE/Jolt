@@ -56,7 +56,26 @@
     return (raw[raw.length - 1] || '执行失败').slice(-260);
   };
 
+  /* ---------- 风格模板：存到 数据/风格.json ---------- */
+  async function readStyles() {
+    const d = await fetch('/api/store?ns=风格').then(r => r.json()).catch(() => ({ items: [] }));
+    return d.items || [];
+  }
+  async function writeStyles(items) {
+    await fetch('/api/store', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ns: '风格', items })
+    });
+    return items;
+  }
+
   const MAP = {
+    /* ---------- 配置：界面可能走 api() 也可能走 fetch ---------- */
+    '/api/config': async () => ({ ok: true, config: CFG }),
+    '/api/probe': async () => {
+      const p = await fetch('/api/probe').then(r => r.json()).catch(() => ({}));
+      return Object.assign({ ok: true }, p);
+    },
     /* ---------- 文生图 ---------- */
     '/api/t2i': async b => {
       const d = await run(SCRIPTS.t2i, ['--提示', b.prompt || '', '--尺寸', String(b.size || 1024), '--风格', b.style || '', '--张数', String(b.count || 1)]);
@@ -159,6 +178,53 @@
       return { ok: true, items };
     },
 
+    /* ---------- 风格模板 ---------- */
+    '/api/style/save': async b => {
+      const s = (b && b.style) || {};
+      const items = await readStyles();
+      const item = Object.assign({ id: 's' + Date.now() }, s);
+      const i = items.findIndex(x => x.name === item.name);
+      if (i >= 0) items[i] = item; else items.unshift(item);
+      await writeStyles(items);
+      return { ok: true, styles: items };
+    },
+    '/api/style/delete': async b => {
+      const items = (await readStyles()).filter(x => x.id !== b.id && x.name !== b.id);
+      await writeStyles(items);
+      return { ok: true, styles: items };
+    },
+
+    /* ---------- 设置 ---------- */
+    '/api/config/save': async b => {
+      const cfg = (b && b.config) || {};
+      await fetch('/api/store', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ns: '设置', items: [cfg] })
+      });
+      return { ok: true, configured: !!cfg.api_key || cfg.provider === 'ollama' || true };
+    },
+    '/api/provider': async b => {
+      const prov = b.provider || 'ollama';
+      return {
+        ok: true,
+        config: {
+          provider: prov,
+          base_url: prov === 'ollama' ? 'http://127.0.0.1:11434/v1' : '',
+          text_model: prov === 'ollama' ? 'qwen3:8b' : '',
+          image_model: '本地 ComfyUI'
+        }
+      };
+    },
+    '/api/models': async () => {
+      const d = await fetch('/api/models').then(r => r.json()).catch(() => ({}));
+      return { ok: true, text: d.text || [], image: d.image || [] };
+    },
+    '/api/test': async () => {
+      const p = await fetch('/api/probe').then(r => r.json()).catch(() => ({}));
+      if (p.can_ai) return { ok: true, reply: '模型可用（' + (p.model || '本地') + '）' };
+      throw new Error('模型未就绪，先运行 jolt setup 配置');
+    },
+
     /* ---------- 海报文案（brief） ---------- */
     '/api/brief/build': async b => {
       const d = await run(SCRIPTS.poster, ['--主题', b.theme || b.topic || '海报',
@@ -186,13 +252,20 @@
 
   const CFG = {
     configured: true,
-    provider: 'jolt',
+    provider: 'ollama', base_url: 'http://127.0.0.1:11434/v1',
     provider_name: 'Jolt 本地引擎',
-    text_model: 'ollama / comfyui',
+    text_model: 'qwen3:8b',
     image_model: '本地 ComfyUI',
     image_size: '1024x1024',
     output_dir: 'outputs',
     version: '2.5',
+    output_dist: '',
+    providers: [
+      { key: 'doubao', nm: '豆包 · 火山方舟', ds: '云端模型（需自行配置 Key）', tg: '云端' },
+      { key: 'zhipu', nm: '智谱 GLM', ds: 'GLM-4.7-Flash 文本 + CogView-3-Flash 图像', tg: '免费' },
+      { key: 'siliconflow', nm: '硅基流动', ds: '注册赠免费额度', tg: '免费额度' },
+      { key: 'ollama', nm: '本地 Ollama', ds: '本机离线运行，无需联网与密钥', tg: '当前离线' }
+    ],
     org: ['盐城幼儿师范高等专科学校', '盐城市品源广告传媒有限公司']
   };
 
@@ -200,7 +273,7 @@
   window.fetch = async function (url, opt) {
     const u = String(url).split('?')[0];
     if (u === '/api/config') return json({ ok: true, config: CFG });
-    if (u === '/api/style/list') return json({ ok: true, items: [] });
+    if (u === '/api/style/list') return json({ ok: true, items: await readStyles() });
     if (u === '/api/adobe/status') return json({ ok: true, photoshop: false, illustrator: false, installed: [] });
     if (u === '/api/adobe/design') {
       const d = await run(SCRIPTS.adobe, ['--主题', (opt && opt.body) ? '海报' : '海报']);

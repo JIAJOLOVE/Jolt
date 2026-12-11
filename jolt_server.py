@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -103,6 +104,18 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/probe":
             return self.send_json(self.probe())
 
+        if path.startswith("/api/store"):
+            qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+            ns = ""
+            for part in qs.split("&"):
+                if part.startswith("ns="):
+                    import urllib.parse as _up
+                    ns = _up.unquote(part[3:])
+            return self.send_json(self.store_read(ns))
+
+        if path == "/api/models":
+            return self.send_json(self.list_models())
+
         if path == "/api/images":
             return self.send_json({"ok": True, "images": self.list_images()})
 
@@ -138,6 +151,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
             threading.Timer(0.4, self.server.shutdown).start()
             return
+        if path == "/api/store":
+            return self.send_json(self.store_write(self.read_json()))
+
         if path == "/api/save":
             return self.send_json(self.save_upload(self.read_json()))
         if path == "/api/run":
@@ -189,6 +205,59 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": True, "path": "成品/" + name, "name": name}
         except Exception as ex:
             return {"ok": False, "error": "保存失败：" + str(ex)}
+
+    # ---------- 命名存储 ----------
+    def _store_path(self, ns):
+        ns = "".join(ch for ch in (ns or "") if ch.isalnum() or ch in "_-")
+        if not ns:
+            ns = "默认"
+        d = os.path.join(ROOT, "数据")
+        os.makedirs(d, exist_ok=True)
+        return os.path.join(d, ns + ".json")
+
+    def store_read(self, ns):
+        p = self._store_path(ns)
+        if not os.path.isfile(p):
+            return {"ok": True, "items": []}
+        try:
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+            return {"ok": True, "items": data if isinstance(data, list) else []}
+        except Exception as ex:
+            return {"ok": False, "error": str(ex), "items": []}
+
+    def store_write(self, payload):
+        ns = payload.get("ns") or "默认"
+        p = self._store_path(ns)
+        items = payload.get("items")
+        if items is None:
+            return {"ok": False, "error": "缺少 items"}
+        try:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(items, f, ensure_ascii=False, indent=2)
+            return {"ok": True, "items": items}
+        except Exception as ex:
+            return {"ok": False, "error": str(ex)}
+
+    # ---------- 模型清单 ----------
+    def list_models(self):
+        text, image = [], []
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=4) as r:
+                for m in json.loads(r.read().decode("utf-8")).get("models", []):
+                    text.append(m.get("name"))
+        except Exception:
+            pass
+        try:
+            with urllib.request.urlopen(
+                    "http://127.0.0.1:8188/object_info/CheckpointLoaderSimple", timeout=4) as r:
+                info = json.loads(r.read().decode("utf-8"))
+                image = info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"][0]
+        except Exception:
+            pass
+        return {"ok": True, "text": text, "image": image,
+                "provider_name": "本地 Ollama + ComfyUI"}
 
     def list_images(self):
         exts = (".png", ".jpg", ".jpeg", ".webp")
