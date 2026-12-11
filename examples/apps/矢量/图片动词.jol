@@ -1,0 +1,18 @@
+// 图片动词写法：和 sc / put 一样，动词开头，-> 绑定变量
+shoot - "../../../assets/poster.png" -> image 原图
+
+// 一笔一笔重绘
+repaint - 原图 -> image 画
+
+// 位图转矢量
+vectorize - 原图 -> string 矢量
+
+// 本地出图（需要 ComfyUI 在跑）
+// imagegen - "青花瓷风格的少女，白底，线条干净" -> image 新图
+
+// 图生图修图（需要 ComfyUI 在跑）
+// imageedit - 原图 "变成水墨风格" -> image 改后
+
+put - "重绘：" + 画 to screen
+put - "矢量：" + 矢量 to screen
+put - "SVG 大小 " + str(len(read(矢量))) + " 字节" to screen

@@ -40,7 +40,7 @@ SEL = "#2f3238"
 
 KW = {"let", "if", "else", "for", "in", "where", "break", "continue",
       "and", "or", "not", "true", "false", "macro", "include", "each"}
-VERBS = {"sc", "look", "shoot", "read", "put", "draw", "open", "act",
+VERBS = {"sc", "look", "shoot", "read", "put", "draw", "open", "act", "vectorize", "imagegen", "imageedit", "repaint",
          "to", "screen", "path", "mount_dir", "budget", "commit",
          "append", "new", "order", "recursive"}
 TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map",

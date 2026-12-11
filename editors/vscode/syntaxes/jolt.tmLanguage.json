@@ -72,7 +72,7 @@
     },
     "verbs": {
       "name": "keyword.other.jolt",
-      "match": "\\b(sc|look|shoot|read|put|draw|open|act|to|screen|path|mount_dir|budget|commit|append|new|order|recursive)\\b"
+      "match": "\\b(sc|look|shoot|read|put|draw|open|act|vectorize|imagegen|imageedit|repaint|to|screen|path|mount_dir|budget|commit|append|new|order|recursive)\\b"
     },
     "visual": {
       "name": "constant.language.visual.jolt",

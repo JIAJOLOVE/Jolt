@@ -512,6 +512,21 @@ class Parser:
         return ("block", decls + list(body), line)
 
     # --- sc ---
+    # --- 图片动词：vectorize / imagegen / imageedit / repaint ---
+    def imageverb_stmt(self):
+        line = self.next().line
+        fname = self.toks[self.p - 1].val
+        self.expect("-")
+        args = []
+        while not self.at("->") and self.peek().kind != TK_EOF:
+            args.append(self.expr())
+        self.expect("->")
+        # 类型名只是给人看的，结果统一是路径字符串
+        if self.peek().kind == TK_NAME:
+            self.next()
+        name = self.expect_name().val
+        return ("declare_call", ("call", fname, args, line), name, line)
+
     # --- open ---
     def open_stmt(self):
         line = self.next().line
@@ -778,6 +793,9 @@ class Parser:
             return self.visual_stmt("shoot")
         if v == "look":
             return self.visual_stmt("look")
+        if v in ("vectorize", "imagegen", "imageedit", "repaint"):
+            return self.imageverb_stmt()
+
         if v == "open":
             return self.open_stmt()
 
@@ -1801,6 +1819,14 @@ class Interp:
                     raise JoltError("E0304", f"索引越界 {last}（长度 {len(cur)}）", line)
                 cur[last - 1] = ev(env)
             return _index_set
+
+        if k == "declare_call":
+            _, call_node, name, line = s
+            fn = self.compile_expr(call_node)
+
+            def _decl(env):
+                env.declare(name, fn(env), line, typ="string")
+            return _decl
 
         if k == "open":
             _, e, line = s

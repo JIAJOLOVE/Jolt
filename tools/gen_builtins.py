@@ -321,7 +321,8 @@ def check_editor_lists(names):
 
 
 # 动词：解析器分派的那几个，三处名单必须一致
-VERBS = ["sc", "look", "shoot", "read", "put", "draw", "open", "mount_dir", "act"]
+VERBS = ["sc", "look", "shoot", "read", "put", "draw", "open", "act",
+         "mount_dir", "vectorize", "imagegen", "imageedit", "repaint"]
 
 
 def check_verbs(root=None):
