@@ -1,0 +1,17 @@
+// 一句话改画面（本地图生图），可出多张候选
+string 源 = opt("--图片", "")
+string 要求 = opt("--要求", "")
+if len(trim(源)) == 0 or len(trim(要求)) == 0 {
+    put - "需要 --图片 和 --要求" to screen
+} else {
+    shoot - 源 -> image 图
+    int 张数 = 1
+    string 候选 = opt("--候选", "1")
+    if 候选 == "2" { 张数 = 2 }
+    if 候选 == "3" { 张数 = 3 }
+    put - "生成 " + str(张数) + " 张候选…" to screen
+    for k in 1..张数 {
+        edit - 图 要求 0.55 -> image 改
+        put - "候选 " + str(k) + "：" + 改 to screen
+    }
+}

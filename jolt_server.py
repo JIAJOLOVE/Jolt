@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""jolt serve —— 把 Jolt 脚本包成可交互的本地应用。
+
+只做三件事：
+  1. 把目录里的静态文件送出去（界面.html / 皮肤 / 图片）
+  2. POST /api/run  → 跑一个 .jol 脚本，把参数传进去，收 stdout
+  3. POST /api/probe → 告诉前端「模型能用吗、能出图吗」
+
+不引入任何框架，标准库 http.server。默认只绑 127.0.0.1。
+"""
+import json
+import mimetypes
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+JOLT_PY = os.path.join(HERE, "jolt.py")
+
+ROOT = os.getcwd()
+PORT = 8766
+LOCK = threading.Lock()
+
+
+def safe_join(root, rel):
+    """把相对路径钉死在 root 里面，防目录穿越。"""
+    p = os.path.normpath(os.path.join(root, rel.replace("\\", "/")))
+    root_n = os.path.normpath(root)
+    if p != root_n and not p.startswith(root_n + os.sep):
+        return None
+    return p
+
+
+SKIP_DIRS = {".jol-cache", ".git", "__pycache__", "node_modules"}
+
+
+def snapshot(root):
+    """整个根目录的 文件 -> 修改时间，用来算本次产出/改动了什么。"""
+    seen = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
+        for fn in filenames:
+            fp = os.path.join(dirpath, fn)
+            try:
+                seen[fp] = os.path.getmtime(fp)
+            except OSError:
+                pass
+    return seen
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "JoltServe/1.0"
+
+    def log_message(self, fmt, *args):
+        if os.environ.get("JOLT_SERVE_VERBOSE"):
+            sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+    # ---------- 工具 ----------
+    def send_bytes(self, data, ctype, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def send_json(self, obj, code=200):
+        self.send_bytes(json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                        "application/json; charset=utf-8", code)
+
+    def read_json(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0:
+            return {}
+        try:
+            return json.loads(self.rfile.read(n).decode("utf-8"))
+        except Exception:
+            return {}
+
+    # ---------- GET ----------
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path in ("/", "/index.html"):
+            for name in ("界面.html", "index.html"):
+                p = os.path.join(ROOT, name)
+                if os.path.isfile(p):
+                    with open(p, "rb") as f:
+                        return self.send_bytes(f.read(), "text/html; charset=utf-8")
+            return self.send_bytes("no 界面.html".encode("utf-8"), "text/plain; charset=utf-8", 404)
+
+        if path == "/api/probe":
+            return self.send_json(self.probe())
+
+        if path == "/api/images":
+            return self.send_json({"ok": True, "images": self.list_images()})
+
+        if path == "/api/scripts":
+            return self.send_json({"ok": True, "scripts": self.list_scripts()})
+
+        p = safe_join(ROOT, path.lstrip("/"))
+        if p and os.path.isfile(p):
+            ctype = mimetypes.guess_type(p)[0] or "application/octet-stream"
+            with open(p, "rb") as f:
+                return self.send_bytes(f.read(), ctype)
+        return self.send_bytes("not found".encode("utf-8"), "text/plain; charset=utf-8", 404)
+
+    # ---------- POST ----------
+    def do_POST(self):
+        path = self.path.split("?")[0]
+        if path == "/api/run":
+            return self.send_json(self.run_script(self.read_json()))
+        if path == "/api/probe":
+            return self.send_json(self.probe())
+        return self.send_json({"ok": False, "error": "未知接口"}, 404)
+
+    # ---------- 能力探测 ----------
+    def probe(self):
+        info = {"ok": True, "can_ai": False, "can_gen": False,
+                "provider": "", "model": ""}
+        try:
+            sys.path.insert(0, HERE)
+            import jolt_ai
+            p = jolt_ai.Provider()
+            info["can_ai"] = bool(p.key) and not p.offline
+            info["provider"] = getattr(p, "name", "") or getattr(p, "profile", "")
+            info["model"] = getattr(p, "model", "")
+        except Exception as ex:
+            info["ai_error"] = str(ex)
+        try:
+            import jolt_image
+            info["can_gen"] = bool(jolt_image.alive())
+        except Exception as ex:
+            info["gen_error"] = str(ex)
+        return info
+
+    def list_images(self):
+        exts = (".png", ".jpg", ".jpeg", ".webp")
+        out = []
+        for sub in ("素材", "图片", "成品", "皮肤", "outputs"):
+            d = os.path.join(ROOT, sub)
+            if not os.path.isdir(d):
+                continue
+            for dirpath, dirnames, filenames in os.walk(d):
+                dirnames[:] = [x for x in dirnames if not x.startswith(".")]
+                for fn in filenames:
+                    if fn.lower().endswith(exts):
+                        fp = os.path.join(dirpath, fn)
+                        try:
+                            out.append({"path": os.path.relpath(fp, ROOT).replace(os.sep, "/"),
+                                        "size": os.path.getsize(fp),
+                                        "mtime": os.path.getmtime(fp)})
+                        except OSError:
+                            pass
+        out.sort(key=lambda x: -x["mtime"])
+        return out[:200]
+
+    def list_scripts(self):
+        out = []
+        for sub in ("接口", "脚本", "lib"):
+            d = os.path.join(ROOT, sub)
+            if not os.path.isdir(d):
+                continue
+            for fn in sorted(os.listdir(d)):
+                if fn.endswith(".jol"):
+                    out.append(sub + "/" + fn)
+        return out
+
+    # ---------- 跑脚本 ----------
+    def run_script(self, payload):
+        rel = (payload.get("script") or "").strip()
+        args = payload.get("args") or []
+        if not isinstance(args, list):
+            args = [str(args)]
+
+        p = safe_join(ROOT, rel)
+        if not p or not os.path.isfile(p) or not p.endswith(".jol"):
+            return {"ok": False, "error": "脚本不存在：" + rel}
+
+        before = snapshot(ROOT)
+        t0 = time.time()
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", JOLT_SERVE_ROOT=ROOT)
+        # 参数里凡是能对上根目录下真实文件的，一律换成绝对路径：
+        # 脚本都放在 接口/ 下，相对路径会按脚本目录解析，对不上根目录
+        norm = []
+        for a in args:
+            a = str(a)
+            cand = safe_join(ROOT, a) if a and not os.path.isabs(a) else None
+            if cand and os.path.isfile(cand):
+                norm.append(cand)
+            else:
+                norm.append(a)
+        cmd = [sys.executable, JOLT_PY, p] + norm
+
+        with LOCK:
+            try:
+                r = subprocess.run(cmd, cwd=ROOT, capture_output=True,
+                                   text=True, encoding="utf-8", errors="replace",
+                                   env=env, timeout=900)
+                code, out, err = r.returncode, r.stdout, r.stderr
+            except subprocess.TimeoutExpired:
+                return {"ok": False, "error": "脚本超时（900 秒）"}
+
+        after = snapshot(ROOT)
+        new_files = [f for f, mt in after.items() if before.get(f) != mt]
+        new_files.sort()
+        files = []
+        for f in new_files:
+            try:
+                files.append({
+                    "path": os.path.relpath(f, ROOT).replace("\\", "/"),
+                    "name": os.path.basename(f),
+                    "size": os.path.getsize(f),
+                })
+            except OSError:
+                pass
+
+        return {
+            "ok": code == 0,
+            "code": code,
+            "seconds": round(time.time() - t0, 1),
+            "stdout": out or "",
+            "stderr": re.sub(r"\x1b\[[0-9;]*m", "", err or ""),
+            "files": files,
+        }
+
+
+def main(argv):
+    global ROOT, PORT
+    args = [a for a in argv if not a.startswith("-")]
+    for a in argv:
+        if a.startswith("--port="):
+            PORT = int(a.split("=", 1)[1])
+    if args:
+        ROOT = os.path.abspath(args[0])
+    if not os.path.isdir(ROOT):
+        print("目录不存在：", ROOT)
+        return 2
+
+    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    url = f"http://127.0.0.1:{PORT}/"
+    print(f"Jolt 服务已启动  {url}")
+    print(f"  根目录 {ROOT}")
+    print("  Ctrl+C 停止")
+    if "--open" in argv:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

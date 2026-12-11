@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jolt 视觉传达工作台</title>
+<style>
+:root{
+  --bg:#141519; --panel:#1b1d22; --card:#22252b; --line:#2e323a;
+  --fg:#e6e8ec; --muted:#8a9099; --accent:#4db6ac; --warn:#d9a441; --err:#e0776f;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);
+  font-family:system-ui,'Microsoft YaHei',sans-serif;display:flex;height:100vh;overflow:hidden}
+
+/* 左侧导航 */
+nav{width:196px;flex:none;background:var(--panel);border-right:1px solid var(--line);
+  padding:16px 10px;overflow-y:auto}
+.brand{font-size:15px;font-weight:700;padding:0 8px 4px;letter-spacing:.3px}
+.brand span{color:var(--accent)}
+.ver{font-size:11px;color:var(--muted);padding:0 8px 16px}
+.navitem{display:block;width:100%;text-align:left;background:none;border:0;color:var(--fg);
+  padding:9px 12px;border-radius:9px;font-size:13px;cursor:pointer;margin-bottom:2px;
+  font-family:inherit}
+.navitem:hover{background:#262a31}
+.navitem.on{background:var(--accent);color:#101315;font-weight:600}
+.hint{font-size:11px;color:var(--muted);line-height:1.7;padding:14px 8px;
+  border-top:1px solid var(--line);margin-top:12px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+.ok{background:var(--accent)} .no{background:var(--muted)}
+
+/* 主区 */
+main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+header{padding:18px 26px 12px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:17px}
+header p{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.body{flex:1;display:flex;overflow:hidden}
+.form{width:340px;flex:none;padding:20px 22px;overflow-y:auto;border-right:1px solid var(--line)}
+.field{margin-bottom:14px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+input,textarea,select{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);
+  border-radius:8px;padding:9px 11px;font-size:13px;font-family:inherit;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+textarea{resize:vertical;min-height:74px;line-height:1.6}
+.run{width:100%;margin-top:6px;background:var(--accent);color:#101315;border:0;border-radius:9px;
+  padding:11px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
+.run:disabled{opacity:.5;cursor:default}
+.out{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.log{height:190px;flex:none;margin:0;padding:14px 20px;overflow-y:auto;background:#101115;
+  border-bottom:1px solid var(--line);font:12px/1.65 'Cascadia Mono',Consolas,monospace;
+  white-space:pre-wrap;color:#c8ccd2}
+.gallery{flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-wrap:wrap;
+  align-content:flex-start;gap:14px}
+.thumb{width:210px;background:var(--card);border:1px solid var(--line);border-radius:10px;
+  overflow:hidden;text-decoration:none;color:inherit;display:block}
+.thumb img{width:100%;height:132px;object-fit:cover;display:block;background:#0c0d0f}
+.thumb .n{font-size:11px;padding:7px 9px;color:var(--muted);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.empty{color:var(--muted);font-size:13px;padding:8px}
+.status{font-size:12px;color:var(--muted);padding:6px 20px 0}
+.err{color:var(--err)} .warn{color:var(--warn)} .good{color:var(--accent)}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">Jolt <span>视觉传达</span></div>
+  <div class="ver">工作台 · 本地运行</div>
+  <div id="nav"></div>
+  <div class="hint" id="probe">正在检测…</div>
+</nav>
+
+<main>
+  <header>
+    <h1 id="title">文生图</h1>
+    <p id="desc">输入一段描述，本地模型直接出图。</p>
+  </header>
+
+  <div class="body">
+    <div class="form" id="form"></div>
+    <div class="out">
+      <div class="status" id="status"></div>
+      <pre class="log" id="log">就绪。</pre>
+      <div class="gallery" id="gallery"><div class="empty">还没有产物。</div></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const FEATURES = [
+  {key:"t2i", name:"文生图", desc:"输入一段描述，本地模型直接出图。", script:"接口/文生图.jol",
+   fields:[
+     {k:"--提示", label:"提示词", type:"textarea", value:"一片安静的湖面，清晨薄雾，水墨风格"},
+     {k:"--尺寸", label:"边长", type:"select", options:["768","1024","1536"], value:"1024"}
+   ]},
+  {key:"poster", name:"海报创作", desc:"给主题，模型写文案配色，代码排版，导出一张海报。", script:"接口/海报.jol",
+   fields:[
+     {k:"--主题", label:"主题", type:"text", value:"城市夜景"},
+     {k:"--用途", label:"用途", type:"text", value:"公众号头图"},
+     {k:"--风格", label:"风格", type:"text", value:"赛博朋克霓虹"}
+   ]},
+  {key:"illus", name:"插画创作", desc:"一句话描述，先转成专业提示词，再出图。", script:"接口/插画.jol",
+   fields:[
+     {k:"--描述", label:"画面描述", type:"textarea", value:"一只橘猫坐在窗台上看雨"},
+     {k:"--风格", label:"风格", type:"text", value:"手绘水彩"}
+   ]},
+  {key:"upscale", name:"无损放大", desc:"按倍数放大，并写入印刷 DPI 标定。", script:"接口/放大.jol",
+   fields:[
+     {k:"--图片", label:"图片", type:"image"},
+     {k:"--倍数", label:"倍数", type:"select", options:["2","3","4"], value:"2"},
+     {k:"--dpi", label:"DPI", type:"select", options:["300","150","72",""], value:"300"}
+   ]},
+  {key:"textfix", name:"文修图", desc:"一句话改画面（本地图生图），可出多张候选。", script:"接口/文修图.jol",
+   fields:[
+     {k:"--图片", label:"图片", type:"image"},
+     {k:"--要求", label:"要改什么", type:"textarea", value:"把天空换成晚霞"},
+     {k:"--候选", label:"候选张数", type:"select", options:["1","2","3"], value:"1"}
+   ]},
+  {key:"vector", name:"图片转矢量", desc:"位图 → SVG，可编辑，无限放大。", script:"接口/矢量.jol",
+   fields:[
+     {k:"--图片", label:"图片", type:"image"},
+     {k:"--颜色数", label:"颜色数", type:"select", options:["4","6","8","12"], value:"8"},
+     {k:"--细节", label:"细节", type:"select", options:["coarse","medium","fine"], value:"medium"}
+   ]},
+  {key:"retouch", name:"图片修图", desc:"本地调色、滤镜、旋转，纯代码，不花 token。", script:"接口/修图.jol",
+   fields:[
+     {k:"--图片", label:"图片", type:"image"},
+     {k:"--亮度", label:"亮度", type:"text", value:"1.0"},
+     {k:"--对比", label:"对比", type:"text", value:"1.0"},
+     {k:"--饱和", label:"饱和", type:"text", value:"1.0"},
+     {k:"--冷暖", label:"冷暖 -1~1", type:"text", value:"0"},
+     {k:"--滤镜", label:"滤镜", type:"select", options:["","复古","胶片","黑白","冷调","暖调","高反差","褪色"], value:""},
+     {k:"--旋转", label:"旋转", type:"select", options:["0","90","180","270"], value:"0"}
+   ]},
+  {key:"adobe", name:"软件接管", desc:"生成 Photoshop 脚本，交给 PS 执行。", script:"接口/接管.jol",
+   fields:[
+     {k:"--主题", label:"画布标题", type:"text", value:"海报"},
+     {k:"--宽", label:"宽 px", type:"text", value:"1080"},
+     {k:"--高", label:"高 px", type:"text", value:"1440"}
+   ]}
+];
+
+let cur = FEATURES[0];
+let images = [];
+
+const $ = id => document.getElementById(id);
+
+function renderNav(){
+  $("nav").innerHTML = FEATURES.map(f =>
+    `<button class="navitem${f.key===cur.key?' on':''}" data-k="${f.key}">${f.name}</button>`
+  ).join("");
+  $("nav").querySelectorAll(".navitem").forEach(b=>{
+    b.onclick = ()=>{ cur = FEATURES.find(f=>f.key===b.dataset.k); renderNav(); renderForm(); };
+  });
+}
+
+function renderForm(){
+  $("title").textContent = cur.name;
+  $("desc").textContent = cur.desc;
+  $("form").innerHTML = cur.fields.map(f=>{
+    if(f.type==="textarea")
+      return `<div class="field"><label>${f.label}</label>
+        <textarea id="f_${f.k}">${f.value??""}</textarea></div>`;
+    if(f.type==="select")
+      return `<div class="field"><label>${f.label}</label>
+        <select id="f_${f.k}">${f.options.map(o=>
+          `<option value="${o}"${o===f.value?" selected":""}>${o===""?"（不改）":o}</option>`).join("")}</select></div>`;
+    if(f.type==="image")
+      return `<div class="field"><label>${f.label}</label>
+        <select id="f_${f.k}"><option value="">（先选一张）</option></select></div>`;
+    return `<div class="field"><label>${f.label}</label>
+      <input id="f_${f.k}" value="${f.value??""}"></div>`;
+  }).join("") + `<button class="run" id="go">运行</button>`;
+  $("go").onclick = run;
+  cur.fields.filter(f=>f.type==="image").forEach(f=>fillImages(f.k));
+}
+
+async function fillImages(key){
+  const sel = $("f_"+key);
+  if(!sel) return;
+  const keep = sel.value;
+  const d = await fetch("/api/images").then(r=>r.json()).catch(()=>({images:[]}));
+  const list = d.images || [];
+  sel.innerHTML = `<option value="">（先选一张）</option>` +
+    list.map(p=>`<option value="${p.path}">${p.path}</option>`).join("");
+  if(keep) sel.value = keep;
+}
+
+function log(t, cls){
+  const el = $("log");
+  el.innerHTML += (cls?`<span class="${cls}">${t}</span>`:t);
+  el.scrollTop = el.scrollHeight;
+}
+function setStatus(t, cls){ $("status").innerHTML = `<span class="${cls||''}">${t||""}</span>`; }
+
+async function run(){
+  $("go").disabled = true;
+  $("log").textContent = "";
+  setStatus("运行中…","warn");
+  const args = [];
+  cur.fields.forEach(f=>{
+    const el = $("f_"+f.k);
+    if(!el) return;
+    const v = el.value;
+    if(v === "" || v === null) return;
+    args.push(f.k, v);
+  });
+  try{
+    const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({script:cur.script,args})});
+    const d = await r.json();
+    if(d.stdout) log(d.stdout);
+    if(d.stderr) log(d.stderr,"err");
+    if(d.error) log(d.error,"err");
+    setStatus(d.ok ? `完成 · ${d.seconds??"?"} 秒` : "失败", d.ok?"good":"err");
+    showFiles(d.files||[]);
+  }catch(e){
+    log(String(e),"err"); setStatus("请求失败","err");
+  }finally{
+    $("go").disabled = false;
+  }
+}
+
+function showFiles(files){
+  const g = $("gallery");
+  const imgs = files.filter(f=>/\.(png|jpe?g|webp|gif)$/i.test(f.path));
+  const others = files.filter(f=>!/\.(png|jpe?g|webp|gif)$/i.test(f.path));
+  let h = "";
+  imgs.forEach(f=>{
+    h += `<a class="thumb" href="/${f.path}" target="_blank">
+      <img src="/${f.path}" loading="lazy"><div class="n">${f.path}</div></a>`;
+  });
+  others.forEach(f=>{
+    h += `<a class="thumb" href="/${f.path}" target="_blank">
+      <div class="n" style="height:132px;display:flex;align-items:center;justify-content:center;font-size:13px">${f.name}</div>
+      <div class="n">${f.path}</div></a>`;
+  });
+  g.innerHTML = h || `<div class="empty">这次没有新产物。</div>`;
+}
+
+(async function init(){
+  const p = await fetch("/api/probe").then(r=>r.json()).catch(()=>({}));
+  $("probe").innerHTML =
+    `<span class="dot ${p.can_ai?'ok':'no'}"></span>模型 ${p.can_ai?("可用 "+(p.model||"")):"未配置"}<br>` +
+    `<span class="dot ${p.can_gen?'ok':'no'}"></span>出图 ${p.can_gen?"可用":"ComfyUI 未启动"}`;
+  renderNav(); renderForm();
+})();
+</script>
+</body>
+</html>

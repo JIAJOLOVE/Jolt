@@ -1,0 +1,19 @@
+// 软件接管：生成 Photoshop 脚本，交给 PS 执行
+string 主题 = opt("--主题", "海报")
+string 宽 = opt("--宽", "1080")
+string 高 = opt("--高", "1440")
+
+string jsx = "// 由 Jolt 生成，Photoshop 执行" + nl()
+jsx += "var doc = app.documents.add(UnitValue(" + 宽 + ",'px'), UnitValue(" + 高 + ",'px'), 72, \"" + 主题 + "\", NewDocumentMode.RGB);" + nl()
+jsx += "var layer = doc.artLayers.add();" + nl()
+jsx += "layer.name = \"主标题\";" + nl()
+jsx += "doc.activeLayer = layer;" + nl()
+jsx += "var t = layer.textItem;" + nl()
+jsx += "t.contents = \"" + 主题 + "\";" + nl()
+jsx += "t.size = 96;" + nl()
+jsx += "t.position = [UnitValue(80,'px'), UnitValue(200,'px')];" + nl()
+jsx += "t.color.rgb.red = 40; t.color.rgb.green = 40; t.color.rgb.blue = 40;" + nl()
+
+put - jsx path: "../成品/接管.jsx"
+put - "已生成 成品/接管.jsx" to screen
+put - "在 Photoshop 里：文件 → 脚本 → 浏览，选这个文件" to screen

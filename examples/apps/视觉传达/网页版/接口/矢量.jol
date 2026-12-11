@@ -1,0 +1,14 @@
+// 位图 → SVG
+string 源 = opt("--图片", "")
+if len(trim(源)) == 0 { put - "缺少 --图片 参数" to screen }
+else {
+    int 色 = 8
+    string 颜色数 = opt("--颜色数", "8")
+    if 颜色数 == "4" { 色 = 4 }
+    if 颜色数 == "6" { 色 = 6 }
+    if 颜色数 == "12" { 色 = 12 }
+    string 细节 = opt("--细节", "medium")
+    shoot - 源 -> image 图
+    vec - 图 色 细节 -> string 矢量
+    put - "SVG：" + 矢量 to screen
+}

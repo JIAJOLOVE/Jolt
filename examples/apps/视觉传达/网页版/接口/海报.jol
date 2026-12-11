@@ -1,0 +1,46 @@
+// 海报：主题 → 文案 + 配色 + 版式（全代码排版）
+string 主题 = opt("--主题", "城市夜景")
+string 用途 = opt("--用途", "公众号头图")
+string 风格 = opt("--风格", "赛博朋克霓虹")
+
+string t = 主题
+string s = 用途 + " · " + 风格
+string b = "（未配置模型，这是占位文案）"
+string c1 = "#2f6f6a"
+string c2 = "#f0e6d2"
+
+if can_ai() {
+    sc - "为这个主题写一句主标题、副标题、主文案，并给两个十六进制配色" 主题 + "，" + 用途 + "，" + 风格 -> object{title: string, subtitle: string, body: string, c1: string, c2: string} 稿
+    t = 稿.title
+    s = 稿.subtitle
+    b = 稿.body
+    c1 = 稿.c1
+    c2 = 稿.c2
+}
+
+int 字号 = 88
+if len(t) > 8 { 字号 = 68 }
+if len(t) > 14 { 字号 = 52 }
+if len(t) > 22 { 字号 = 40 }
+
+string h = "<!doctype html><meta charset='utf-8'>"
+h += tag("title", t)
+h += "<style>"
+h += "body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:" + c2 + ";font-family:'Microsoft YaHei',system-ui}"
+h += ".p{width:760px;padding:64px;background:#fff;border-radius:18px;box-shadow:0 12px 48px rgba(0,0,0,.12)}"
+h += ".k{font-size:" + str(字号) + "px;font-weight:800;line-height:1.15;color:" + c1 + ";margin:0 0 18px}"
+h += ".s{font-size:19px;color:" + c1 + ";opacity:.75;margin:0 0 22px}"
+h += ".b{font-size:15px;line-height:1.9;opacity:.85;margin:0}"
+h += ".d{margin-top:26px}"
+h += ".d span{display:inline-block;width:34px;height:34px;border-radius:9px;margin-right:10px}"
+h += "</style>"
+h += "<div class='p'>"
+h += "<div class='k'>" + esc(t) + "</div>"
+h += "<div class='s'>" + esc(s) + "</div>"
+h += "<div class='b'>" + esc(b) + "</div>"
+h += "<div class='d'><span style='background:" + c1 + "'></span><span style='background:" + c2 + "'></span></div>"
+h += "</div>"
+
+put - h path: "../成品/海报.html"
+put - "主标题：" + t to screen
+put - "海报已生成 成品/海报.html" to screen

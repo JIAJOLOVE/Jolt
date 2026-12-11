@@ -1,0 +1,25 @@
+// 本地调色 / 滤镜 / 旋转
+string 源 = opt("--图片", "")
+if len(trim(源)) == 0 { put - "缺少 --图片 参数" to screen }
+else {
+    shoot - 源 -> image 图
+    string 亮度 = opt("--亮度", "1.0")
+    string 对比 = opt("--对比", "1.0")
+    string 饱和 = opt("--饱和", "1.0")
+    string 冷暖 = opt("--冷暖", "0")
+    if 亮度 != "1.0" or 对比 != "1.0" or 饱和 != "1.0" or 冷暖 != "0" {
+        draw - 图 tune 亮度, 对比, 饱和, 冷暖
+        put - "调色完成：" + 图 to screen
+    }
+    string 滤镜 = opt("--滤镜", "")
+    if len(trim(滤镜)) > 0 {
+        draw - 图 filter 滤镜
+        put - "滤镜 " + 滤镜 + "：" + 图 to screen
+    }
+    string 旋转 = opt("--旋转", "0")
+    if 旋转 != "0" {
+        draw - 图 rotate 旋转
+        put - "旋转 " + 旋转 + "°：" + 图 to screen
+    }
+    put - "结果：" + 图 to screen
+}

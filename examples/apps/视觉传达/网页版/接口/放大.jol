@@ -1,0 +1,14 @@
+// 无损放大：倍数 + 印刷 DPI
+string 源 = opt("--图片", "")
+if len(trim(源)) == 0 { put - "缺少 --图片 参数" to screen }
+else {
+    string 倍数 = opt("--倍数", "2")
+    shoot - 源 -> image 图
+    draw - 图 scale 倍数
+    put - "放大到 " + 倍数 + " 倍：" + 图 to screen
+    string dpi = opt("--dpi", "300")
+    if len(trim(dpi)) > 0 {
+        draw - 图 dpi dpi
+        put - "已标定 " + dpi + " DPI：" + 图 to screen
+    }
+}
