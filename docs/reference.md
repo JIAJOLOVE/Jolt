@@ -78,7 +78,7 @@ map m = {}
 ---
 
 <!-- BEGIN BUILTINS（由 python tools/gen_builtins.py 生成，别手改） -->
-## 4. 内建函数（52 个）
+## 4. 内建函数（54 个）
 
 > 函数名与参数个数由 `jolt.py` 的 `apply_builtin` 导出。加完新内建跑一遍 `python tools/gen_builtins.py`；`--check` 会在文档落后时退出 1。
 
@@ -164,6 +164,8 @@ map m = {}
 
 | 函数 | 参数个数 | 说明 |
 |---|---|---|
+| `can_ai` | 0 | 是否配了可用的模型 API Key → bool |
+| `can_gen` | 0 | 本地出图服务（ComfyUI）是否在线 → bool |
 | `syntax_ok` | 1 | 这段文本能不能解析（只看语法）→ bool |
 
 ### 图片
