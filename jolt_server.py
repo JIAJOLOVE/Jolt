@@ -127,6 +127,10 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- POST ----------
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/api/shutdown":
+            self.send_json({"ok": True})
+            threading.Timer(0.4, self.server.shutdown).start()
+            return
         if path == "/api/save":
             return self.send_json(self.save_upload(self.read_json()))
         if path == "/api/run":
@@ -278,6 +282,29 @@ class Handler(BaseHTTPRequestHandler):
         }
 
 
+BROWSERS = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+]
+
+
+def open_app_window(url, size="1440,940"):
+    """开一个没有地址栏的独立窗口，像原生应用一样。"""
+    for exe in BROWSERS:
+        if os.path.isfile(exe):
+            try:
+                subprocess.Popen([exe, "--app=" + url,
+                                  "--window-size=" + size,
+                                  "--disable-features=TranslateUI"])
+                return exe
+            except Exception:
+                continue
+    webbrowser.open(url)
+    return None
+
+
 def main(argv):
     global ROOT, PORT
     args = [a for a in argv if not a.startswith("-")]
@@ -296,7 +323,14 @@ def main(argv):
     print(f"  根目录 {ROOT}")
     print("  Ctrl+C 停止")
     if "--open" in argv:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+        mode = "app"
+        for a in argv:
+            if a == "--tab":
+                mode = "tab"
+        if mode == "app":
+            threading.Timer(0.75, lambda: open_app_window(url)).start()
+        else:
+            threading.Timer(0.75, lambda: webbrowser.open(url)).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
