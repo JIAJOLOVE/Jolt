@@ -1,0 +1,12 @@
+// 位图转矢量图：分层 + 轮廓追踪 + 折线化简，纯算法，0 token
+// 参数：颜色数 3-16，细节 coarse / medium / fine
+
+shoot - "../../../assets/poster.png" -> image 原图
+
+string svg = vectorize(原图, 8, "fine")
+
+put - "矢量化完成：" + svg to screen
+int 大小 = len(read(svg))
+put - "SVG 大小 " + str(大小) + " 字节" to screen
+
+open - svg

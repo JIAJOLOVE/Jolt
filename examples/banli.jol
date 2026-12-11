@@ -1,0 +1,2 @@
+sc - "什么是板栗，中文，议论文,500字，学术性强"-> string N
+put  - N to screen

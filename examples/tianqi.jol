@@ -1,0 +1,2 @@
+sc - "盐城今日今时天气，并输出日期" ->string A
+put - A to screen

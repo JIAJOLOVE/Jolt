@@ -2751,6 +2751,37 @@ class Interp:
             except Exception:
                 return False
 
+        if name == "vectorize":
+            if not vals:
+                raise JoltError("E0306", "vectorize 需要图片路径", line)
+            import jolt_vector
+            src = to_str(vals[0])
+            if not os.path.isabs(src):
+                base = os.path.dirname(os.path.abspath(SCRIPT_PATH)) if SCRIPT_PATH else os.getcwd()
+                src = os.path.join(base, src)
+            n_colors = int(vals[1]) if len(vals) > 1 else 8
+            level = to_str(vals[2]) if len(vals) > 2 else "medium"
+            try:
+                return jolt_vector.vectorize(src, n_colors, level)
+            except Exception as ex:
+                raise JoltError("E0301", f"矢量化失败：{ex}", line) from None
+
+        if name == "imagegen":
+            if not vals:
+                raise JoltError("E0306", "imagegen 需要提示词", line)
+            import jolt_image
+            prompt = to_str(vals[0])
+            w = int(vals[1]) if len(vals) > 1 else 1024
+            h = int(vals[2]) if len(vals) > 2 else w
+            base = os.path.dirname(os.path.abspath(SCRIPT_PATH)) if SCRIPT_PATH else os.getcwd()
+            out = os.path.join(base, "图片")
+            try:
+                return jolt_image.generate(prompt, out, width=w, height=h)
+            except jolt_image.ComfyDown as ex:
+                raise JoltError("E0904", str(ex), line) from None
+            except RuntimeError as ex:
+                raise JoltError("E0902", f"出图失败：{ex}", line) from None
+
         if name == "repaint":
             if not vals:
                 raise JoltError("E0306", "repaint 需要图片路径", line)
