@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Jolt Blocks —— 积木式 Jolt 编辑器。
+
+不需要记住语法：从左面板点积木，中间拼顺序，右边实时出代码，点运行看结果。
+**拼出来的代码天生合法**，不会有括号漏了、缩进错了这类问题。
+"""
+import ctypes
+import os
+import subprocess
+import sys
+import tempfile
+import tkinter as tk
+from tkinter import filedialog, font as tkfont, messagebox, ttk
+
+BG = "#1b1c1f"
+PANEL = "#212328"
+CARD = "#26282e"
+FG = "#d7d9dd"
+MUTED = "#8b9099"
+ACCENT = "#4db6ac"
+WARN = "#d9a441"
+ERR = "#d97b7b"
+SEL = "#2f3238"
+LINE = "#33363d"
+
+CATS = [
+    ("变量", "#82aaff", [
+        ("声明 string", "decl", {"typ": "string", "name": "文本", "value": '""'}),
+        ("声明 int", "decl", {"typ": "int", "name": "数量", "value": "0"}),
+        ("声明 bool", "decl", {"typ": "bool", "name": "开关", "value": "false"}),
+        ("声明列表", "decl", {"typ": "list[string]", "name": "项目", "value": "[]"}),
+        ("赋值", "assign", {"name": "数量", "value": "0"}),
+        ("累加 +=", "aug", {"name": "数量", "value": "1"}),
+    ]),
+    ("控制", "#c792ea", [
+        ("如果", "if", {"cond": "数量 > 0"}, True),
+        ("否则", "else", {}, True),
+        ("循环区间", "for", {"var": "i", "a": "1", "b": "10"}, True),
+        ("遍历列表", "foreach", {"var": "x", "list": "项目"}, True),
+        ("跳出", "break", {}, False),
+        ("继续", "continue", {}, False),
+    ]),
+    ("AI", "#f78c6c", [
+        ("调用模型", "sc", {"desc": "提取关键词", "mat": "文本",
+                          "typ": "list[string]", "name": "结果"}),
+        ("看图", "look", {"src": "截图", "typ": "string", "name": "描述"}),
+    ]),
+    ("图片", "#a5d6a7", [
+        ("读图", "shoot", {"path": '"素材/图.png"', "name": "图"}),
+        ("矢量化", "vec", {"src": "图", "name": "矢量"}),
+        ("一笔一笔重绘", "paint", {"src": "图", "name": "画"}),
+        ("本地出图", "gen", {"prompt": '"水墨风景"', "name": "新图"}),
+    ]),
+    ("输出", "#f0c674", [
+        ("打印", "put_screen", {"expr": '"你好"'}),
+        ("写文件", "put_path", {"expr": "文本", "path": '"成品/输出.txt"'}),
+        ("打开文件", "open", {"path": '"成品/输出.txt"'}),
+        ("分隔线", "rule", {}),
+    ]),
+]
+
+TYPE_CHOICES = ["string", "int", "bool", "float", "list[string]", "list[int]"]
+
+TEMPLATES = {
+    "decl":    '{typ} {name} = {value}',
+    "assign":  '{name} = {value}',
+    "aug":     '{name} += {value}',
+    "if":      'if {cond} {',
+    "else":    'else {',
+    "for":     'for {var} in {a}..{b} {',
+    "foreach": 'for {var} in {list} {',
+    "break":   'break',
+    "continue": 'continue',
+    "sc":      'sc - "{desc}" {mat} -> {typ} {name}',
+    "look":    'look - {src} -> {typ} {name}',
+    "shoot":   'shoot - {path} -> image {name}',
+    "vec":     'vec - {src} -> string {name}',
+    "paint":   'paint - {src} -> image {name}',
+    "gen":     'gen - {prompt} -> image {name}',
+    "put_screen": 'put - {expr} to screen',
+    "put_path":   'put - {expr} path: {path}',
+    "open":    'open - {path}',
+    "rule":    'put - "─" * 40 to screen',
+}
+
+CLOSERS = {"if", "else", "for", "foreach"}
+
+
+def dark_title(hwnd):
+    try:
+        hwnd = ctypes.windll.user32.GetParent(hwnd)
+        v = ctypes.c_int(1)
+        for attr in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                    hwnd, attr, ctypes.byref(v), ctypes.sizeof(v)) == 0:
+                break
+    except Exception:
+        pass
+
+
+class Block:
+    __slots__ = ("kind", "params", "depth")
+
+    def __init__(self, kind, params=None, depth=0):
+        self.kind = kind
+        self.params = dict(params or {})
+        self.depth = depth
+
+    def code(self):
+        tpl = TEMPLATES.get(self.kind, "// ?")
+        out = tpl
+        for k, v in self.params.items():
+            out = out.replace("{" + k + "}", str(v))
+        return out
+
+
+class App:
+    def __init__(self, root, jolt_path):
+        self.root = root
+        self.jolt_path = jolt_path
+        self.blocks = []
+
+        root.title("Jolt Blocks")
+        root.geometry("1180x720")
+        root.minsize(980, 600)
+        root.configure(bg=BG)
+        dark_title(root.winfo_id())
+
+        fams = set(tkfont.families(root))
+        self.ui = next((f for f in ("Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI")
+                        if f in fams), "TkDefaultFont")
+        self.mono = next((f for f in ("Cascadia Mono", "Consolas") if f in fams), "Courier New")
+
+        # 底部按钮先占位
+        bar = tk.Frame(root, bg=PANEL, height=48)
+        bar.pack(side="bottom", fill="x")
+        bar.pack_propagate(False)
+
+        def btn(text, cmd, accent=False):
+            b = tk.Button(bar, text=text, command=cmd, bd=0,
+                          bg=ACCENT if accent else PANEL,
+                          fg="#101315" if accent else FG,
+                          activebackground=ACCENT if accent else SEL,
+                          activeforeground="#101315" if accent else FG,
+                          font=(self.ui, 10), padx=14, pady=4, cursor="hand2")
+            b.pack(side="left", padx=(10, 0), pady=9)
+            return b
+
+        btn("运行  Ctrl+Enter", self.run, accent=True)
+        btn("上移", lambda: self.move(-1))
+        btn("下移", lambda: self.move(1))
+        btn("缩进", lambda: self.indent(1))
+        btn("取消缩进", lambda: self.indent(-1))
+        btn("删除", self.delete)
+        btn("清空", self.clear)
+        btn("保存 .jol", self.save)
+        self.lbl = tk.Label(bar, text="", bg=PANEL, fg=MUTED, font=(self.ui, 9))
+        self.lbl.pack(side="right", padx=12)
+
+        body = tk.Frame(root, bg=BG)
+        body.pack(fill="both", expand=True)
+
+        # 左：积木面板
+        left = tk.Frame(body, bg=PANEL, width=210)
+        left.pack(side="left", fill="y")
+        left.pack_propagate(False)
+        tk.Label(left, text="积木", bg=PANEL, fg=MUTED, font=(self.ui, 9),
+                 anchor="w").pack(fill="x", padx=12, pady=(10, 4))
+        pal = tk.Frame(left, bg=PANEL)
+        pal.pack(fill="both", expand=True, padx=6)
+
+        for cat, color, items in CATS:
+            tk.Label(pal, text=cat, bg=PANEL, fg=color, font=(self.ui, 9),
+                     anchor="w").pack(fill="x", padx=6, pady=(8, 2))
+            for item in items:
+                label, kind, params = item[0], item[1], item[2]
+                opens = item[3] if len(item) > 3 else False
+                tk.Button(pal, text="  " + label, bd=0, bg=CARD, fg=FG,
+                          activebackground=SEL, activeforeground=FG,
+                          anchor="w", font=(self.ui, 9), padx=6, pady=4,
+                          cursor="hand2",
+                          command=lambda k=kind, p=params, o=opens: self.add(k, p, o)
+                          ).pack(fill="x", padx=4, pady=1)
+
+        # 右：代码 + 输出
+        right = tk.Frame(body, bg=BG)
+        right.pack(side="right", fill="both", expand=True)
+
+        vpane = tk.PanedWindow(right, orient="vertical", bg=LINE, sashwidth=4,
+                               bd=0, showhandle=False)
+        vpane.pack(fill="both", expand=True)
+
+        out_wrap = tk.Frame(vpane, bg=BG, height=150)
+        out_wrap.pack_propagate(False)
+        tk.Label(out_wrap, text="输出", bg=BG, fg=MUTED, font=(self.ui, 9),
+                 anchor="w").pack(fill="x", padx=10, pady=(6, 0))
+        self.out = tk.Text(out_wrap, bg=PANEL, fg=FG, bd=0, highlightthickness=0,
+                           wrap="word", font=(self.mono, 10), padx=10, pady=8,
+                           state="disabled")
+        self.out.pack(fill="both", expand=True, padx=10, pady=(2, 8))
+        self.out.tag_configure("err", foreground=ERR)
+
+        code_wrap = tk.Frame(vpane, bg=BG)
+        tk.Label(code_wrap, text="生成的代码（可直接保存）", bg=BG, fg=MUTED,
+                 font=(self.ui, 9), anchor="w").pack(fill="x", padx=10, pady=(6, 0))
+        self.code = tk.Text(code_wrap, bg=BG, fg=FG, insertbackground=ACCENT,
+                            bd=0, highlightthickness=0, wrap="none",
+                            font=(self.mono, 11), padx=10, pady=8)
+        self.code.pack(fill="both", expand=True, padx=10, pady=(2, 8))
+        self.code.tag_configure("kw", foreground="#c792ea")
+        self.code.tag_configure("verb", foreground=ACCENT)
+        self.code.tag_configure("str", foreground="#c3e88d")
+        self.code.tag_configure("cmt", foreground="#5f6672")
+
+        vpane.add(code_wrap, minsize=200, stretch="always")
+        vpane.add(out_wrap, minsize=90, stretch="never")
+
+        # 中：脚本区
+        mid = tk.Frame(body, bg=BG, width=430)
+        mid.pack(side="left", fill="both", padx=(0, 0))
+        mid.pack_propagate(False)
+        head = tk.Frame(mid, bg=BG)
+        head.pack(fill="x", padx=10, pady=(8, 2))
+        tk.Label(head, text="脚本", bg=BG, fg=MUTED, font=(self.ui, 9),
+                 anchor="w").pack(side="left")
+        self.lbl_count = tk.Label(head, text="0 块", bg=BG, fg=MUTED,
+                                  font=(self.ui, 9))
+        self.lbl_count.pack(side="right")
+
+        wrap = tk.Frame(mid, bg=BG)
+        wrap.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+        self.canvas = tk.Canvas(wrap, bg=PANEL, bd=0, highlightthickness=0)
+        sb = tk.Scrollbar(wrap, command=self.canvas.yview, width=12,
+                          bg=PANEL, troughcolor=BG, bd=0)
+        self.canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = tk.Frame(self.canvas, bg=PANEL)
+        self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>",
+                        lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+
+        self.selected = None
+        root.bind("<Control-Return>", lambda e: self.run())
+        self.refresh()
+
+    # ---------- 数据 ----------
+    def add(self, kind, params, opens):
+        b = Block(kind, params)
+        if self.blocks:
+            b.depth = self.blocks[-1].depth
+            if self.blocks[-1].kind in CLOSERS:
+                b.depth = self.blocks[-1].depth + 1
+        self.blocks.append(b)
+        self.selected = len(self.blocks) - 1
+        self.refresh()
+
+    def selected_index(self):
+        return self.selected if self.selected is not None else len(self.blocks) - 1
+
+    def move(self, delta):
+        i = self.selected_index()
+        j = i + delta
+        if 0 <= i < len(self.blocks) and 0 <= j < len(self.blocks):
+            self.blocks[i], self.blocks[j] = self.blocks[j], self.blocks[i]
+            self.selected = j
+            self.refresh()
+
+    def indent(self, delta):
+        i = self.selected_index()
+        if 0 <= i < len(self.blocks):
+            self.blocks[i].depth = max(0, self.blocks[i].depth + delta)
+            self.refresh()
+
+    def delete(self):
+        i = self.selected_index()
+        if 0 <= i < len(self.blocks):
+            self.blocks.pop(i)
+            self.selected = min(i, len(self.blocks) - 1) if self.blocks else None
+            self.refresh()
+
+    def clear(self):
+        if self.blocks and not messagebox.askyesno("Jolt Blocks", "清空当前脚本？"):
+            return
+        self.blocks = []
+        self.selected = None
+        self.refresh()
+
+    # ---------- 渲染 ----------
+    def refresh(self):
+        for w in self.inner.winfo_children():
+            w.destroy()
+        for idx, b in enumerate(self.blocks):
+            row = tk.Frame(self.inner, bg=PANEL)
+            row.pack(fill="x", pady=1, padx=(6 + b.depth * 22, 6))
+            sel = (idx == self.selected)
+            card = tk.Frame(row, bg=SEL if sel else CARD)
+            card.pack(fill="x")
+            left_bar = tk.Frame(card, bg=ACCENT if sel else LINE, width=3)
+            left_bar.pack(side="left", fill="y")
+            tk.Label(card, text=b.code(), bg=SEL if sel else CARD, fg=FG,
+                     font=(self.mono, 10), anchor="w", justify="left",
+                     padx=8, pady=5).pack(side="left", fill="x", expand=True)
+            row.bind("<Button-1>", lambda e, i=idx: self.pick(i))
+            for ch in card.winfo_children():
+                ch.bind("<Button-1>", lambda e, i=idx: self.pick(i))
+            card.bind("<Button-1>", lambda e, i=idx: self.pick(i))
+        self.lbl_count.config(text=f"{len(self.blocks)} 块")
+        self.sync_code()
+
+    def pick(self, i):
+        self.selected = i
+        self.refresh()
+
+    # ---------- 代码 ----------
+    def build_code(self):
+        lines = ["// 由 Jolt Blocks 生成", ""]
+        depth = 0
+        for b in self.blocks:
+            while depth > b.depth:
+                depth -= 1
+                lines.append("    " * depth + "}")
+            if b.kind == "else":
+                # 上一步的 while 已经关掉了 if 主体，这里只开 else
+                lines.append("    " * b.depth + "else {")
+                depth = b.depth + 1
+                continue
+            lines.append("    " * b.depth + b.code())
+            if b.kind in CLOSERS:
+                depth = b.depth + 1
+        while depth > 0:
+            depth -= 1
+            lines.append("    " * depth + "}")
+        return "\n".join(lines) + "\n"
+
+    def sync_code(self):
+        src = self.build_code()
+        self.code.delete("1.0", "end")
+        self.code.insert("1.0", src)
+        self.highlight()
+
+    def highlight(self):
+        import re
+        src = self.code.get("1.0", "end-1c")
+        for tag in ("kw", "verb", "str", "cmt"):
+            self.code.tag_remove(tag, "1.0", "end")
+        for m in re.finditer(r"//[^\n]*", src):
+            self.code.tag_add("cmt", f"1.0+{m.start()}c", f"1.0+{m.end()}c")
+        for m in re.finditer(r'"[^"\n]*"', src):
+            self.code.tag_add("str", f"1.0+{m.start()}c", f"1.0+{m.end()}c")
+        for m in re.finditer(r"\b(if|else|for|in|where|break|continue)\b", src):
+            self.code.tag_add("kw", f"1.0+{m.start()}c", f"1.0+{m.end()}c")
+        for m in re.finditer(r"\b(sc|look|put|shoot|vec|gen|paint|open|mount)\b", src):
+            self.code.tag_add("verb", f"1.0+{m.start()}c", f"1.0+{m.end()}c")
+
+    # ---------- 运行 ----------
+    def out_write(self, text, tag=None):
+        self.out.config(state="normal")
+        self.out.insert("end", text, tag or "")
+        self.out.see("end")
+        self.out.config(state="disabled")
+
+    def run(self):
+        src = self.build_code()
+        if len(self.blocks) == 0:
+            self.lbl.config(text="还没有积木")
+            return
+        tmp = os.path.join(tempfile.gettempdir(), "jolt_blocks_run.jol")
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(src)
+        self.out.config(state="normal")
+        self.out.delete("1.0", "end")
+        self.out.config(state="disabled")
+        self.lbl.config(text="运行中…")
+        self.root.update_idletasks()
+
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        try:
+            p = subprocess.run([sys.executable, self.jolt_path, tmp],
+                               capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", env=env, timeout=300)
+        except subprocess.TimeoutExpired:
+            self.out_write("超时（300 秒）\n", "err")
+            self.lbl.config(text="超时")
+            return
+        if p.stdout:
+            self.out_write(p.stdout)
+        if p.stderr:
+            self.out_write(p.stderr, "err")
+        self.lbl.config(text=("完成" if p.returncode == 0 else f"失败（退出码 {p.returncode}）")
+                        + "  Ctrl+Enter 再跑")
+
+    def save(self):
+        p = filedialog.asksaveasfilename(
+            title="保存脚本", defaultextension=".jol",
+            filetypes=[("Jolt", "*.jol")], initialfile="积木脚本.jol")
+        if not p:
+            return
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(self.build_code())
+        self.lbl.config(text="已保存 " + os.path.basename(p))
+
+
+def main(argv):
+    here = os.path.dirname(os.path.abspath(__file__))
+    jolt_path = os.path.join(here, "jolt.py")
+    if not os.path.isfile(jolt_path):
+        jolt_path = os.path.join(os.path.dirname(here), "jolt.py")
+    root = tk.Tk()
+    App(root, jolt_path)
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
