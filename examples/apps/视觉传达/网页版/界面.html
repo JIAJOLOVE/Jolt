@@ -1,250 +1,3417 @@
-<!doctype html>
-<html lang="zh-CN">
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="green" class="splashing">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jolt 视觉传达工作台</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>多模态图文创意生成系统 v2.5</title>
+<meta name="author" content="李天旺">
+<meta name="developer" content="李天旺">
 <style>
-:root{
-  --bg:#141519; --panel:#1b1d22; --card:#22252b; --line:#2e323a;
-  --fg:#e6e8ec; --muted:#8a9099; --accent:#4db6ac; --warn:#d9a441; --err:#e0776f;
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);
-  font-family:system-ui,'Microsoft YaHei',sans-serif;display:flex;height:100vh;overflow:hidden}
+  :root{
+    --bg:#07120E; --bg-soft:#0B1B16; --card:#0C1D18; --line:#1D3A31; --line-soft:#132620;
+    --ink:#E9F5EF; --ink-2:#B7D2C6; --muted:#7C9B8E; --accent:#33DE9C; --accent-dim:#1E7F5C;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:
+      radial-gradient(900px 520px at 88% -8%, #123a2d 0%, rgba(7,18,14,0) 62%),
+      radial-gradient(760px 520px at 4% 108%, #0e2f26 0%, rgba(7,18,14,0) 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;
+    font-size:14px;line-height:1.65;min-height:100vh;
+  }
+  header{
+    display:flex;align-items:center;gap:14px;padding:12px 30px;
+    background:rgba(5,13,10,.82);border-bottom:1px solid var(--line);
+    position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);
+  }
+  .logo{width:42px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;
+    border-radius:50%;background:#0d2119;border:1px solid #1e4a3b}
+  .logo img{width:34px;height:34px;object-fit:contain}
+  .tblock{display:flex;flex-direction:column;justify-content:center;gap:3px;line-height:1.32}
+  .tblock h1{margin:0;font-size:16.5px;letter-spacing:.5px;font-weight:700;line-height:1.36;
+    display:flex;align-items:baseline;gap:8px}
+  .tblock h1 .ver{font-size:11px;font-weight:600;letter-spacing:.6px;color:var(--muted);
+    border:1px solid var(--line-soft);border-radius:5px;padding:1px 5px;line-height:1.5}
+  .tblock span.sub{font-size:11.5px;color:var(--muted);letter-spacing:.3px}
+  .tblock span.dev{font-size:11.5px;color:var(--accent);letter-spacing:.6px;font-weight:600}
+  footer .dev{color:#6c9686;letter-spacing:.5px}
+  .spacer{flex:1}
+  .tabs{display:flex;gap:6px;padding:4px;border:1px solid var(--line-soft);border-radius:12px;background:#08150F}
+  .tab{padding:7px 18px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13px;user-select:none;
+    transition:.16s}
+  .tab.active{background:#103024;color:var(--accent);box-shadow:inset 0 0 0 1px #1e5c47}
+  .badge{font-size:11.5px;padding:5px 12px;border-radius:20px;background:#0d2119;color:var(--muted);
+    border:1px solid var(--line-soft);cursor:pointer;white-space:nowrap}
+  .badge.on{color:var(--accent);border-color:#1f5a45;background:#0f2a20}
 
-/* 左侧导航 */
-nav{width:196px;flex:none;background:var(--panel);border-right:1px solid var(--line);
-  padding:16px 10px;overflow-y:auto}
-.brand{font-size:15px;font-weight:700;padding:0 8px 4px;letter-spacing:.3px}
-.brand span{color:var(--accent)}
-.ver{font-size:11px;color:var(--muted);padding:0 8px 16px}
-.navitem{display:block;width:100%;text-align:left;background:none;border:0;color:var(--fg);
-  padding:9px 12px;border-radius:9px;font-size:13px;cursor:pointer;margin-bottom:2px;
-  font-family:inherit}
-.navitem:hover{background:#262a31}
-.navitem.on{background:var(--accent);color:#101315;font-weight:600}
-.hint{font-size:11px;color:var(--muted);line-height:1.7;padding:14px 8px;
-  border-top:1px solid var(--line);margin-top:12px}
-.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
-.ok{background:var(--accent)} .no{background:var(--muted)}
+  main{display:grid;grid-template-columns:360px 1fr;gap:18px;padding:20px 30px 46px;align-items:stretch;min-height:calc(100vh - 132px)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;
+    box-shadow:0 14px 40px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.03)}
+  .card h2{font-size:13.5px;margin:0 0 16px;font-weight:700;display:flex;align-items:center;gap:9px;
+    color:var(--ink);letter-spacing:.4px}
+  .card h2::before{content:"";width:3px;height:14px;border-radius:2px;background:var(--accent);
+    box-shadow:0 0 10px rgba(51,222,156,.6)}
+  label{display:block;font-size:11.5px;color:var(--muted);margin:12px 0 6px;letter-spacing:.3px}
+  label:first-of-type{margin-top:0}
+  input[type=text],input[type=password],select,textarea{
+    width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+    background:#081712;color:var(--ink);font-size:13px;font-family:inherit;outline:none;
+    transition:.16s;
+  }
+  input:focus,select:focus,textarea:focus{border-color:var(--accent-dim);box-shadow:0 0 0 3px rgba(51,222,156,.08)}
+  select{appearance:none;background-image:linear-gradient(45deg,transparent 49%,var(--muted) 50%),linear-gradient(-45deg,transparent 49%,var(--muted) 50%);background-size:6px 6px;background-position:calc(100% - 16px) 18px,calc(100% - 10px) 18px;background-repeat:no-repeat;padding-right:34px}
+  textarea{resize:vertical;min-height:86px;line-height:1.6}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{border:none;border-radius:10px;padding:11px 16px;font-size:13px;font-family:inherit;font-weight:700;
+    cursor:pointer;transition:.16s;letter-spacing:.4px}
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{background:linear-gradient(135deg,#3BEBAB,#22B87F);color:#04140E;
+    box-shadow:0 8px 24px rgba(51,222,156,.22)}
+  .btn-ghost{background:#0b201a;border:1px solid var(--line);color:var(--ink-2)}
+  .btn-ghost:hover{border-color:var(--accent-dim);color:var(--accent)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+  .full{width:100%;margin-top:18px}
+  .hint{font-size:11.5px;color:#5C8375;margin-top:8px;line-height:1.6}
+  .status{font-size:12px;padding:10px 13px;border-radius:10px;margin-top:12px;display:none}
+  .status.ok{display:block;background:#0d2c20;color:#63E7B2;border:1px solid #1d5b45}
+  .status.err{display:block;background:#2a1512;color:#F09A82;border:1px solid #5e2b22}
+  .status.load{display:block;background:#2a2312;color:#E7C573;border:1px solid #574721}
+  .empty{padding:54px 20px;text-align:center;color:#547a6b}
+  .empty .ico{width:70px;height:70px;margin:0 auto 16px;border-radius:50%;
+    border:1px dashed #26544a;display:flex;align-items:center;justify-content:center;font-size:26px}
+  .empty p{margin:0;font-size:12.5px;line-height:1.8}
+  .result-head{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+  .result-head span.theme{font-size:15px;color:var(--accent);font-weight:700}
+  .block{background:#081511;border:1px solid var(--line-soft);border-radius:12px;padding:13px 15px;margin-bottom:11px}
+  .block .k{font-size:11px;color:#5f8578;letter-spacing:1px;margin-bottom:5px}
+  .block .v{font-size:13.5px;white-space:pre-wrap;color:var(--ink-2)}
+  .block .v.big{font-size:26px;font-weight:700;color:var(--ink);letter-spacing:2px;line-height:1.35}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{font-size:12px;padding:3px 11px;border-radius:20px;background:#0f2a21;color:var(--accent);
+    border:1px solid #1c4c3c}
+  .swatches{display:flex;gap:10px;flex-wrap:wrap}
+  .swatch{width:98px}
+  .swatch i{display:block;height:44px;border-radius:10px;margin-bottom:6px;border:1px solid rgba(255,255,255,.08)}
+  .swatch span.n{font-size:11.5px;color:var(--ink-2);display:block}
+  .swatch span.h{font-size:11px;color:#5f8578;font-family:Consolas,monospace}
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:14px}
+  .shot{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#081511}
+  .shot img{width:100%;display:block}
+  .shot .bar{display:flex;justify-content:space-between;align-items:center;padding:8px 11px;font-size:11.5px;
+    color:var(--muted);border-top:1px solid var(--line-soft);gap:8px}
+  .shot .bar a{color:var(--accent);text-decoration:none;font-weight:700;white-space:nowrap}
+  .hidden{display:none !important}
+  .sec-title{font-size:12.5px;font-weight:700;color:var(--ink-2);margin:18px 0 10px;letter-spacing:.4px;
+    display:flex;align-items:center;gap:8px}
+  .sec-title::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+  .prov-list{display:flex;flex-direction:column;gap:8px}
+  .prov{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;cursor:pointer;
+    background:#081511;border:1px solid var(--line-soft);transition:.16s}
+  .prov.on{border-color:var(--accent-dim);background:#0d2a20}
+  .prov .nm{font-size:13px;font-weight:700;color:var(--ink)}
+  .prov .ds{font-size:11px;color:var(--muted);margin-top:2px}
+  .prov .tg{font-size:10.5px;padding:2px 9px;border-radius:20px;background:#123024;color:var(--accent);
+    border:1px solid #1c5040;white-space:nowrap}
+  .prov .dot{width:8px;height:8px;border-radius:50%;background:#2c5b4b;flex:none}
+  .prov.on .dot{background:var(--accent);box-shadow:0 0 10px var(--accent)}
+  #paneRight{display:flex;flex-direction:column}
+  #emptyBox{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #resultBox{flex:1}
+  #paneSetting{height:auto;width:100%;margin:0 auto}
+  .filepick{display:inline-flex;align-items:center;gap:9px;padding:9px 15px;border-radius:10px;cursor:pointer;
+    background:#0b201a;border:1px solid var(--line);color:var(--ink-2);font-size:12.5px;transition:.16s}
+  .filepick:hover{border-color:var(--accent-dim);color:var(--accent)}
+  .filepick svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8}
+  .filenm{font-size:11.5px;color:#5C8375;margin-left:9px}
+  footer{text-align:center;color:#4a6b5e;font-size:11.5px;padding:0 0 28px}
+  @media (max-width:1080px){ main{grid-template-columns:1fr} }
 
-/* 主区 */
-main{flex:1;display:flex;flex-direction:column;overflow:hidden}
-header{padding:18px 26px 12px;border-bottom:1px solid var(--line)}
-header h1{margin:0;font-size:17px}
-header p{margin:6px 0 0;font-size:12px;color:var(--muted)}
-.body{flex:1;display:flex;overflow:hidden}
-.form{width:340px;flex:none;padding:20px 22px;overflow-y:auto;border-right:1px solid var(--line)}
-.field{margin-bottom:14px}
-label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
-input,textarea,select{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);
-  border-radius:8px;padding:9px 11px;font-size:13px;font-family:inherit;outline:none}
-input:focus,textarea:focus,select:focus{border-color:var(--accent)}
-textarea{resize:vertical;min-height:74px;line-height:1.6}
-.run{width:100%;margin-top:6px;background:var(--accent);color:#101315;border:0;border-radius:9px;
-  padding:11px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit}
-.run:disabled{opacity:.5;cursor:default}
-.out{flex:1;display:flex;flex-direction:column;overflow:hidden}
-.log{height:190px;flex:none;margin:0;padding:14px 20px;overflow-y:auto;background:#101115;
-  border-bottom:1px solid var(--line);font:12px/1.65 'Cascadia Mono',Consolas,monospace;
-  white-space:pre-wrap;color:#c8ccd2}
-.gallery{flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-wrap:wrap;
-  align-content:flex-start;gap:14px}
-.thumb{width:210px;background:var(--card);border:1px solid var(--line);border-radius:10px;
-  overflow:hidden;text-decoration:none;color:inherit;display:block}
-.thumb img{width:100%;height:132px;object-fit:cover;display:block;background:#0c0d0f}
-.thumb .n{font-size:11px;padding:7px 9px;color:var(--muted);white-space:nowrap;
-  overflow:hidden;text-overflow:ellipsis}
-.empty{color:var(--muted);font-size:13px;padding:8px}
-.status{font-size:12px;color:var(--muted);padding:6px 20px 0}
-.err{color:var(--err)} .warn{color:var(--warn)} .good{color:var(--accent)}
+  /* ================= 界面配色主题 ================= */
+  html[data-theme="green"]{
+    --bg:#07120E; --card:#0C1D18; --line:#1D3A31; --line-soft:#132620;
+    --ink:#E9F5EF; --ink-2:#B7D2C6; --muted:#7C9B8E;
+    --accent:#33DE9C; --accent-dim:#1E7F5C; --accent-rgb:51,222,156;
+    --glow-a:#123a2d; --glow-b:#0e2f26; --header-bg:rgba(5,13,10,.82);
+    --logo-bg:#0d2119; --logo-line:#1e4a3b;
+    --tabs-bg:#08150F; --tab-on-bg:#103024; --tab-on-line:#1e5c47;
+    --field-bg:#081712; --ghost-bg:#0b201a; --block-bg:#081511;
+    --btn-1:#3BEBAB; --btn-2:#22B87F; --btn-ink:#04140E;
+    --chip-bg:#0f2a21; --chip-line:#1c4c3c;
+    --prov-on-bg:#0d2a20; --tag-bg:#123024; --tag-line:#1c5040; --dot-off:#2c5b4b;
+    --hint:#5C8375; --hint-2:#5f8578; --footer:#4a6b5e; --ico-line:#26544a; --empty-ink:#547a6b;
+    --shadow:rgba(0,0,0,.32); --hair:rgba(255,255,255,.08);
+    --ok-bg:#0d2c20; --ok-ink:#63E7B2; --ok-line:#1d5b45;
+    --err-bg:#2a1512; --err-ink:#F09A82; --err-line:#5e2b22;
+    --load-bg:#2a2312; --load-ink:#E7C573; --load-line:#574721;
+  }
+  html[data-theme="blue"]{
+    --bg:#061019; --card:#0A1A26; --line:#1B3345; --line-soft:#122838;
+    --ink:#E7F3FA; --ink-2:#B4CFDE; --muted:#7898AA;
+    --accent:#45D2F7; --accent-dim:#1B7FA6; --accent-rgb:69,210,247;
+    --glow-a:#10334a; --glow-b:#0b2740; --header-bg:rgba(4,13,21,.82);
+    --logo-bg:#0b1d2b; --logo-line:#1c3d55;
+    --tabs-bg:#071823; --tab-on-bg:#113450; --tab-on-line:#1e5a7d;
+    --field-bg:#08161F; --ghost-bg:#0b2230; --block-bg:#08161e;
+    --btn-1:#5CD9FF; --btn-2:#1F9FD0; --btn-ink:#03151F;
+    --chip-bg:#10303f; --chip-line:#1c4f66;
+    --prov-on-bg:#0d2b3b; --tag-bg:#123444; --tag-line:#1c566d; --dot-off:#2a5570;
+    --hint:#587d92; --hint-2:#5b8095; --footer:#4a6b7d; --ico-line:#21465c; --empty-ink:#527a8d;
+    --shadow:rgba(0,0,0,.34); --hair:rgba(255,255,255,.08);
+    --ok-bg:#0b2a33; --ok-ink:#63DCEF; --ok-line:#1a5464;
+    --err-bg:#2a1512; --err-ink:#F09A82; --err-line:#5e2b22;
+    --load-bg:#2a2312; --load-ink:#E7C573; --load-line:#574721;
+  }
+  html[data-theme="amber"]{
+    --bg:#120E08; --card:#1A140D; --line:#3A2C1B; --line-soft:#2A2013;
+    --ink:#F6EEE1; --ink-2:#D6C3A5; --muted:#9C8664;
+    --accent:#F0B429; --accent-dim:#9A6A18; --accent-rgb:240,180,41;
+    --glow-a:#3a2a10; --glow-b:#2a1f0c; --header-bg:rgba(14,11,6,.82);
+    --logo-bg:#1a1409; --logo-line:#4a3718;
+    --tabs-bg:#17110A; --tab-on-bg:#3a2a12; --tab-on-line:#6b4e20;
+    --field-bg:#1b1409; --ghost-bg:#1e1610; --block-bg:#17110a;
+    --btn-1:#FFD166; --btn-2:#E39A22; --btn-ink:#21150A;
+    --chip-bg:#2c2113; --chip-line:#4d3a1b;
+    --prov-on-bg:#2a1f12; --tag-bg:#33260f; --tag-line:#5a411c; --dot-off:#5a4526;
+    --hint:#8f7a56; --hint-2:#8d7854; --footer:#7a6749; --ico-line:#4a3820; --empty-ink:#8a7550;
+    --shadow:rgba(0,0,0,.38); --hair:rgba(255,255,255,.08);
+    --ok-bg:#1d2a12; --ok-ink:#B6D96B; --ok-line:#4b5c22;
+    --err-bg:#2a1512; --err-ink:#F09A82; --err-line:#5e2b22;
+    --load-bg:#2a2312; --load-ink:#EBCB7C; --load-line:#574721;
+  }
+  html[data-theme="violet"]{
+    --bg:#0C0713; --card:#150E1F; --line:#33204A; --line-soft:#241534;
+    --ink:#F0E9F8; --ink-2:#CBB8E0; --muted:#9683AC;
+    --accent:#BE99FF; --accent-dim:#6E3FB8; --accent-rgb:190,153,255;
+    --glow-a:#2a1140; --glow-b:#1d0d2e; --header-bg:rgba(10,6,16,.82);
+    --logo-bg:#160f21; --logo-line:#3d2358;
+    --tabs-bg:#0f0917; --tab-on-bg:#2a1740; --tab-on-line:#5b3a86;
+    --field-bg:#120c1b; --ghost-bg:#1a1126; --block-bg:#110b19;
+    --btn-1:#D3AEFF; --btn-2:#9B5CF0; --btn-ink:#160A22;
+    --chip-bg:#241439; --chip-line:#432a62;
+    --prov-on-bg:#221436; --tag-bg:#291740; --tag-line:#503372; --dot-off:#4a3260;
+    --hint:#8a739c; --hint-2:#8b749d; --footer:#6f5a80; --ico-line:#472e63; --empty-ink:#7d6690;
+    --shadow:rgba(0,0,0,.36); --hair:rgba(255,255,255,.08);
+    --ok-bg:#1b1230; --ok-ink:#C6A9F5; --ok-line:#42275f;
+    --err-bg:#2a1512; --err-ink:#F09A82; --err-line:#5e2b22;
+    --load-bg:#2a2312; --load-ink:#E7C573; --load-line:#574721;
+  }
+  html[data-theme="light"]{
+    --bg:#F4F6F5; --card:#FFFFFF; --line:#DCE4E0; --line-soft:#EAEFEC;
+    --ink:#16211C; --ink-2:#3F5A50; --muted:#6B8479;
+    --accent:#0E9F6E; --accent-dim:#0B7A54; --accent-rgb:14,159,110;
+    --glow-a:#DFF0E8; --glow-b:#EAF4EE; --header-bg:rgba(255,255,255,.88);
+    --logo-bg:#F0F6F2; --logo-line:#D7E6DE;
+    --tabs-bg:#EDF2EF; --tab-on-bg:#E4F2EA; --tab-on-line:#BFE0D0;
+    --field-bg:#FBFDFC; --ghost-bg:#F2F7F4; --block-bg:#F7FAF8;
+    --btn-1:#2BC48A; --btn-2:#12945F; --btn-ink:#FFFFFF;
+    --chip-bg:#E7F5EE; --chip-line:#C9E6D8;
+    --prov-on-bg:#E8F6EF; --tag-bg:#E4F3EB; --tag-line:#C3E3D2; --dot-off:#BBD0C6;
+    --hint:#7A9288; --hint-2:#7A9288; --footer:#8AA096; --ico-line:#C9DCD3; --empty-ink:#8AA096;
+    --shadow:rgba(16,40,30,.09); --hair:rgba(0,0,0,.09);
+    --ok-bg:#E7F7EF; --ok-ink:#0A7A50; --ok-line:#B6E3CC;
+    --err-bg:#FDECEA; --err-ink:#B3261E; --err-line:#F3C4C0;
+    --load-bg:#FFF6E0; --load-ink:#8A6100; --load-line:#EFDCB0;
+  }
+
+  /* 原有写死的色值统一跟随主题变量 */
+  body{background:
+      radial-gradient(900px 520px at 88% -8%, var(--glow-a) 0%, rgba(0,0,0,0) 62%),
+      radial-gradient(760px 520px at 4% 108%, var(--glow-b) 0%, rgba(0,0,0,0) 60%),
+      var(--bg);}
+  header{background:var(--header-bg)}
+  .logo{background:var(--logo-bg);border-color:var(--logo-line)}
+  .tabs{background:var(--tabs-bg)}
+  .tab.active{background:var(--tab-on-bg);box-shadow:inset 0 0 0 1px var(--tab-on-line)}
+  .badge{background:var(--logo-bg)}
+  .badge.on{border-color:var(--tab-on-line);background:var(--prov-on-bg)}
+  .card{box-shadow:0 14px 40px var(--shadow),inset 0 1px 0 rgba(255,255,255,.03)}
+  .card h2::before{box-shadow:0 0 10px rgba(var(--accent-rgb),.6)}
+  input[type=text],input[type=password],select,textarea{background:var(--field-bg)}
+  input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px rgba(var(--accent-rgb),.09)}
+  .btn-primary{background:linear-gradient(135deg,var(--btn-1),var(--btn-2));color:var(--btn-ink);
+    box-shadow:0 8px 24px rgba(var(--accent-rgb),.22)}
+  .btn-ghost{background:var(--ghost-bg)}
+  .hint,.filenm{color:var(--hint)}
+  .status.ok{background:var(--ok-bg);color:var(--ok-ink);border-color:var(--ok-line)}
+  .status.err{background:var(--err-bg);color:var(--err-ink);border-color:var(--err-line)}
+  .status.load{background:var(--load-bg);color:var(--load-ink);border-color:var(--load-line)}
+  .empty{color:var(--empty-ink)}
+  .empty .ico{border-color:var(--ico-line);color:var(--accent)}
+  .block,.shot,.prov{background:var(--block-bg)}
+  .block .k,.swatch span.h{color:var(--hint-2)}
+  .chip{background:var(--chip-bg);border-color:var(--chip-line)}
+  .prov.on{background:var(--prov-on-bg)}
+  .prov .tg{background:var(--tag-bg);border-color:var(--tag-line)}
+  .prov .dot{background:var(--dot-off)}
+  .filepick{background:var(--ghost-bg)}
+  .swatch i{border-color:var(--hair)}
+  footer{color:var(--footer)}
+  footer .dev{color:var(--hint)}
+  html[data-theme="light"] .card{box-shadow:0 10px 30px var(--shadow),inset 0 1px 0 rgba(255,255,255,.6)}
+  html[data-theme="light"] header{box-shadow:0 1px 0 rgba(16,40,30,.04)}
+  html[data-theme="light"] .logo img{filter:invert(1) brightness(.35)}
+
+  /* 配色切换器 */
+  .themes{display:flex;align-items:center;gap:7px;padding:5px 9px;border-radius:20px;
+    border:1px solid var(--line-soft);background:var(--tabs-bg)}
+  .thm{width:17px;height:17px;border-radius:50%;cursor:pointer;display:block;
+    border:1px solid var(--hair);transition:.16s;padding:0}
+  .thm:hover{transform:scale(1.12)}
+  .thm.on{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--accent)}
+  @media (max-width:900px){ .themes{display:none} }
+
+  /* 窗口控制：全屏 / 退出 */
+  .winbtns{display:flex;align-items:center;gap:7px}
+  .wbtn{font-family:inherit;font-size:12px;line-height:1;padding:8px 15px;border-radius:9px;cursor:pointer;
+    background:var(--chip-bg);border:1px solid var(--chip-line);color:var(--muted);transition:.16s;
+    white-space:nowrap}
+  .wbtn:hover{color:var(--accent);border-color:var(--accent-dim)}
+  .wbtn.exit{color:#FFB4A8;border-color:rgba(255,120,110,.32)}
+  .wbtn.exit:hover{color:#fff;background:#C0392B;border-color:#C0392B}
+  @media (max-width:760px){ .wbtn{padding:7px 11px} }
+
+  /* ================= 新增：方案切换 / 校验 / 指标 ================= */
+  .vbar{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px}
+  .vchip{font-size:12px;padding:5px 13px;border-radius:20px;cursor:pointer;user-select:none;
+    background:var(--chip-bg);border:1px solid var(--chip-line);color:var(--muted);transition:.16s}
+  .vchip:hover{color:var(--accent)}
+  .vchip.on{background:var(--prov-on-bg);border-color:var(--accent-dim);color:var(--accent);font-weight:700}
+  .vchip em{font-style:normal;font-size:10.5px;color:var(--hint);margin-left:5px}
+  .switch{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-top:10px;
+    cursor:pointer;user-select:none}
+  .switch input{width:15px;height:15px;accent-color:var(--accent);cursor:pointer;margin:0}
+  .shot .bar .ms{font-family:Consolas,monospace;color:var(--hint-2)}
+  .sc{font-size:10.5px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);white-space:nowrap}
+  .sc.good{color:var(--ok-ink);border-color:var(--ok-line);background:var(--ok-bg)}
+  .sc.mid{color:var(--load-ink);border-color:var(--load-line);background:var(--load-bg)}
+  .sc.bad{color:var(--err-ink);border-color:var(--err-line);background:var(--err-bg)}
+  .tag2{font-size:10.5px;color:var(--accent);border:1px dashed var(--accent-dim);border-radius:20px;padding:1px 7px}
+  .dpibtn{font-size:11.5px;color:var(--accent);background:none;border:none;cursor:pointer;
+    font-family:inherit;font-weight:700;padding:0}
+  .dpibtn:hover{text-decoration:underline}
+  .mtable{width:100%;border-collapse:collapse;font-size:12.5px}
+  .mtable th,.mtable td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+  .mtable th{font-size:11.5px;color:var(--hint-2);font-weight:700;letter-spacing:.4px}
+  .mtable td.num{font-family:Consolas,monospace;color:var(--accent);white-space:nowrap}
+  .mtable td.ok{color:var(--ok-ink)}
+  .mtable td.warn{color:var(--load-ink)}
+  code.path{background:var(--block-bg);border:1px solid var(--line-soft);border-radius:8px;
+    padding:2px 7px;font-family:Consolas,monospace;font-size:12px;color:var(--accent)}
+
+  /* ================= 启动欢迎界面（Splash） ================= */
+  html.splashing,html.splashing body{overflow:hidden}
+  #splash{
+    position:fixed;inset:0;z-index:9999;overflow:hidden;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:
+      radial-gradient(760px 560px at 50% 40%, rgba(var(--accent-rgb),.10) 0%, rgba(0,0,0,0) 68%),
+      radial-gradient(900px 620px at 84% 4%, var(--glow-a) 0%, rgba(0,0,0,0) 62%),
+      radial-gradient(760px 540px at 4% 98%, var(--glow-b) 0%, rgba(0,0,0,0) 60%),
+      var(--bg);
+    color:var(--ink);font-family:inherit;
+    transition:opacity .62s ease, transform .62s ease, filter .62s ease;
+  }
+  #splash.out{opacity:0;transform:scale(1.04);filter:blur(7px);pointer-events:none}
+
+  .sp-grid{position:absolute;inset:-20%;opacity:0;
+    background-image:
+      linear-gradient(rgba(var(--accent-rgb),.075) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(var(--accent-rgb),.075) 1px,transparent 1px);
+    background-size:52px 52px;
+    -webkit-mask-image:radial-gradient(circle at 50% 46%,#000 0%,rgba(0,0,0,.35) 46%,transparent 74%);
+    mask-image:radial-gradient(circle at 50% 46%,#000 0%,rgba(0,0,0,.35) 46%,transparent 74%);
+    animation:spGridIn 1.5s ease both, spGridDrift 20s linear 1.5s infinite}
+  @keyframes spGridIn{from{opacity:0;transform:scale(1.14)}to{opacity:1;transform:scale(1)}}
+  @keyframes spGridDrift{from{background-position:0 0,0 0}to{background-position:52px 52px,52px 52px}}
+
+  .sp-orb{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;animation:spFloat 13s ease-in-out infinite}
+  .sp-orb-a{width:440px;height:440px;left:-140px;top:-90px;
+    background:radial-gradient(circle,rgba(var(--accent-rgb),.34),transparent 70%)}
+  .sp-orb-b{width:540px;height:540px;right:-170px;bottom:-180px;animation-delay:-6s;
+    background:radial-gradient(circle,rgba(var(--accent-rgb),.20),transparent 70%)}
+  @keyframes spFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(30px,-24px,0)}}
+
+  .sp-scan{position:absolute;left:0;right:0;top:0;height:190px;pointer-events:none;
+    background:linear-gradient(180deg,transparent,rgba(var(--accent-rgb),.10),transparent);
+    animation:spScan 5.2s cubic-bezier(.45,0,.55,1) 1.1s infinite}
+  @keyframes spScan{0%{transform:translateY(-210px);opacity:0}16%{opacity:1}80%{opacity:1}100%{transform:translateY(108vh);opacity:0}}
+
+  .sp-particles{position:absolute;inset:0;pointer-events:none}
+  .sp-dot{position:absolute;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 8px rgba(var(--accent-rgb),.85);opacity:0;animation-name:spDot;
+    animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+  @keyframes spDot{0%{opacity:0;transform:translateY(0) scale(.5)}
+    22%{opacity:.8}100%{opacity:0;transform:translateY(-150px) scale(1.15)}}
+
+  .sp-stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;
+    text-align:center;padding:0 24px}
+  .sp-logo{position:relative;width:136px;height:136px;display:flex;align-items:center;justify-content:center;
+    margin-bottom:24px;opacity:0;animation:spLogoIn .95s cubic-bezier(.2,.85,.2,1) .1s both}
+  .sp-logo img{width:84px;height:84px;object-fit:contain;position:relative;z-index:2;
+    filter:drop-shadow(0 0 16px rgba(var(--accent-rgb),.5));
+    animation:spBreath 3.6s ease-in-out 1.1s infinite}
+  html[data-theme="light"] .sp-logo img{filter:invert(1) brightness(.35) drop-shadow(0 0 14px rgba(var(--accent-rgb),.45))}
+  .sp-halo{position:absolute;inset:-8px;border-radius:50%;
+    background:radial-gradient(circle,rgba(var(--accent-rgb),.24),transparent 68%);
+    animation:spHalo 2.9s ease-in-out infinite}
+  .sp-ring{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(var(--accent-rgb),.42);
+    border-top-color:transparent;border-left-color:transparent;animation:spSpin 2.7s linear infinite}
+  .sp-ring.r2{inset:15px;border-color:rgba(var(--accent-rgb),.26);
+    border-bottom-color:transparent;border-right-color:transparent;animation:spSpinRev 3.9s linear infinite}
+  .sp-ring.r2::after{content:"";position:absolute;top:-2.5px;left:50%;width:5px;height:5px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 12px var(--accent)}
+  @keyframes spLogoIn{0%{opacity:0;transform:scale(.72)}70%{opacity:1;transform:scale(1.04)}100%{opacity:1;transform:scale(1)}}
+  @keyframes spBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.055)}}
+  @keyframes spHalo{0%,100%{opacity:.55;transform:scale(.98)}50%{opacity:1;transform:scale(1.06)}}
+  @keyframes spSpin{to{transform:rotate(360deg)}}
+  @keyframes spSpinRev{to{transform:rotate(-360deg)}}
+
+  .sp-title{margin:0;font-size:31px;font-weight:800;letter-spacing:3px;line-height:1.4;color:var(--ink);
+    text-shadow:0 0 26px rgba(var(--accent-rgb),.28)}
+  .sp-title span{display:inline-block;opacity:0;transform:translateY(16px);
+    animation:spChar .6s cubic-bezier(.2,.85,.2,1) both}
+  @keyframes spChar{to{opacity:1;transform:none}}
+
+  .sp-ver{margin-top:13px;font-size:11.5px;font-weight:700;letter-spacing:1.4px;color:var(--accent);
+    border:1px solid rgba(var(--accent-rgb),.34);background:rgba(var(--accent-rgb),.08);
+    border-radius:20px;padding:2px 12px;opacity:0;animation:spFade .7s ease .95s both}
+  .sp-orgs{margin-top:16px;display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--ink-2);
+    letter-spacing:.6px;opacity:0;animation:spFade .7s ease 1.12s both}
+  .sp-orgs i{font-style:normal;color:var(--accent);opacity:.75}
+  .sp-sub{margin-top:8px;font-size:11.5px;color:var(--muted);letter-spacing:1.6px;
+    opacity:0;animation:spFade .7s ease 1.28s both}
+  @keyframes spFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .sp-bar{position:relative;width:min(368px,72vw);height:3px;margin-top:34px;border-radius:3px;
+    background:rgba(var(--accent-rgb),.14);overflow:hidden;opacity:0;animation:spFade .6s ease 1.42s both}
+  .sp-bar i{position:absolute;inset:0 auto 0 0;width:0;border-radius:3px;
+    background:linear-gradient(90deg,var(--accent-dim),var(--accent));
+    box-shadow:0 0 14px rgba(var(--accent-rgb),.8);transition:width .42s cubic-bezier(.4,0,.2,1)}
+  .sp-meta{width:min(368px,72vw);display:flex;justify-content:space-between;gap:12px;margin-top:10px;
+    font-size:11px;color:var(--muted);letter-spacing:.6px;opacity:0;animation:spFade .6s ease 1.52s both}
+  .sp-meta b{font-family:Consolas,monospace;color:var(--accent);font-weight:700}
+  .sp-skip{margin-top:28px;font-size:10.5px;color:var(--muted);letter-spacing:1.2px;cursor:pointer;
+    opacity:0;animation:spFade .8s ease 2.1s both,spBlink 2.6s ease-in-out 2.9s infinite}
+  @keyframes spBlink{0%,100%{opacity:.5}50%{opacity:.95}}
+  .sp-foot{position:absolute;left:0;right:0;bottom:24px;z-index:2;text-align:center;
+    font-size:11px;color:var(--footer);letter-spacing:.8px;opacity:0;animation:spFade .8s ease 1.7s both}
+
+  body.app-in > header,body.app-in > main,body.app-in > footer{animation:spAppIn .65s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes spAppIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+  @media (max-width:640px){
+    .sp-title{font-size:22px;letter-spacing:1.6px}
+    .sp-orgs{flex-direction:column;gap:2px;font-size:11.5px}
+    .sp-orgs i{display:none}
+  }
+  @media (prefers-reduced-motion: reduce){
+    #splash *,#splash{animation-duration:.01ms !important;animation-iteration-count:1 !important;
+      transition-duration:.2s !important}
+    .sp-title span{opacity:1 !important;transform:none !important}
+  }
+
+  /* ================= 创作中心 · 四大功能入口 ================= */
+  .hub-lead{margin:-8px 0 18px;font-size:12.5px;color:var(--muted);line-height:1.85;max-width:900px}
+  .hublist{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .hubcard{position:relative;text-align:left;cursor:pointer;font-family:inherit;overflow:hidden;
+    background:var(--block-bg);border:1px solid var(--line);border-radius:16px;padding:18px;
+    color:var(--ink);transition:.18s;display:flex;flex-direction:column;gap:11px;min-height:196px}
+  .hubcard::after{content:"";position:absolute;right:-56px;bottom:-70px;width:180px;height:180px;border-radius:50%;
+    background:radial-gradient(circle,rgba(var(--accent-rgb),.18),transparent 68%);opacity:0;transition:.28s}
+  .hubcard:hover{border-color:var(--accent-dim);transform:translateY(-3px);box-shadow:0 16px 34px var(--shadow)}
+  .hubcard:hover::after{opacity:1}
+  .hubcard .hi{width:44px;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+    background:var(--chip-bg);border:1px solid var(--chip-line);color:var(--accent);transition:.18s}
+  .hubcard:hover .hi{background:var(--prov-on-bg);box-shadow:0 0 18px rgba(var(--accent-rgb),.22)}
+  .hubcard .hi svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.7;
+    stroke-linecap:round;stroke-linejoin:round}
+  .hubcard .ht{font-size:14.5px;font-weight:700;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+  .hubcard .ht i{font-style:normal;font-size:10px;font-weight:700;color:var(--accent);
+    border:1px solid var(--accent-dim);border-radius:20px;padding:1px 7px;letter-spacing:.4px}
+  .hubcard .hd{font-size:11.5px;color:var(--muted);line-height:1.75;flex:1}
+  .hubcard .hf{display:flex;align-items:center;justify-content:space-between;font-size:11px;
+    color:var(--accent);letter-spacing:.4px;font-weight:700}
+  @media (max-width:1180px){ .hublist{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:640px){ .hublist{grid-template-columns:1fr} }
+
+  /* ================= 模式工作台 ================= */
+  .mode-head{display:flex;align-items:center;gap:13px;flex-wrap:wrap;margin-bottom:16px;
+    padding-bottom:14px;border-bottom:1px solid var(--line-soft)}
+  .backbtn{background:var(--ghost-bg);border:1px solid var(--line);color:var(--ink-2);border-radius:9px;
+    padding:7px 14px;font-size:12px;font-family:inherit;cursor:pointer;transition:.16s;white-space:nowrap}
+  .backbtn:hover{border-color:var(--accent-dim);color:var(--accent)}
+  .mode-title{font-size:15.5px;font-weight:700;letter-spacing:.5px}
+  .mode-title em{font-style:normal;font-size:11.5px;color:var(--muted);font-weight:400;
+    margin-left:9px;letter-spacing:.2px}
+  .mode-head .mstep{margin-left:auto;font-size:11px;color:var(--hint);letter-spacing:.4px}
+  .mode-body{display:grid;grid-template-columns:360px 1fr;gap:18px;align-items:start}
+  @media (max-width:1080px){ .mode-body{grid-template-columns:1fr} }
+  .mcol{background:var(--block-bg);border:1px solid var(--line-soft);border-radius:14px;padding:18px}
+  .mcol h3{margin:0 0 15px;font-size:12.5px;font-weight:700;color:var(--ink);letter-spacing:.4px;
+    display:flex;align-items:center;gap:8px}
+  .mcol h3::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--accent);
+    box-shadow:0 0 10px rgba(var(--accent-rgb),.55)}
+  .mcol h3 span.tip{margin-left:auto;font-size:10.5px;font-weight:400;color:var(--hint)}
+  .pchips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:6px}
+  .pchip{font-size:12px;padding:5px 12px;border-radius:20px;cursor:pointer;user-select:none;
+    background:var(--chip-bg);border:1px solid var(--chip-line);color:var(--muted);transition:.16s}
+  .pchip:hover{color:var(--accent)}
+  .pchip.on{background:var(--prov-on-bg);border-color:var(--accent-dim);color:var(--accent);font-weight:700}
+  .mini{font-size:11px;color:var(--hint);margin:7px 0 0;line-height:1.7}
+  .shot .bar .u{color:var(--accent);background:none;border:none;font-family:inherit;font-size:11.5px;
+    font-weight:700;cursor:pointer;padding:0}
+  .shot .bar .u:hover{text-decoration:underline}
+  .shot .bar .u:disabled{opacity:.5;cursor:default}
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .cmp .bx{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000}
+  .cmp .bx img{width:100%;display:block;max-height:320px;object-fit:contain}
+  .cmp .bx .cp{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);
+    padding:7px 10px;border-top:1px solid var(--line-soft);background:var(--block-bg)}
+  .kv{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .kv span{font-size:11.5px;padding:4px 11px;border-radius:8px;background:var(--chip-bg);
+    border:1px solid var(--chip-line);color:var(--ink-2)}
+  .kv span b{color:var(--accent);font-family:Consolas,monospace}
+  .mtip{border:1px dashed var(--accent-dim);border-radius:12px;padding:12px 14px;font-size:11.5px;
+    color:var(--hint);line-height:1.75;margin-top:14px;background:rgba(var(--accent-rgb),.04)}
+  .mtip b{color:var(--ink-2)}
+  .shot .bar>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .shot .bar>a,.shot .bar .u,.shot .bar .sc,.shot .bar .tag2{flex:none}
+  .shot .bar .acts{display:flex;gap:11px;flex-wrap:wrap;justify-content:flex-end;row-gap:2px}
+  .mcol label{margin:14px 0 6px}
+  .mcol label:first-of-type{margin-top:0}
+
+  /* ===== Adobe 软件接管 ===== */
+  .acolors{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .acolor{display:flex;align-items:center;justify-content:flex-start;gap:5px;font-size:11px;color:var(--muted);margin:0;
+    background:var(--block-bg);border:1px solid var(--line-soft);border-radius:9px;padding:5px 6px;cursor:pointer}
+  .acolor:hover{border-color:var(--accent-dim)}
+  .acolor input[type=color]{width:20px;height:18px;border:none;background:none;padding:0;cursor:pointer;flex:none}
+  .abtns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .abtn{position:relative;text-align:left;border-radius:12px;padding:12px 13px 11px;cursor:pointer;
+    font-family:inherit;display:flex;flex-direction:column;gap:2px;transition:.16s;
+    background:var(--block-bg);border:1px solid var(--line)}
+  .abtn:hover{transform:translateY(-2px)}
+  .abtn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .abtn .ai-ic{width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:800;color:#04140E;margin-bottom:5px;letter-spacing:0}
+  .abtn.ps{border-color:#1b4a6b}
+  .abtn.ps .ai-ic{background:#31A8FF}
+  .abtn.ps:hover{border-color:#31A8FF;box-shadow:0 10px 24px rgba(49,168,255,.16)}
+  .abtn.ai{border-color:#5a3d12}
+  .abtn.ai .ai-ic{background:#FF9A00}
+  .abtn.ai:hover{border-color:#FF9A00;box-shadow:0 10px 24px rgba(255,154,0,.16)}
+  .abtn .ab-t{font-size:13px;font-weight:700;color:var(--ink)}
+  .abtn .ab-d{font-size:10.5px;color:var(--muted);line-height:1.5}
+  .abtn .ab-s{font-size:10.5px;color:var(--accent);margin-top:4px}
+  .alog{background:var(--field-bg);border:1px solid var(--line-soft);border-radius:10px;padding:11px 13px;
+    font-family:Consolas,"Courier New",monospace;font-size:11.5px;line-height:1.85;color:var(--ink-2);
+    max-height:230px;overflow:auto;white-space:pre-wrap;margin-top:0}
+  .adview{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#000;margin-bottom:12px}
+  .adview img{width:100%;display:block;max-height:520px;object-fit:contain}
+  .adrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:520px){ .abtns,.adrow{grid-template-columns:1fr} }
+
+  /* ===== 图片修图（调色滑杆 / 前后对比） ===== */
+  .sl{display:grid;grid-template-columns:44px 1fr 46px;gap:8px;align-items:center;margin:9px 0 0}
+  .sl>label{margin:0!important;font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .sl input[type=range]{width:100%;height:16px;accent-color:var(--accent);cursor:pointer;
+    background:transparent;margin:0}
+  .sl>b{font-size:11px;color:var(--accent);text-align:right;font-family:Consolas,monospace;font-weight:600}
+  .fxdir{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:8px}
+  .fxdir button{background:var(--block-bg);border:1px solid var(--line);color:var(--ink-2);border-radius:9px;
+    padding:8px 4px;font-size:11.5px;font-family:inherit;cursor:pointer;transition:.16s}
+  .fxdir button:hover{border-color:var(--accent-dim);color:var(--accent)}
+  .fxstate{font-size:11px;color:var(--hint);margin-top:7px}
+
+  /* ===== 文修图（一句话改画面 / 多候选选择） ===== */
+  .tfgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .tfitem{position:relative;padding:0;cursor:pointer;overflow:hidden;font-family:inherit;text-align:left;
+    background:#000;border:1px solid var(--line);border-radius:12px;transition:.16s}
+  .tfitem img{width:100%;height:130px;object-fit:cover;display:block}
+  .tfitem span{display:block;font-size:10.5px;color:var(--muted);padding:5px 8px;text-align:left;
+    background:var(--block-bg);border-top:1px solid var(--line-soft);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .tfitem:hover{border-color:var(--accent-dim);transform:translateY(-2px)}
+  .tfitem.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset,0 10px 24px rgba(var(--accent-rgb),.16)}
+  .tfitem.on span{color:var(--accent);font-weight:700}
+  .tfhist{background:var(--field-bg);border:1px solid var(--line-soft);border-radius:10px;
+    padding:10px 12px;font-size:11.5px;color:var(--muted);line-height:1.85;max-height:190px;overflow:auto}
+  .tfhist b{color:var(--accent);font-weight:700}
+
+  /* ===== 图片转矢量图（位图 → SVG 路径） ===== */
+  .veccmp{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .veccmp .bx{background:var(--field-bg);border:1px solid var(--line-soft);border-radius:12px;padding:10px}
+  .veccmp .bx b{display:block;font-size:11px;color:var(--accent);letter-spacing:.5px;margin-bottom:8px;font-weight:700}
+  .veccmp .bx span{display:block;font-size:10.5px;color:var(--hint);margin-top:6px;text-align:center}
+  .veccmp .bx img{max-width:100%;max-height:330px;display:block;margin:0 auto;border-radius:7px}
+  .veccmp .bx.checker{background:#fff;background-image:linear-gradient(45deg,#eceff1 25%,transparent 25%,transparent 75%,#eceff1 75%),linear-gradient(45deg,#eceff1 25%,transparent 25%,transparent 75%,#eceff1 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+  .vpal{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .vpal i{width:22px;height:22px;border-radius:6px;border:1px solid var(--line);display:block}
+  .vpal em{font-style:normal;font-size:10.5px;color:var(--hint);letter-spacing:.4px;margin-left:4px}
+  @media (max-width:760px){ .veccmp{grid-template-columns:1fr} }
+
+  /* ---------- 参考图上传（各创作入口通用，最多 3 张） ---------- */
+  .refbox{display:flex;flex-wrap:wrap;gap:7px;align-items:flex-start;margin:2px 0 4px}
+  .refadd{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    width:66px;height:66px;border:1px dashed var(--line);border-radius:11px;background:var(--block-bg);
+    color:var(--muted);font-size:10.5px;line-height:1.2;cursor:pointer;text-align:center;margin:0}
+  .refadd:hover{border-color:var(--accent);color:var(--accent)}
+  .refadd i{font-size:17px;font-style:normal;line-height:1}
+  .refthumb{position:relative;width:66px;height:66px;border-radius:11px;overflow:hidden;border:1px solid var(--line)}
+  .refthumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .refthumb b{position:absolute;top:2px;right:2px;width:17px;height:17px;border-radius:50%;
+    background:rgba(0,0,0,.62);color:#fff;font-size:11px;line-height:17px;text-align:center;
+    cursor:pointer;font-weight:400}
+  .refhint{flex:1 1 100%;font-size:11px;color:var(--dim);line-height:1.5}
+  .refout{font-size:11.5px;color:var(--muted);line-height:1.7;background:var(--block-bg);
+    border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px;margin:0 0 10px}
+  .refout .rk{color:var(--accent);font-weight:600}
+  .refout .rs{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 4px 0 8px;
+    vertical-align:-1px;border:1px solid rgba(255,255,255,.22)}
 </style>
+<link rel="stylesheet" href="/assets/skin.css">
 </head>
 <body>
 
-<nav>
-  <div class="brand">Jolt <span>视觉传达</span></div>
-  <div class="ver">工作台 · 本地运行</div>
-  <div id="nav"></div>
-  <div class="hint" id="probe">正在检测…</div>
-</nav>
+<!-- ================= 启动欢迎界面 ================= -->
+<div id="splash" role="dialog" aria-label="系统启动界面">
+  <div class="sp-grid"></div>
+  <div class="sp-orb sp-orb-a"></div>
+  <div class="sp-orb sp-orb-b"></div>
+  <div class="sp-scan"></div>
+  <div class="sp-particles" id="spDots"></div>
+
+  <div class="sp-stage">
+    <div class="sp-logo">
+      <span class="sp-halo"></span>
+      <span class="sp-ring"></span>
+      <span class="sp-ring r2"></span>
+      <img src="/assets/logo_white.png" alt="品牌标识">
+    </div>
+    <h1 class="sp-title">多模态图文创意生成系统</h1>
+    <div class="sp-ver">v2.5 · 视觉传达创意平台</div>
+    <div class="sp-orgs"><span>盐城幼儿师范高等专科学校</span><i>·</i><span>盐城市品源广告传媒有限公司</span></div>
+    <div class="sp-sub">面向视觉传达场景 · 多模型图文协同创作</div>
+    <div class="sp-bar"><i id="spBarFill"></i></div>
+    <div class="sp-meta"><span id="spStage">正在启动本地服务</span><b id="spPct">0%</b></div>
+    <div class="sp-skip" id="spSkip">点击或按任意键跳过</div>
+  </div>
+
+  <div class="sp-foot">开发者：李天旺　·　盐城幼儿师范高等专科学校人工智能学院</div>
+</div>
+<header>
+  <div class="logo"><img src="/assets/logo_white.png" alt="品牌标识"></div>
+  <div class="tblock">
+    <h1><span>多模态图文创意生成系统</span><span class="ver">v2.5</span></h1>
+    <span class="sub">盐城幼儿师范高等专科学校 · 盐城市品源广告传媒有限公司</span>
+    <span class="dev">开发者：李天旺</span>
+  </div>
+  <div class="spacer"></div>
+  <div class="tabs">
+    <div class="tab" data-tab="hub"><span>创作中心</span></div>
+    <div class="tab" data-tab="create"><span>创作台</span></div>
+    <div class="tab" data-tab="setting"><span>设置</span></div>
+  </div>
+  <div class="themes" id="themeBar" title="界面配色">
+    <span class="thm" data-theme="green" title="墨绿流光" style="background:linear-gradient(135deg,#123a2d,#33DE9C)"></span>
+    <span class="thm" data-theme="blue" title="深海蓝" style="background:linear-gradient(135deg,#10334a,#45D2F7)"></span>
+    <span class="thm" data-theme="amber" title="暖金曜石" style="background:linear-gradient(135deg,#3a2a10,#F0B429)"></span>
+    <span class="thm" data-theme="violet" title="紫夜星光" style="background:linear-gradient(135deg,#2a1140,#BE99FF)"></span>
+    <span class="thm" data-theme="light" title="素白浅色" style="background:linear-gradient(135deg,#EAF4EE,#0E9F6E)"></span>
+  </div>
+  <div class="winbtns">
+    <button class="wbtn" id="btnFull" title="全屏显示 / 还原窗口">全屏</button>
+    <button class="wbtn exit" id="btnExit" title="退出系统并关闭窗口">退出</button>
+  </div>
+</header>
 
 <main>
-  <header>
-    <h1 id="title">文生图</h1>
-    <p id="desc">输入一段描述，本地模型直接出图。</p>
-  </header>
-
-  <div class="body">
-    <div class="form" id="form"></div>
-    <div class="out">
-      <div class="status" id="status"></div>
-      <pre class="log" id="log">就绪。</pre>
-      <div class="gallery" id="gallery"><div class="empty">还没有产物。</div></div>
+  <!-- ===== 创作台 ===== -->
+  <section class="card" id="paneLeft">
+    <h2>创意简报</h2>
+    <label>项目 / 品牌名称</label>
+    <input type="text" id="brand" placeholder="例：盐城幼专人工智能学院招生宣传">
+    <label>应用场景</label>
+    <select id="scene">
+      <option>品牌主视觉海报</option>
+      <option>电商详情页 / 主图</option>
+      <option>社交媒体竖版图文</option>
+      <option>展架 / 易拉宝</option>
+      <option>校园文化宣传</option>
+      <option>包装设计</option>
+      <option>主题展览视觉</option>
+      <option>视频封面 / 开屏图</option>
+    </select>
+    <div class="row">
+      <div>
+        <label>风格倾向</label>
+        <select id="style">
+          <option>极简现代</option>
+          <option>新中式国风</option>
+          <option>国潮插画</option>
+          <option>摄影质感</option>
+          <option>手绘水彩</option>
+          <option>几何波普</option>
+          <option>科技未来感</option>
+        </select>
+      </div>
+      <div>
+        <label>画面比例</label>
+        <select id="ratio">
+          <option>3:4 竖版</option>
+          <option>9:16 长竖版</option>
+          <option>1:1 方版</option>
+          <option>4:5 社媒</option>
+          <option>16:9 横版</option>
+        </select>
+      </div>
     </div>
-  </div>
+    <label>文案语气</label>
+    <select id="tone">
+      <option>稳重专业</option>
+      <option>温柔亲和</option>
+      <option>活泼年轻</option>
+      <option>诗意文学</option>
+      <option>高级克制</option>
+    </select>
+    <label>核心信息 / 必须表达的内容</label>
+    <textarea id="brief" placeholder="例：突出人工智能+美育的交叉培养，面向高三学生家长，强调专业前景与校园文化"></textarea>
+    <label>其他要求（可选）</label>
+    <textarea id="extra" style="min-height:56px" placeholder="例：主色用品牌墨绿，忌用大红；需留出品牌标识位置"></textarea>
+
+    <div class="sec-title">参考图（多源输入）</div>
+    <div style="display:flex;align-items:center">
+      <label class="filepick" for="refInput">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h9A1.5 1.5 0 0020 18.5V16"/></svg>
+        本地图片
+      </label>
+      <input type="file" id="refInput" accept="image/*" multiple style="display:none">
+      <span class="filenm" id="refName">未选择文件（最多 3 张）</span>
+    </div>
+    <div class="chips" id="thumbs" style="margin-top:8px"></div>
+    <label>图片链接（可选，每行一个 http/https 地址）</label>
+    <textarea id="refUrls" style="min-height:56px" placeholder="https://example.com/brand-board.jpg"></textarea>
+
+    <div class="row">
+      <div>
+        <label>方案套数</label>
+        <select id="planCount">
+          <option value="1" selected>1 套</option>
+          <option value="2">2 套（并行）</option>
+          <option value="3">3 套（并行）</option>
+          <option value="4">4 套（并行）</option>
+        </select>
+      </div>
+      <div>
+        <label>品牌风格模板</label>
+        <select id="styleLib"><option value="">不使用模板</option></select>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-ghost" id="btnSaveStyle" style="flex:1">保存为品牌风格</button>
+      <button class="btn btn-ghost" id="btnDelStyle" style="flex:0 0 auto">删除</button>
+    </div>
+
+    <div class="status" id="planStatus"></div>
+    <button class="btn btn-primary full" id="btnPlan">① 生成图文创意方案</button>
+    <p class="hint">相同简报再次生成时自动命中语义哈希缓存，不再重复调用模型。</p>
+  </section>
+
+  <section class="card" id="paneRight">
+    <h2>创意结果<span class="badge" id="modelBadge" style="margin-left:auto;cursor:default">—</span></h2>
+    <div class="empty" id="emptyBox">
+      <div class="ico"><svg viewBox="0 0 48 48" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <rect x="7" y="10" width="34" height="26" rx="3.5"/>
+        <path d="M12 30l7.5-8 6 6.5 4.5-4 6 5.5"/>
+        <circle cx="17" cy="18.5" r="2.6"/></svg></div>
+      <p>填写左侧创意简报，点击「生成图文创意方案」<br>系统会同时给出文案、配色与可直接出图的提示词</p>
+    </div>
+    <div class="hidden" id="resultBox">
+      <div class="vbar" id="vbar"></div>
+      <div class="result-head"><span class="theme" id="rTheme"></span></div>
+      <div class="hint" id="rMeta" style="margin:-10px 0 12px"></div>
+      <div class="block"><div class="k">主标题</div><div class="v big" id="rTitle"></div></div>
+      <div class="row">
+        <div class="block"><div class="k">副标题</div><div class="v" id="rSub"></div></div>
+        <div class="block"><div class="k">主文案</div><div class="v" id="rCopy"></div></div>
+      </div>
+      <div class="block"><div class="k">辅助文案</div><div class="chips" id="rPoints"></div></div>
+      <div class="row">
+        <div class="block"><div class="k">版式建议</div><div class="v" id="rLayout"></div></div>
+        <div class="block"><div class="k">字体建议</div><div class="v" id="rFont"></div></div>
+      </div>
+      <div class="block"><div class="k">配色方案</div><div class="swatches" id="rColors"></div></div>
+
+      <div class="sec-title">图像提示词（可微调后出图）</div>
+      <textarea id="imgPrompt" style="min-height:110px" placeholder="生成方案后自动填充"></textarea>
+      <div class="row" style="margin-top:10px">
+        <div>
+          <label>出图尺寸</label>
+          <select id="imgSize">
+            <option value="768x1344">竖版 768×1344</option>
+            <option value="1024x1024" selected>方版 1024×1024</option>
+            <option value="864x1152">直立 864×1152</option>
+            <option value="1344x768">横幅 1344×768</option>
+          </select>
+          <p class="hint" style="margin-top:6px">豆包 Seedream 5.5 与智谱 CogView-3-Flash 均支持以上尺寸</p>
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary full" id="btnImage" style="margin-top:0">② 生成画面</button>
+        </div>
+      </div>
+      <label class="switch"><input type="checkbox" id="verifyOn" checked>
+        出图后自动校验图文一致性（低于 85 分自动按建议重生成一次）</label>
+      <div class="status" id="imgStatus"></div>
+
+      <div class="sec-title">交互式优化</div>
+      <textarea id="refine" style="min-height:56px" placeholder="例：主标题再年轻一点，配色压暗，留白多一点"></textarea>
+      <button class="btn btn-ghost" id="btnRefine" style="width:100%;margin-top:10px">基于当前方案继续优化</button>
+      <div class="status" id="refineStatus"></div>
+
+      <div class="hidden" id="galleryWrap">
+        <div class="sec-title">已生成作品</div>
+        <div class="gallery" id="gallery"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 创作中心（四大功能入口） ===== -->
+  <section class="card hidden" id="paneHub" style="grid-column:1/-1">
+    <h2>创作中心</h2>
+    <p class="hub-lead">八条创作主线，覆盖从零起稿到成稿交付的全过程：先用一段文字直接出图，再进入海报与插画专项工作台生成标题文案与专业提示词，把成稿做高质量无损放大达到印刷精度，用「文修图」一句话改画面、出多张候选，用「图片转矢量图」把位图变成可编辑的 SVG 路径，用「图片修图」做本地调色裁剪，最后点「软件接管」把版面直接交给 Photoshop 或 Illustrator，自动建好画布、图层与文字，继续精修与输出。</p>
+    <div class="hublist">
+      <button class="hubcard" data-mode="t2i">
+        <span class="hi"><svg viewBox="0 0 24 24"><path d="M4 6.5h16v11a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5z"/><circle cx="9" cy="11" r="1.6"/><path d="M4.5 17l4.6-4.4 3.4 3.2 2.6-2.4 4.4 4"/></svg></span>
+        <span class="ht">文生图<i>基础</i></span>
+        <span class="hd">输入一段中文或英文描述即可出图，内置 7 种风格预设，支持多尺寸、多张并行与语义一致出图。</span>
+        <span class="hf"><span>文字 → 画面</span><span>进入 →</span></span>
+      </button>
+      <button class="hubcard" data-mode="poster">
+        <span class="hi"><svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.8"/><path d="M8.5 8h7M8.5 11.5h7M8.5 15h4.5"/></svg></span>
+        <span class="ht">海报创作<i>主视觉</i></span>
+        <span class="hd">填写主题与使用场景，系统生成主标题、副标题、主文案、配色与版式，再一键输出海报主视觉。</span>
+        <span class="hf"><span>简报 → 成稿海报</span><span>进入 →</span></span>
+      </button>
+      <button class="hubcard" data-mode="illust">
+        <span class="hi"><svg viewBox="0 0 24 24"><path d="M15.5 4.5l4 4-9.2 9.2-4.6.6.6-4.6z"/><path d="M13.2 6.8l4 4"/><path d="M4.5 19.5h6"/></svg></span>
+        <span class="ht">插画创作<i>手绘感</i></span>
+        <span class="hd">描述画面主体与情节，选择插画风格、色调与构图，自动转写成专业插画提示词并出图。</span>
+        <span class="hf"><span>主体 → 插画</span><span>进入 →</span></span>
+      </button>
+      <button class="hubcard" data-mode="upscale">
+        <span class="hi"><svg viewBox="0 0 24 24"><path d="M4 9V4.5h5M20 15v4.5h-5"/><path d="M15 4.5h5V9M9 19.5H4V15"/><rect x="9.2" y="9.2" width="5.6" height="5.6" rx="1"/></svg></span>
+        <span class="ht">图片无损放大<i>交付级</i></span>
+        <span class="hd">本地图片高质量放大 2×／3×／4×，双三次重采样不出马赛克，可直接写入 300DPI 印刷信息。</span>
+        <span class="hf"><span>小图 → 印刷大图</span><span>进入 →</span></span>
+      </button>
+      <button class="hubcard" data-mode="textfix">
+        <span class="hi"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h11l4 4v9H4.5z"/><path d="M7.5 12.6h7M7.5 15.6h4.5"/><path d="M16.4 3.2l3.2 3.2-2.1 2.1-3.2-3.2z"/></svg></span>
+        <span class="ht">文修图<i>一句话改图</i></span>
+        <span class="hd">上传已有成图，写一句中文指令就能改画面：换背景换天空、加减元素、改风格、改画面文字；一次给 1～3 张候选，可连续多轮往下改。</span>
+        <span class="hf"><span>原图 + 一句话 → 候选成图</span><span>进入 →</span></span>
+      </button>
+      <button class="hubcard" data-mode="vector">
+        <span class="hi"><svg viewBox="0 0 24 24"><path d="M4 4.6h6.4v6.4H4z"/><path d="M13.6 13h6.4v6.4h-6.4z"/><path d="M10.4 8h3.2M13.6 8v5M8 11v4.4M8 15.4h5.6"/></svg></span>
+        <span class="ht">图片转矢量图<i>位图 → SVG</i></span>
+        <span class="hd">把 PNG／JPG 位图转成真正的 SVG 矢量路径：可任意放大不失真，能直接拖进 Illustrator 改色改形；色数、细节与平滑都可调，全部在本机计算。</span>
+        <span class="hf"><span>位图 → 可编辑矢量</span><span>进入 →</span></span>
+      </button>
+      <button class="hubcard" data-mode="retouch">
+        <span class="hi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/><circle cx="12" cy="12" r="2.2"/><path d="M12 4.4v3.2M12 16.4v3.2M4.4 12h3.2M16.4 12h3.2"/></svg></span>
+        <span class="ht">图片修图<i>精修</i></span>
+        <span class="hd">一句话让 AI 精修画面：去路人杂物、换背景换天空、扩图补画面；也可本地调色、滤镜、裁剪与旋转，前后对比后一键保存。</span>
+        <span class="hf"><span>原图 → 精修成图</span><span>进入 →</span></span>
+      </button>
+      <button class="hubcard" data-mode="adobe">
+        <span class="hi"><svg viewBox="0 0 24 24"><path d="M4.5 5.5h15v10h-15z"/><path d="M9 19.5h6M12 15.5v4"/><path d="M7.6 12.6l2.1-4.2 2.1 4.2M8.4 11.4h2.6"/><path d="M14.6 8.4v4.2M16.9 8.4v4.2M14.6 10.5h2.3"/></svg></span>
+        <span class="ht">软件接管<i>Adobe</i></span>
+        <span class="hd">填一张对话框，点 Photoshop 或 Illustrator，程序自动接管软件建画布、排文字、出图层，成稿留在软件里继续改。</span>
+        <span class="hf"><span>对话框 → 软件成稿</span><span>进入 →</span></span>
+      </button>
+    </div>
+    <div class="sec-title">最近作品</div>
+    <div class="gallery" id="hubGallery"></div>
+    <div class="empty" id="hubEmpty" style="padding:34px 20px">
+      <p>还没有作品，点上方任意入口开始创作。<br>生成的作品会同时出现在这里和安装目录的 outputs 文件夹。</p>
+    </div>
+    <div class="mtip"><b>工作流建议：</b>文生图快速试画面方向 → 海报／插画工作台细化图文与风格 → 用「文修图」一句话改掉不满意的部分（去杂物、换背景、改画面文字）→ 再用「图片修图」调色裁切统一色调 → 挑一张满意成稿做 2×～4× 无损放大 → 勾选 300DPI 直接交印厂。</div>
+  </section>
+
+  <!-- ===== 模式工作台 ===== -->
+  <section class="card hidden" id="paneMode" style="grid-column:1/-1">
+    <div class="mode-head">
+      <button class="backbtn" id="btnBack">← 返回创作中心</button>
+      <div class="mode-title" id="modeTitle">文生图<em id="modeSub"></em></div>
+      <div class="mstep" id="modeStep"></div>
+    </div>
+
+    <!-- ① 文生图 -->
+    <div class="mode-body hidden" id="mode-t2i">
+      <div class="mcol">
+        <h3>画面描述</h3>
+        <label style="margin-top:0">提示词（中文直接写即可，系统按中文提示词出图）</label>
+        <textarea id="t2iPrompt" style="min-height:132px" placeholder="例：盐城黄海湿地清晨，丹顶鹤群穿过薄雾，逆光剪影，低饱和青绿色，电影感宽幅构图"></textarea>
+        <label>风格预设</label>
+        <div class="pchips" id="t2iStyles">
+          <span class="pchip on" data-v="不限定风格，按提示词自然呈现">不限定</span>
+          <span class="pchip" data-v="写实摄影风格，50mm 镜头拍摄，自然光，细节丰富，真实质感">写实摄影</span>
+          <span class="pchip" data-v="国潮插画风格，扁平矢量，金色描边，东方纹样，传统配色">国潮插画</span>
+          <span class="pchip" data-v="极简扁平矢量风格，大面积留白，几何形状构成，色彩克制">极简矢量</span>
+          <span class="pchip" data-v="水彩手绘风格，柔和的晕染边缘，纸张纹理，通透水色">水彩手绘</span>
+          <span class="pchip" data-v="3D 渲染风格，柔和棚拍灯光，黏土质感，马卡龙配色">3D 渲染</span>
+          <span class="pchip" data-v="电影质感，主光造型，体积薄雾，胶片颗粒，青橙色调">电影质感</span>
+          <span class="pchip" data-v="干净线条描边风格，单色线稿，排线明暗，版画感">线稿描边</span>
+        </div>
+        <div class="row">
+          <div>
+            <label>出图尺寸</label>
+            <select id="t2iSize">
+              <option value="1024x1024" selected>方版 1024×1024</option>
+              <option value="768x1344">竖版 768×1344</option>
+              <option value="864x1152">直立 864×1152</option>
+              <option value="1344x768">横幅 1344×768</option>
+              <option value="1440x720">宽屏 1440×720</option>
+            </select>
+          </div>
+          <div>
+            <label>生成张数</label>
+            <select id="t2iCount">
+              <option value="1" selected>1 张</option>
+              <option value="2">2 张（并行）</option>
+              <option value="3">3 张（并行）</option>
+            </select>
+          </div>
+        </div>
+        <div class="sec-title">参考图（最多 3 张，参与出图）</div>
+        <div class="refbox">
+          <label class="refadd" for="ref-t2i"><i>+</i>参考图</label>
+          <input type="file" id="ref-t2i" accept="image/*" multiple style="display:none">
+          <div class="refthumb-none" id="refthumbs-t2i" style="display:contents"></div>
+          <div class="refhint" id="refhint-t2i">可上传风格板、配色参考、构图示例；生成时自动提炼风格与配色并写入提示词</div>
+        </div>
+        <div class="refout hidden" id="refout-t2i"></div>
+        <div class="status" id="t2iStatus"></div>
+        <button class="btn btn-primary full" id="btnT2i">生成图片</button>
+        <p class="mini">出图约需 20–60 秒；同批次并行生成，作品自动存入 outputs 目录。</p>
+      </div>
+      <div class="mcol">
+        <h3>生成结果<span class="tip" id="t2iTip">尚未生成</span></h3>
+        <div class="empty" id="t2iEmpty" style="padding:46px 20px">
+          <p>左侧写下画面描述，点「生成图片」<br>每张作品都可以下载、导出印刷版（点按钮后自行选择保存位置），或一键送去无损放大</p>
+        </div>
+        <div class="gallery" id="t2iGallery"></div>
+      </div>
+    </div>
+
+    <!-- ② 海报创作 -->
+    <div class="mode-body hidden" id="mode-poster">
+      <div class="mcol">
+        <h3>海报简报</h3>
+        <label style="margin-top:0">主题 / 品牌名称</label>
+        <input type="text" id="psBrand" placeholder="例：盐城幼专人工智能学院 2027 年招生">
+        <div class="row">
+          <div>
+            <label>主标题（可留空由系统撰写）</label>
+            <input type="text" id="psTitle" placeholder="留空自动生成">
+          </div>
+          <div>
+            <label>副标题（可留空）</label>
+            <input type="text" id="psSub" placeholder="留空自动生成">
+          </div>
+        </div>
+        <label>使用场景</label>
+        <select id="psScene">
+          <option>招生 / 招聘宣传</option>
+          <option>活动 / 赛事宣传</option>
+          <option>新品发布 / 电商促销</option>
+          <option>文化展览 / 讲座</option>
+          <option>公益 / 校园文化宣传</option>
+          <option>品牌形象主视觉</option>
+        </select>
+        <div class="row">
+          <div>
+            <label>视觉风格</label>
+            <select id="psStyle">
+              <option>极简现代</option>
+              <option>新中式国风</option>
+              <option>国潮插画</option>
+              <option>摄影质感</option>
+              <option>手绘水彩</option>
+              <option>科技未来感</option>
+              <option>几何波普</option>
+            </select>
+          </div>
+          <div>
+            <label>画面比例</label>
+            <select id="psRatio">
+              <option value="864x1152">3:4 直立</option>
+              <option value="768x1344">9:16 竖版</option>
+              <option value="1024x1024">1:1 方版</option>
+              <option value="1344x768">16:9 横版</option>
+            </select>
+          </div>
+        </div>
+        <label>主色调（可选，写色名或色号）</label>
+        <input type="text" id="psColor" placeholder="例：品牌墨绿 #0E9F6E，点缀暖金">
+        <label>必须表达的信息</label>
+        <textarea id="psInfo" placeholder="例：突出人工智能+美育交叉培养，面向高三学生与家长，报名截止 2027 年 3 月"></textarea>
+        <label class="switch"><input type="checkbox" id="psNoText" checked>
+          画面中不生成文字，标题文案由后期排版（推荐，避免字形错误）</label>
+        <div class="sec-title">参考图（最多 3 张，参与出图）</div>
+        <div class="refbox">
+          <label class="refadd" for="ref-poster"><i>+</i>参考图</label>
+          <input type="file" id="ref-poster" accept="image/*" multiple style="display:none">
+          <div id="refthumbs-poster" style="display:contents"></div>
+          <div class="refhint" id="refhint-poster">上传参考海报或品牌视觉，配色与气质会沿用；不传则按场景自由发挥</div>
+        </div>
+        <div class="refout hidden" id="refout-poster"></div>
+        <div class="status" id="psStatus"></div>
+        <button class="btn btn-primary full" id="btnPsPlan">① 生成文案与提示词</button>
+        <button class="btn btn-ghost full" id="btnPsImage" style="margin-top:10px">② 生成海报画面</button>
+      </div>
+      <div class="mcol">
+        <h3>文案与主视觉<span class="tip" id="psTip">待生成</span></h3>
+        <div id="psCopyWrap" class="hidden">
+          <div class="block"><div class="k">主标题</div><div class="v big" id="psOutTitle"></div></div>
+          <div class="row">
+            <div class="block"><div class="k">副标题</div><div class="v" id="psOutSub"></div></div>
+            <div class="block"><div class="k">主文案</div><div class="v" id="psOutCopy"></div></div>
+          </div>
+          <div class="block"><div class="k">信息点</div><div class="chips" id="psOutPoints"></div></div>
+          <div class="block"><div class="k">配色方案</div><div class="swatches" id="psOutColors"></div></div>
+          <div class="block"><div class="k">版式建议</div><div class="v" id="psOutLayout"></div></div>
+          <div class="sec-title">图像提示词（可微调后出图）</div>
+          <textarea id="psPrompt" style="min-height:104px"></textarea>
+        </div>
+        <div class="status" id="psImgStatus"></div>
+        <div class="gallery" id="psGallery"></div>
+        <div class="empty" id="psEmpty" style="padding:40px 20px">
+          <p>先点「生成文案与提示词」拿到标题、配色与版式建议<br>再点「生成海报画面」出主视觉</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ③ 插画创作 -->
+    <div class="mode-body hidden" id="mode-illust">
+      <div class="mcol">
+        <h3>插画设定</h3>
+        <label style="margin-top:0">画面主体与情节</label>
+        <textarea id="ilSubject" style="min-height:112px" placeholder="例：一只戴红围巾的麋鹿站在滩涂芦苇间，远处有丹顶鹤飞过，黄昏暖光，童趣温柔"></textarea>
+        <div class="row">
+          <div>
+            <label>插画风格</label>
+            <select id="ilStyle">
+              <option>国潮线性插画</option>
+              <option>水彩晕染</option>
+              <option>扁平矢量</option>
+              <option>厚涂手绘</option>
+              <option>线描速写</option>
+              <option>噪点渐变插画</option>
+              <option>儿童绘本</option>
+              <option>像素风</option>
+            </select>
+          </div>
+          <div>
+            <label>色调</label>
+            <select id="ilTone">
+              <option>暖阳色调</option>
+              <option>清冷蓝调</option>
+              <option>莫兰迪低饱和</option>
+              <option>高饱和撞色</option>
+              <option>单色极简</option>
+              <option>青绿国风</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>构图</label>
+            <select id="ilComp">
+              <option>主体居中</option>
+              <option>三分法</option>
+              <option>对角线构图</option>
+              <option>大面积留白</option>
+              <option>俯视视角</option>
+              <option>近景特写</option>
+            </select>
+          </div>
+          <div>
+            <label>画面比例</label>
+            <select id="ilRatio">
+              <option value="1024x1024">1:1 方版</option>
+              <option value="768x1344">9:16 竖版</option>
+              <option value="864x1152">3:4 直立</option>
+              <option value="1344x768">16:9 横版</option>
+            </select>
+          </div>
+        </div>
+        <label>用途</label>
+        <select id="ilUse">
+          <option>封面主图</option>
+          <option>文章 / 推文配图</option>
+          <option>海报插画元素</option>
+          <option>文创 / 衍生品图案</option>
+          <option>课件示意图</option>
+        </select>
+        <label>补充要求（可选）</label>
+        <textarea id="ilExtra" style="min-height:56px" placeholder="例：不要出现文字与logo；主体约占画面 1/2"></textarea>
+        <div class="sec-title">参考图（最多 3 张，参与出图）</div>
+        <div class="refbox">
+          <label class="refadd" for="ref-illust"><i>+</i>参考图</label>
+          <input type="file" id="ref-illust" accept="image/*" multiple style="display:none">
+          <div id="refthumbs-illust" style="display:contents"></div>
+          <div class="refhint" id="refhint-illust">上传画风参考、角色设定或色彩稿，系统会沿用其笔触与色调</div>
+        </div>
+        <div class="refout hidden" id="refout-illust"></div>
+        <div class="status" id="ilStatus"></div>
+        <button class="btn btn-primary full" id="btnIlPlan">① 生成插画提示词</button>
+        <button class="btn btn-ghost full" id="btnIlImage" style="margin-top:10px">② 生成插画</button>
+      </div>
+      <div class="mcol">
+        <h3>插画稿<span class="tip" id="ilTip">待生成</span></h3>
+        <div id="ilPromptWrap" class="hidden">
+          <div class="block"><div class="k">画面解读</div><div class="v" id="ilDesc"></div></div>
+          <div class="block"><div class="k">色彩与构图</div><div class="chips" id="ilKeys"></div></div>
+          <div class="sec-title">插画提示词（可微调后出图）</div>
+          <textarea id="ilPrompt" style="min-height:104px"></textarea>
+        </div>
+        <div class="status" id="ilImgStatus"></div>
+        <div class="gallery" id="ilGallery"></div>
+        <div class="empty" id="ilEmpty" style="padding:40px 20px">
+          <p>填写主体与风格，点「生成插画提示词」<br>确认提示词后再点「生成插画」</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ④ 图片无损放大 -->
+    <div class="mode-body hidden" id="mode-upscale">
+      <div class="mcol">
+        <h3>选择原图</h3>
+        <div style="display:flex;align-items:center;flex-wrap:wrap">
+          <label class="filepick" for="upFile">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h9A1.5 1.5 0 0020 18.5V16"/></svg>
+            本地图片
+          </label>
+          <input type="file" id="upFile" accept="image/png,image/jpeg,image/webp" style="display:none">
+          <span class="filenm" id="upName">未选择文件（PNG / JPG / WEBP）</span>
+        </div>
+        <label>或从作品库选择</label>
+        <select id="upLib"><option value="">不使用作品库图片</option></select>
+        <label>放大倍数</label>
+        <div class="pchips" id="upScales">
+          <span class="pchip" data-v="2">2× 高清</span>
+          <span class="pchip on" data-v="3">3× 大图</span>
+          <span class="pchip" data-v="4">4× 印刷</span>
+        </div>
+        <label class="switch"><input type="checkbox" id="upDpi" checked>
+          输出同时写入 300DPI 印刷标定</label>
+        <div class="sec-title">参考图（最多 3 张，仅作风格与配色参考）</div>
+        <div class="refbox">
+          <label class="refadd" for="ref-upscale"><i>+</i>参考图</label>
+          <input type="file" id="ref-upscale" accept="image/*" multiple style="display:none">
+          <div id="refthumbs-upscale" style="display:contents"></div>
+          <div class="refhint" id="refhint-upscale">放大结果始终以源图像素为准；参考图仅存档并提炼风格，便于同批设计保持一致</div>
+        </div>
+        <div class="refout hidden" id="refout-upscale"></div>
+        <div class="status" id="upStatus"></div>
+        <button class="btn btn-primary full" id="btnUpscale">开始无损放大</button>
+        <p class="mini">采用高质量双三次重采样（Lanczos 级插值），不做二次压缩，边缘保留原图细节；输出统一为 PNG，最大边长限制 8192px。</p>
+        <div class="mtip"><b>适合放大：</b>Seedream 出的 1024 级成图、老素材翻新、课件与展板用图。<br><b>不适合：</b>极度模糊或已被压缩出块的截图——放大只能让细节更平滑，不能凭空造出原本没有的信息。</div>
+      </div>
+      <div class="mcol">
+        <h3>放大对比<span class="tip" id="upTip">待处理</span></h3>
+        <div class="empty" id="upEmpty" style="padding:46px 20px">
+          <p>选择图片后点「开始无损放大」<br>处理完可左右对比原始尺寸与放大后的清晰度</p>
+        </div>
+        <div class="hidden" id="upResult">
+          <div class="cmp">
+            <div class="bx"><img id="upImgA" alt="原图"><div class="cp"><span>原图</span><span id="upCapA">—</span></div></div>
+            <div class="bx"><img id="upImgB" alt="放大后"><div class="cp"><span>放大后</span><span id="upCapB">—</span></div></div>
+          </div>
+          <div class="kv" id="upKv"></div>
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="upDownload">下载放大图</button>
+            <button class="btn btn-ghost" id="upAgain">以此图继续放大</button>
+            <button class="btn btn-ghost" id="upPrint">导出 300DPI 印刷版</button>
+          </div>
+          <div class="status" id="upStatus2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ⑤ 文修图（一句话改画面 · 多候选） -->
+    <div class="mode-body hidden" id="mode-textfix">
+      <div class="mcol">
+        <h3>第 1 步 · 选一张要改的图</h3>
+        <div style="display:flex;align-items:center;flex-wrap:wrap">
+          <label class="filepick" for="tfFile">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h9A1.5 1.5 0 0020 18.5V16"/></svg>
+            本地图片
+          </label>
+          <input type="file" id="tfFile" accept="image/png,image/jpeg,image/webp,image/bmp" style="display:none">
+          <span class="filenm" id="tfName">未选择文件（PNG / JPG / WEBP / BMP）</span>
+        </div>
+        <label>或从作品库选择</label>
+        <select id="tfLib"><option value="">不使用作品库图片</option></select>
+
+        <div class="sec-title">第 2 步 · 写一句话说清怎么改</div>
+        <div class="pchips" id="tfPresets">
+          <span class="pchip" data-t="去掉画面中的路人、杂物与多余电线，用周围画面自然填补">去路人杂物</span>
+          <span class="pchip" data-t="把背景换成干净的浅灰渐变摄影棚背景，主体边缘自然过渡">换背景</span>
+          <span class="pchip" data-t="把天空换成傍晚暖橙晚霞，地面光影同步调暖">换天空</span>
+          <span class="pchip" data-t="把整体风格改成国潮插画，保留原有构图与主体位置，金色描边与东方纹样">改国潮风</span>
+          <span class="pchip" data-t="在画面左上角加一枚朱红色方形印章，位置贴合版式不遮挡主体">加印章元素</span>
+          <span class="pchip" data-t="把画面里的标题文字替换为「盐城幼芽」，字体风格与原图一致，位置大小不变">改画面文字</span>
+          <span class="pchip" data-t="在四周自然延伸补齐画面，扩图后构图更宽松，风格与原图一致">智能扩图</span>
+          <span class="pchip" data-t="整体提升清晰度与质感，纠正偏色，画面通透不发灰">高清质修</span>
+        </div>
+        <textarea id="tfPrompt" style="min-height:86px" placeholder="例：把背景换成浅灰渐变影棚背景，整体偏冷调；右上角加一小段英文副标题「CAMPUS DESIGN」"></textarea>
+        <p class="mini" style="margin:6px 0 14px">点上面的快捷选项可把整句追加进输入框，一句话里可以写多件事，用「；」隔开。</p>
+        <div class="row" style="margin-top:0">
+          <div>
+            <label>改动尺度</label>
+            <select id="tfLevel">
+              <option value="strict">严格保真 · 只动提到的地方</option>
+              <option value="balanced" selected>适度改绘 · 推荐</option>
+              <option value="free">自由重绘 · 允许整体变样</option>
+            </select>
+          </div>
+          <div>
+            <label>候选张数</label>
+            <select id="tfCount">
+              <option value="1">1 张</option>
+              <option value="2" selected>2 张（并行）</option>
+              <option value="3">3 张（并行）</option>
+            </select>
+          </div>
+        </div>
+        <label class="switch" style="margin-top:12px"><input type="checkbox" id="tfKeepText" checked>
+          保留画面原有文字与 logo，不让模型改写</label>
+        <label class="switch"><input type="checkbox" id="tfDpi" checked>
+          输出同时写入 300DPI 印刷标定</label>
+        <div class="status" id="tfStatus"></div>
+        <button class="btn btn-primary full" id="btnTfRun">开始文修（出候选）</button>
+        <button class="btn btn-ghost full" id="btnTfClear" style="margin-top:8px">清空指令与选择</button>
+        <div class="mtip"><b>和「图片修图」怎么分工：</b>文修图改的是画面内容——换背景换天空、加减元素、改风格、改画面上的文字，一句话出多个候选；只想调亮度对比、加滤镜、裁剪旋转，用「图片修图」里的本地调整，不花模型额度。</div>
+      </div>
+      <div class="mcol">
+        <h3>改图结果<span class="tip" id="tfTip">待处理</span></h3>
+        <div class="empty" id="tfEmpty" style="padding:46px 20px">
+          <p>左侧选一张图，写一句怎么改，点「开始文修」，<br>这里会给出 1～3 张候选，点选其中一张做前后对比，<br>满意就下载，不满意就在候选基础上继续改。</p>
+        </div>
+        <div class="hidden" id="tfResult">
+          <div class="tfgrid" id="tfGrid"></div>
+          <div class="sec-title" style="margin-top:16px">第 3 步 · 选中候选看前后对比</div>
+          <div class="cmp">
+            <div class="bx"><img id="tfImgA" alt="原图"><div class="cp"><span>原图</span><span id="tfCapA">—</span></div></div>
+            <div class="bx"><img id="tfImgB" alt="改后"><div class="cp"><span>改后</span><span id="tfCapB">—</span></div></div>
+          </div>
+          <div class="kv" id="tfKv"></div>
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="tfDownload">下载选中结果</button>
+            <button class="btn btn-ghost" id="tfAgain">以此图继续改</button>
+            <button class="btn btn-ghost" id="tfPrint">导出 300DPI 印刷版</button>
+            <button class="btn btn-ghost" id="tfToFx">送去图片修图 →</button>
+          </div>
+          <div class="status" id="tfStatus2"></div>
+          <div class="sec-title" style="margin-top:16px">修改链（本轮指令与产出）</div>
+          <div class="tfhist" id="tfHist"><p class="mini" style="margin:0">还没有修改记录，改一次就会记一条。</p></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ⑥ 图片转矢量图（位图 → SVG 路径，本机计算） -->
+    <div class="mode-body hidden" id="mode-vector">
+      <div class="mcol">
+        <h3>第 1 步 · 选一张要转的图</h3>
+        <div style="display:flex;align-items:center;flex-wrap:wrap">
+          <label class="filepick" for="vcFile">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h9A1.5 1.5 0 0020 18.5V16"/></svg>
+            本地图片
+          </label>
+          <input type="file" id="vcFile" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" style="display:none">
+          <span class="filenm" id="vcName">未选择文件（PNG / JPG / WEBP / BMP）</span>
+        </div>
+        <label>或从作品库选择</label>
+        <select id="vcLib"><option value="">不使用作品库图片</option></select>
+
+        <div class="sec-title">第 2 步 · 定色数与精度</div>
+        <div class="row" style="margin-top:0">
+          <div>
+            <label>颜色数量</label>
+            <select id="vcColors">
+              <option value="3">3 色 · 极简单色图形</option>
+              <option value="4">4 色 · logo ／ 图标</option>
+              <option value="6">6 色 · 扁平插画</option>
+              <option value="8" selected>8 色 · 推荐</option>
+              <option value="10">10 色 · 颜色较丰富</option>
+              <option value="12">12 色 · 海报插画</option>
+              <option value="16">16 色 · 接近原图</option>
+            </select>
+          </div>
+          <div>
+            <label>细节精度</label>
+            <select id="vcDetail">
+              <option value="coarse">粗 · 大块面，文件最小</option>
+              <option value="medium" selected>中 · 推荐</option>
+              <option value="fine">细 · 保细节，文件较大</option>
+            </select>
+          </div>
+        </div>
+        <label class="switch" style="margin-top:12px"><input type="checkbox" id="vcSmooth" checked>
+          启用平滑，抹掉锯齿与过渡色碎点</label>
+        <div class="status" id="vcStatus"></div>
+        <button class="btn btn-primary full" id="btnVcRun">开始转矢量图</button>
+        <button class="btn btn-ghost full" id="btnVcClear" style="margin-top:8px">清空，换一张图</button>
+        <div class="mtip"><b>什么样的图效果最好：</b>logo、图标、扁平插画、色块海报这类「颜色少、边界清楚」的图，转出来几乎是完美矢量，能直接拿去做霓虹灯、丝网印与大幅喷绘。<br><b>照片会变成海报化画风：</b>照片与渐变多的图会被归纳成几十上百个色块，看起来像套色版画／海报插画——这是矢量化的正常结果；想要更接近原图就调高颜色数量，想要更干净就调低。<br><b>输出格式：</b>标准 SVG 路径（填充 + 同色描边），Illustrator、CorelDRAW、Inkscape 都能直接打开改色改节点。</div>
+      </div>
+      <div class="mcol">
+        <h3>矢量化结果<span class="tip" id="vcTip">待处理</span></h3>
+        <div class="empty" id="vcEmpty" style="padding:46px 20px">
+          <p>左侧选一张图，定好颜色数量与精度，点「开始转矢量图」，<br>这里会给出位图与矢量图的左右对比，<br>满意就下载 SVG，拖进设计软件继续编辑。</p>
+        </div>
+        <div class="hidden" id="vcResult">
+          <div class="veccmp">
+            <div class="bx"><b>原图（位图）</b><img id="vcImgA" alt="原图"><span id="vcCapA">—</span></div>
+            <div class="bx checker"><b>矢量图（SVG 渲染）</b><img id="vcImgB" alt="矢量图"><span id="vcCapB">—</span></div>
+          </div>
+          <div class="kv" id="vcKv" style="margin-top:14px"></div>
+          <div style="margin-top:12px"><div class="vpal" id="vcPal"></div></div>
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="vcDownload">下载 SVG</button>
+            <button class="btn btn-ghost" id="vcCopy">复制 SVG 代码</button>
+            <button class="btn btn-ghost" id="vcOpen">在浏览器里看大图</button>
+            <button class="btn btn-ghost" id="vcAgain">换参数重转</button>
+          </div>
+          <div class="status" id="vcStatus2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ⑦ 图片修图（本地调色裁剪 + 单张 AI 精修） -->
+    <div class="mode-body hidden" id="mode-retouch">
+      <div class="mcol">
+        <h3>选择原图</h3>
+        <div style="display:flex;align-items:center;flex-wrap:wrap">
+          <label class="filepick" for="fxFile">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0l-4 4m4-4l4 4"/><path d="M4 16v2.5A1.5 1.5 0 005.5 20h9A1.5 1.5 0 0020 18.5V16"/></svg>
+            本地图片
+          </label>
+          <input type="file" id="fxFile" accept="image/png,image/jpeg,image/webp,image/bmp" style="display:none">
+          <span class="filenm" id="fxName">未选择文件（PNG / JPG / WEBP / BMP）</span>
+        </div>
+        <label>或从作品库选择</label>
+        <select id="fxLib"><option value="">不使用作品库图片</option></select>
+
+        <div class="sec-title">AI 智能修图（一句话精修，走图像模型）</div>
+        <div class="pchips" id="fxPresets">
+          <span class="pchip" data-t="去掉画面中的路人、杂物和多余的电线，保持主体与构图不变">去路人杂物</span>
+          <span class="pchip" data-t="把背景换成干净的浅灰渐变摄影棚背景，主体边缘自然过渡">换背景</span>
+          <span class="pchip" data-t="把天空换成傍晚的暖橙晚霞，地面光影同步调暖">换天空</span>
+          <span class="pchip" data-t="在四周自然延伸补齐画面，扩图后构图更宽松，保持原有风格">智能扩图</span>
+          <span class="pchip" data-t="修复老照片的划痕、噪点与泛黄，提升清晰度并保留原有人物神态">老照片修复</span>
+          <span class="pchip" data-t="去掉画面里的文字、水印与 logo，用周围的画面内容自然填补">去文字水印</span>
+          <span class="pchip" data-t="整体提升清晰度与质感，纠正偏色，画面通透不发灰">高清质修</span>
+          <span class="pchip" data-t="把画面中的主要元素改成品牌墨绿色 #0E9F6E，其余保持不变">局部改色</span>
+        </div>
+        <textarea id="fxPrompt" style="min-height:76px" placeholder="例：把背景换成浅灰渐变；人物皮肤稍微提亮，整体偏暖调"></textarea>
+        <div class="status" id="fxAiStatus"></div>
+        <button class="btn btn-primary full" id="btnFxAi">AI 修图（按上面要求精修）</button>
+        <p class="mini">AI 修图会把原图交给图像编辑模型，只改动你描述的局部，其余内容保持不变；约需 20–60 秒，按调用量计费。</p>
+
+        <div class="sec-title">本地调整（调色 / 滤镜 / 裁剪，纯本机计算）</div>
+        <div class="sl"><label>亮度</label><input type="range" id="fxBright" min="-100" max="100" step="1" value="0"><b id="fxBrightv">0</b></div>
+        <div class="sl"><label>对比度</label><input type="range" id="fxContrast" min="-100" max="100" step="1" value="0"><b id="fxContrastv">0</b></div>
+        <div class="sl"><label>饱和度</label><input type="range" id="fxSat" min="-100" max="100" step="1" value="0"><b id="fxSatv">0</b></div>
+        <div class="sl"><label>色温</label><input type="range" id="fxTemp" min="-100" max="100" step="1" value="0"><b id="fxTempv">0</b></div>
+        <p class="mini" style="margin-top:6px">左右拖动调节，双击滑杆可归零。</p>
+        <label>滤镜</label>
+        <div class="pchips" id="fxFilters">
+          <span class="pchip on" data-v="none">原图</span>
+          <span class="pchip" data-v="gray">黑白</span>
+          <span class="pchip" data-v="sepia">复古</span>
+          <span class="pchip" data-v="warm">暖调</span>
+          <span class="pchip" data-v="cool">冷调</span>
+          <span class="pchip" data-v="vivid">通透</span>
+          <span class="pchip" data-v="soft">柔光</span>
+        </div>
+        <label>裁剪比例（居中裁剪）</label>
+        <div class="pchips" id="fxCrops">
+          <span class="pchip on" data-v="none">不裁剪</span>
+          <span class="pchip" data-v="1:1">1:1</span>
+          <span class="pchip" data-v="4:3">4:3</span>
+          <span class="pchip" data-v="3:4">3:4</span>
+          <span class="pchip" data-v="16:9">16:9</span>
+          <span class="pchip" data-v="9:16">9:16</span>
+        </div>
+        <label>方向</label>
+        <div class="fxdir">
+          <button type="button" id="fxRotL">左转 90°</button>
+          <button type="button" id="fxRotR">右转 90°</button>
+          <button type="button" id="fxFlipH">水平翻转</button>
+          <button type="button" id="fxFlipV">垂直翻转</button>
+        </div>
+        <div class="fxstate" id="fxDirState">当前：未旋转、未翻转</div>
+        <label class="switch" style="margin-top:12px"><input type="checkbox" id="fxDpi" checked>
+          输出同时写入 300DPI 印刷标定</label>
+        <div class="status" id="fxStatus"></div>
+        <button class="btn btn-primary full" id="btnFxLocal">应用本地调整</button>
+        <button class="btn btn-ghost full" id="btnFxReset" style="margin-top:8px">重置所有调整</button>
+        <div class="mtip"><b>两种修法怎么选：</b>要「改变画面内容」（去人、换背景、扩图）用 AI 修图；要「只改颜色与画幅」（调色、滤镜、裁剪、旋转）用本地调整，不消耗模型额度、断网也能用。</div>
+      </div>
+      <div class="mcol">
+        <h3>修图结果<span class="tip" id="fxTip">待处理</span></h3>
+        <div class="empty" id="fxEmpty" style="padding:46px 20px">
+          <p>左侧选一张图，写一句修改要求点「AI 修图」，<br>或拖动调色滑杆点「应用本地调整」<br>处理完这里给出原图与修图后的左右对比</p>
+        </div>
+        <div class="hidden" id="fxResult">
+          <div class="cmp">
+            <div class="bx"><img id="fxImgA" alt="原图"><div class="cp"><span>原图</span><span id="fxCapA">—</span></div></div>
+            <div class="bx"><img id="fxImgB" alt="修图后"><div class="cp"><span>修图后</span><span id="fxCapB">—</span></div></div>
+          </div>
+          <div class="kv" id="fxKv"></div>
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="fxDownload">下载修图结果</button>
+            <button class="btn btn-ghost" id="fxAgain">以此图继续修</button>
+            <button class="btn btn-ghost" id="fxPrint">导出 300DPI 印刷版</button>
+            <button class="btn btn-ghost" id="fxToUp">送去无损放大 →</button>
+          </div>
+          <div class="status" id="fxStatus2"></div>
+          <div class="mtip" id="fxNote">修好的图会保存到安装目录的 outputs 文件夹，可随时「下载」另存到桌面或课题材料文件夹。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ⑦ Adobe 软件接管 -->
+    <div class="mode-body hidden" id="mode-adobe">
+      <div class="mcol">
+        <h3>接管对话框<span class="tip" id="adobeTip">填好内容再选软件</span></h3>
+        <p class="mini" style="margin:0 0 12px">把下面这张「对话框」填清楚，点 Photoshop 或 Illustrator，程序会直接接管对应软件：自动建画布、建图层、排标题与信息点，成稿留在软件里可继续精修。</p>
+        <div class="adrow">
+          <div>
+            <label>设计类型 / 画布</label>
+            <select id="adPreset">
+              <option value="social" selected>1080×1440 竖版</option>
+              <option value="a4">A4 210×297mm</option>
+              <option value="a3">A3 297×420mm</option>
+              <option value="banner">1920×1080 横版</option>
+              <option value="square">1200×1200 方形</option>
+            </select>
+          </div>
+          <div>
+            <label>版式结构</label>
+            <select id="adLayout">
+              <option value="center" selected>居中对称</option>
+              <option value="left">左对齐网格</option>
+              <option value="split">上下分区</option>
+            </select>
+          </div>
+        </div>
+        <label>主标题</label>
+        <input type="text" id="adTitle" placeholder="例：AI 赋能美育：视觉传达的多模态创作">
+        <label>副标题</label>
+        <input type="text" id="adSub" placeholder="例：盐城幼儿师范高等专科学校 · 人工智能学院">
+        <label>信息点（每行一条，最多用 3 条）</label>
+        <textarea id="adPoints" style="min-height:72px" placeholder="多模态图文生成&#10;设计流程自动化&#10;Adobe 软件接管"></textarea>
+        <div class="adrow">
+          <div>
+            <label>栏目小字</label>
+            <input type="text" id="adKicker" placeholder="ACADEMIC LECTURE 2026">
+          </div>
+          <div>
+            <label>落款 / 时间地点</label>
+            <input type="text" id="adFoot" placeholder="2026.12.11　盐城 · 学术报告厅">
+          </div>
+        </div>
+        <label>配色</label>
+        <div class="acolors">
+          <label class="acolor"><input type="color" id="adC1" value="#12463A">主色</label>
+          <label class="acolor"><input type="color" id="adC2" value="#33DE9C">辅色</label>
+          <label class="acolor"><input type="color" id="adC3" value="#0B1B16">底色</label>
+          <label class="acolor"><input type="color" id="adC4" value="#F2FBF6">文字</label>
+        </div>
+        <div class="adrow">
+          <div>
+            <label>字体偏好</label>
+            <select id="adFont">
+              <option value="sans" selected>无衬线黑体（现代）</option>
+              <option value="serif">衬线宋体（传统）</option>
+            </select>
+          </div>
+          <div>
+            <label>细节</label>
+            <label class="switch" style="margin-top:11px"><input type="checkbox" id="adDecor" checked> 添加装饰线</label>
+          </div>
+        </div>
+
+        <div class="sec-title">参考图（最多 3 张，参与配色与风格）</div>
+        <div class="refbox">
+          <label class="refadd" for="ref-adobe"><i>+</i>参考图</label>
+          <input type="file" id="ref-adobe" accept="image/*" multiple style="display:none">
+          <div id="refthumbs-adobe" style="display:contents"></div>
+          <div class="refhint" id="refhint-adobe">上传品牌主视觉或竞品参考，勾选下方选项可让排版直接沿用参考图配色</div>
+        </div>
+        <label class="switch" style="margin:2px 0 10px"><input type="checkbox" id="adRefColor" checked>
+          沿用参考图配色（自动替换上面的四个颜色）</label>
+        <div class="refout hidden" id="refout-adobe"></div>
+
+        <div class="sec-title">选择接管的软件</div>
+        <div class="abtns">
+          <button class="abtn ps" id="btnAdobePs" title="让 Photoshop 自动排好这张设计稿">
+            <span class="ai-ic">Ps</span>
+            <span class="ab-t">Photoshop</span>
+            <span class="ab-d">位图排版 · 图层可改</span>
+            <span class="ab-s" id="adPsState">检测中…</span>
+          </button>
+          <button class="abtn ai" id="btnAdobeAi" title="让 Illustrator 自动排好这张设计稿">
+            <span class="ai-ic">Ai</span>
+            <span class="ab-t">Illustrator</span>
+            <span class="ab-d">矢量排版 · 对象可改</span>
+            <span class="ab-s" id="adAiState">检测中…</span>
+          </button>
+        </div>
+        <div class="status" id="adStatus"></div>
+        <p class="mini">首次接管会自动启动软件，约需 20–60 秒，期间请勿关闭软件窗口。工程文件（.psd / .ai）与预览图都存到 outputs\adobe；若本机未装对应软件，脚本会保留在同一目录，装好后双击即可运行。</p>
+      </div>
+      <div class="mcol">
+        <h3>接管结果<span class="tip" id="adOutTip">待执行</span></h3>
+        <div class="empty" id="adEmpty" style="padding:46px 20px">
+          <p>左边填好对话框，点「Photoshop」或「Illustrator」<br>程序自动接管软件完成排版，这里显示成稿预览与执行日志</p>
+        </div>
+        <div class="hidden" id="adResult">
+          <div class="adview"><img id="adPreview" alt="接管生成的版面"></div>
+          <div class="kv" id="adKv"></div>
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="adDownload">下载预览图</button>
+            <button class="btn btn-ghost" id="adDownloadSrc">下载工程文件</button>
+          </div>
+          <div class="sec-title">执行日志</div>
+          <div class="alog" id="adLog"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 设置 ===== -->
+  <section class="card hidden" id="paneSetting" style="grid-column:1/-1;max-width:860px">
+    <h2>模型接入设置</h2>
+    <label>选择模型服务</label>
+    <div class="prov-list" id="provList"></div>
+
+    <label>API Key</label>
+    <input type="password" id="apiKey" placeholder="粘贴 API Key（豆包方舟 ark.volcengine.com 的「API Key 管理」页新建）">
+    <div class="row">
+      <div>
+        <label>文本模型</label>
+        <input type="text" id="textModel" list="modelList" placeholder="doubao-seed-2-1-lite-260915">
+      </div>
+      <div>
+        <label>图像模型</label>
+        <input type="text" id="imageModel" list="modelListImg" placeholder="doubao-seedream-5-5-261028">
+      </div>
+    </div>
+    <datalist id="modelList"></datalist>
+    <datalist id="modelListImg"></datalist>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
+      <button class="btn btn-ghost" id="btnModels">获取模型清单</button>
+      <span class="hint" style="margin:0">点此从账号可选的模型里直接挑选，避免手输错 ID</span>
+    </div>
+    <p class="hint" id="modelTip" style="margin-top:4px"></p>
+    <div class="row">
+      <div>
+        <label>服务地址（Base URL）</label>
+        <input type="text" id="baseUrl" placeholder="https://ark.cn-beijing.volces.com/api/v3">
+      </div>
+      <div>
+        <label>默认出图尺寸</label>
+        <select id="imgSizeCfg">
+          <option value="768x1344">竖版 768×1344</option>
+          <option value="1024x1024">方版 1024×1024</option>
+          <option value="720x1440">长竖 720×1440</option>
+          <option value="1152x864">横版 1152×864</option>
+          <option value="1440x720">宽屏 1440×720</option>
+        </select>
+      </div>
+    </div>
+    <label>输出目录</label>
+    <input type="text" id="outDir" placeholder="outputs">
+    <div class="row" style="margin-top:18px">
+      <button class="btn btn-primary" id="btnSave">保存设置</button>
+      <button class="btn btn-ghost" id="btnTest">测试模型连接</button>
+    </div>
+    <div class="status" id="cfgStatus"></div>
+    <p class="hint" id="keyHint">
+      豆包（火山方舟）：默认文本 Doubao-Seed-2.1-lite、图像 Doubao-Seedream-5.5，按量计费。<br>
+      智谱：GLM-4.7-Flash 与 CogView-3-Flash 均免费。Ollama：本机离线运行，无需 Key。
+    </p>
+    <div class="sec-title">系统</div>
+    <label>界面配色</label>
+    <select id="themeSel">
+      <option value="green">墨绿流光（默认）</option>
+      <option value="blue">深海蓝</option>
+      <option value="amber">暖金曜石</option>
+      <option value="violet">紫夜星光</option>
+      <option value="light">素白浅色</option>
+    </select>
+    <p class="hint">切换后立即生效，并记住你的选择，下次启动沿用。</p>
+    <p class="hint">作品与方案保存在安装目录的输出文件夹；关闭本页面不会停止后台服务。</p>
+    <div class="sec-title">项目信息</div>
+    <table class="mtable">
+      <tbody>
+        <tr><td style="width:34%">项目名称</td><td>面向视觉传达场景的多模态图文创意生成系统开发</td></tr>
+        <tr><td>委托方（甲方）</td><td>盐城市品源广告传媒有限公司</td></tr>
+        <tr><td>受托方（乙方）</td><td>盐城幼儿师范高等专科学校</td></tr>
+        <tr><td>项目联系人</td><td>李天旺　13815586689</td></tr>
+        <tr><td>软件版本</td><td>v2.5</td></tr>
+        <tr><td>合同有效期</td><td>2026 年 7 月 15 日 — 2028 年 2 月 26 日</td></tr>
+        <tr><td>交付形式</td><td>系统本体 + 使用说明</td></tr>
+      </tbody>
+    </table>
+    <p class="hint" style="color:var(--accent)">开发者：李天旺　·　盐城幼儿师范高等专科学校人工智能学院</p>
+    <button class="btn btn-ghost" id="btnQuit" style="margin-top:12px">退出系统（停止本地服务）</button>
+  </section>
 </main>
 
+<footer>多模态图文创意生成系统 v2.5 · 本地部署版 · 盐城幼儿师范高等专科学校 / 盐城市品源广告传媒有限公司<span class="dev">　|　开发者：李天旺</span></footer>
+
 <script>
-const FEATURES = [
-  {key:"t2i", name:"文生图", desc:"输入一段描述，本地模型直接出图。", script:"接口/文生图.jol",
-   fields:[
-     {k:"--提示", label:"提示词", type:"textarea", value:"一片安静的湖面，清晨薄雾，水墨风格"},
-     {k:"--尺寸", label:"边长", type:"select", options:["768","1024","1536"], value:"1024"}
-   ]},
-  {key:"poster", name:"海报创作", desc:"给主题，模型写文案配色，代码排版，导出一张海报。", script:"接口/海报.jol",
-   fields:[
-     {k:"--主题", label:"主题", type:"text", value:"城市夜景"},
-     {k:"--用途", label:"用途", type:"text", value:"公众号头图"},
-     {k:"--风格", label:"风格", type:"text", value:"赛博朋克霓虹"}
-   ]},
-  {key:"illus", name:"插画创作", desc:"一句话描述，先转成专业提示词，再出图。", script:"接口/插画.jol",
-   fields:[
-     {k:"--描述", label:"画面描述", type:"textarea", value:"一只橘猫坐在窗台上看雨"},
-     {k:"--风格", label:"风格", type:"text", value:"手绘水彩"}
-   ]},
-  {key:"upscale", name:"无损放大", desc:"按倍数放大，并写入印刷 DPI 标定。", script:"接口/放大.jol",
-   fields:[
-     {k:"--图片", label:"图片", type:"image"},
-     {k:"--倍数", label:"倍数", type:"select", options:["2","3","4"], value:"2"},
-     {k:"--dpi", label:"DPI", type:"select", options:["300","150","72",""], value:"300"}
-   ]},
-  {key:"textfix", name:"文修图", desc:"一句话改画面（本地图生图），可出多张候选。", script:"接口/文修图.jol",
-   fields:[
-     {k:"--图片", label:"图片", type:"image"},
-     {k:"--要求", label:"要改什么", type:"textarea", value:"把天空换成晚霞"},
-     {k:"--候选", label:"候选张数", type:"select", options:["1","2","3"], value:"1"}
-   ]},
-  {key:"vector", name:"图片转矢量", desc:"位图 → SVG，可编辑，无限放大。", script:"接口/矢量.jol",
-   fields:[
-     {k:"--图片", label:"图片", type:"image"},
-     {k:"--颜色数", label:"颜色数", type:"select", options:["4","6","8","12"], value:"8"},
-     {k:"--细节", label:"细节", type:"select", options:["coarse","medium","fine"], value:"medium"}
-   ]},
-  {key:"retouch", name:"图片修图", desc:"本地调色、滤镜、旋转，纯代码，不花 token。", script:"接口/修图.jol",
-   fields:[
-     {k:"--图片", label:"图片", type:"image"},
-     {k:"--亮度", label:"亮度", type:"text", value:"1.0"},
-     {k:"--对比", label:"对比", type:"text", value:"1.0"},
-     {k:"--饱和", label:"饱和", type:"text", value:"1.0"},
-     {k:"--冷暖", label:"冷暖 -1~1", type:"text", value:"0"},
-     {k:"--滤镜", label:"滤镜", type:"select", options:["","复古","胶片","黑白","冷调","暖调","高反差","褪色"], value:""},
-     {k:"--旋转", label:"旋转", type:"select", options:["0","90","180","270"], value:"0"}
-   ]},
-  {key:"adobe", name:"软件接管", desc:"生成 Photoshop 脚本，交给 PS 执行。", script:"接口/接管.jol",
-   fields:[
-     {k:"--主题", label:"画布标题", type:"text", value:"海报"},
-     {k:"--宽", label:"宽 px", type:"text", value:"1080"},
-     {k:"--高", label:"高 px", type:"text", value:"1440"}
-   ]}
-];
-
-let cur = FEATURES[0];
-let images = [];
-
 const $ = id => document.getElementById(id);
+let refs = [];
+let plans = [];        // [{variant, angle, data, raw, ms, cached}]
+let curPlan = 0;
+let CFG = {};
+let STYLES = [];
 
-function renderNav(){
-  $("nav").innerHTML = FEATURES.map(f =>
-    `<button class="navitem${f.key===cur.key?' on':''}" data-k="${f.key}">${f.name}</button>`
-  ).join("");
-  $("nav").querySelectorAll(".navitem").forEach(b=>{
-    b.onclick = ()=>{ cur = FEATURES.find(f=>f.key===b.dataset.k); renderNav(); renderForm(); };
+if (location.protocol === 'file:') {
+  document.body.innerHTML =
+    '<div style="max-width:640px;margin:80px auto;padding:34px;background:#0C1D18;border:1px solid #1D3A31;border-radius:16px;font-size:14px;line-height:1.9;color:#E9F5EF">' +
+    '<div style="font-size:19px;font-weight:700;margin-bottom:14px;color:#33DE9C">请通过快捷方式启动系统</div>' +
+    '<p>你正在直接打开 ui.html，这种方式只能看到界面，无法连接本地服务。</p>' +
+    '<p style="font-weight:600;margin-top:16px">正确启动方式（任选其一）：</p>' +
+    '<ol style="padding-left:22px"><li>双击桌面快捷方式「多模态图文创意生成系统」；</li>' +
+    '<li>运行安装目录下的 <code>启动系统.bat</code>；</li>' +
+    '<li>命令行执行 <code>python "程序目录\\app\\server.py"</code>，再访问 http://127.0.0.1:8765。</li></ol>' +
+    '<p style="margin-top:16px;font-size:12.5px;color:#7C9B8E">开发者：李天旺</p></div>';
+  document.documentElement.classList.remove('splashing');
+}
+
+async function api(path, body) {
+  let res;
+  try {
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  } catch (e) {
+    throw new Error('无法连接本地服务，请重新双击桌面快捷方式启动系统。');
+  }
+  let json = {};
+  try { json = await res.json(); } catch (e) { throw new Error('服务返回内容无法解析'); }
+  if (!json.ok) throw new Error(json.error || '调用失败');
+  return json;
+}
+
+function setStatus(el, type, text) { el.className = 'status ' + type; el.textContent = text; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
+function sec(ms) { return (ms / 1000).toFixed(1) + 's'; }
+
+/* ---------- tab ---------- */
+function setTab(name) {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  $('paneHub').classList.toggle('hidden', name !== 'hub');
+  $('paneMode').classList.toggle('hidden', name !== 'mode');
+  $('paneLeft').classList.toggle('hidden', name !== 'create');
+  $('paneRight').classList.toggle('hidden', name !== 'create');
+  $('paneSetting').classList.toggle('hidden', name !== 'setting');
+  if (name === 'hub') loadHubWorkers();
+}
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => setTab(t.dataset.tab);
+});
+/* 支持通过 ?tab=setting 直接进入设置页（便于截图与快速定位） */
+const qTab = new URLSearchParams(location.search).get('tab');
+if (qTab) setTab(qTab === 'mode' ? 'hub' : qTab); else setTab('hub');
+const qMode = new URLSearchParams(location.search).get('mode');
+
+/* ================= 创作中心：文生图 / 海报 / 插画 / 无损放大 ================= */
+const MODE_META = {
+  t2i: { t: '文生图', s: '文字直接出图 · 多尺寸 / 多张并行', step: '操作顺序：写描述 → 选风格与尺寸 → 生成图片' },
+  poster: { t: '海报创作', s: '简报 → 文案 · 配色 · 版式 → 主视觉', step: '操作顺序：① 生成文案与提示词 → 微调 → ② 生成海报画面' },
+  illust: { t: '插画创作', s: '主体描述 → 专业插画提示词 → 出图', step: '操作顺序：① 生成插画提示词 → 微调 → ② 生成插画' },
+  upscale: { t: '图片无损放大', s: '本地图片 2×／3×／4× 高质量放大', step: '操作顺序：选原图 → 选倍数 → 开始无损放大' },
+  retouch: { t: '图片修图', s: 'AI 一句话精修 · 本地调色裁剪', step: '操作顺序：选原图 → 写修改要求（或调色 / 裁剪）→ 应用并保存' },
+  textfix: { t: '文修图', s: '一句话改画面 · 多候选 · 可连续改', step: '操作顺序：① 选原图 → ② 写一句指令 → ③ 选候选、下载或继续改' },
+  vector: { t: '图片转矢量图', s: '位图 → 可编辑 SVG 路径 · 本机计算', step: '操作顺序：选图 → 定色数与精度 → 开始转矢量 → 下载 SVG' },
+  adobe: { t: '软件接管', s: '对话框 → 自动驱动 Photoshop / Illustrator 出稿', step: '操作顺序：填写对话框 → 点击 Photoshop 或 Illustrator → 软件自动排版成稿' }
+};
+let curMode = 't2i';
+
+function openMode(key) {
+  curMode = MODE_META[key] ? key : 't2i';
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === 'hub'));
+  $('paneHub').classList.add('hidden');
+  $('paneLeft').classList.add('hidden');
+  $('paneRight').classList.add('hidden');
+  $('paneSetting').classList.add('hidden');
+  $('paneMode').classList.remove('hidden');
+  document.querySelectorAll('.mode-body').forEach(el => el.classList.toggle('hidden', el.id !== 'mode-' + curMode));
+  $('modeTitle').innerHTML = esc(MODE_META[curMode].t) + '<em>' + esc(MODE_META[curMode].s) + '</em>';
+  $('modeStep').textContent = MODE_META[curMode].step;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (curMode === 'upscale') loadOutputList();
+  if (curMode === 'retouch') loadOutputList();
+  if (curMode === 'textfix') loadOutputList();
+  if (curMode === 'vector') loadOutputList();
+  if (curMode === 'adobe') loadAdobeStatus();
+}
+document.querySelectorAll('.hubcard').forEach(c => c.onclick = () => openMode(c.dataset.mode));
+$('btnBack').onclick = () => { setTab('hub'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+function bindChips(box) {
+  const el = $(box);
+  if (!el) return;
+  el.querySelectorAll('.pchip').forEach(c => c.onclick = () => {
+    el.querySelectorAll('.pchip').forEach(x => x.classList.remove('on'));
+    c.classList.add('on');
+  });
+}
+bindChips('t2iStyles'); bindChips('upScales'); bindChips('fxFilters'); bindChips('fxCrops');
+function setChip(box, v) {
+  const el = $(box); if (!el) return;
+  el.querySelectorAll('.pchip').forEach(x => x.classList.toggle('on', x.dataset.v === v));
+}
+function chipVal(box) { const on = $(box) ? $(box).querySelector('.pchip.on') : null; return on ? on.dataset.v : ''; }
+function ratioText(sel) { const o = sel && sel.selectedOptions ? sel.selectedOptions[0] : null; return o ? o.textContent.trim() : ''; }
+
+function kb(n) {
+  n = n || 0;
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+
+/* ================= 保存到本地：弹窗让用户自己选保存位置 ================= */
+/* 浏览器支持「文件系统访问接口」时，点下载/导出会先弹出系统「另存为」窗口，
+   用户选好目录和文件名后再写盘；不支持时自动退回浏览器默认下载目录。 */
+const SAVE_MIME = {
+  png: ['PNG 图片', 'image/png'],
+  jpg: ['JPEG 图片', 'image/jpeg'],
+  jpeg: ['JPEG 图片', 'image/jpeg'],
+  webp: ['WEBP 图片', 'image/webp'],
+  svg: ['SVG 矢量图', 'image/svg+xml'],
+  md: ['Markdown 文件', 'text/markdown']
+};
+
+function savePickerOpts(name) {
+  const ext = ((name.split('.').pop() || 'png')).toLowerCase();
+  const t = SAVE_MIME[ext] || ['文件', 'application/octet-stream'];
+  return { suggestedName: name, types: [{ description: t[0], accept: { [t[1]]: ['.' + ext] } }] };
+}
+
+/* 旧式兜底：交给浏览器按默认下载目录存 */
+function saveFallback(url, name) {
+  const a = document.createElement('a');
+  a.href = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'download=1';
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/* load: 返回 {url, name} 的函数或 Promise；返回 {canceled}|{saved}|{fallback} */
+async function saveAs(suggestedName, load) {
+  let handle = null;
+  if (window.showSaveFilePicker) {
+    try {
+      handle = await window.showSaveFilePicker(savePickerOpts(suggestedName));
+    } catch (err) {
+      if (err && err.name === 'AbortError') return { canceled: true };  // 用户点了取消
+      handle = null;                                                    // 不支持 / 被策略禁用
+    }
+  }
+  const target = await load();
+  const url = typeof target === 'string' ? target : target.url;
+  const name = (typeof target === 'string' ? suggestedName : (target.name || suggestedName));
+  if (!handle) {
+    saveFallback(url, name);
+    return { fallback: true, name };
+  }
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('读取文件失败 HTTP ' + res.status);
+    const blob = await res.blob();
+    const w = await handle.createWritable();
+    try {
+      await w.write(blob);
+      await w.close();
+    } catch (err) {
+      try { await w.abort(); } catch (e2) {}
+      throw err;
+    }
+  } catch (err) {
+    const e = new Error('写入失败：' + (err && err.message ? err.message : err));
+    e.picked = handle.name;
+    throw e;
+  }
+  return { saved: handle.name };
+}
+
+/* 直接保存已有作品文件 */
+function saveOutputFile(file, tip) {
+  const url = '/outputs/' + encodeURIComponent(file);
+  return saveAs(file, url).then(r => {
+    if (r.canceled) { if (tip) tip.textContent = '已取消保存'; return r; }
+    if (tip) tip.textContent = r.fallback ? '已按浏览器默认下载目录保存' : '已保存到：' + r.saved;
+    return r;
   });
 }
 
-function renderForm(){
-  $("title").textContent = cur.name;
-  $("desc").textContent = cur.desc;
-  $("form").innerHTML = cur.fields.map(f=>{
-    if(f.type==="textarea")
-      return `<div class="field"><label>${f.label}</label>
-        <textarea id="f_${f.k}">${f.value??""}</textarea></div>`;
-    if(f.type==="select")
-      return `<div class="field"><label>${f.label}</label>
-        <select id="f_${f.k}">${f.options.map(o=>
-          `<option value="${o}"${o===f.value?" selected":""}>${o===""?"（不改）":o}</option>`).join("")}</select></div>`;
-    if(f.type==="image")
-      return `<div class="field"><label>${f.label}</label>
-        <select id="f_${f.k}"><option value="">（先选一张）</option></select></div>`;
-    return `<div class="field"><label>${f.label}</label>
-      <input id="f_${f.k}" value="${f.value??""}"></div>`;
-  }).join("") + `<button class="run" id="go">运行</button>`;
-  $("go").onclick = run;
-  cur.fields.filter(f=>f.type==="image").forEach(f=>fillImages(f.k));
-}
-
-async function fillImages(key){
-  const sel = $("f_"+key);
-  if(!sel) return;
-  const keep = sel.value;
-  const d = await fetch("/api/images").then(r=>r.json()).catch(()=>({images:[]}));
-  const list = d.images || [];
-  sel.innerHTML = `<option value="">（先选一张）</option>` +
-    list.map(p=>`<option value="${p.path}">${p.path}</option>`).join("");
-  if(keep) sel.value = keep;
-}
-
-function log(t, cls){
-  const el = $("log");
-  el.innerHTML += (cls?`<span class="${cls}">${t}</span>`:t);
-  el.scrollTop = el.scrollHeight;
-}
-function setStatus(t, cls){ $("status").innerHTML = `<span class="${cls||''}">${t||""}</span>`; }
-
-async function run(){
-  $("go").disabled = true;
-  $("log").textContent = "";
-  setStatus("运行中…","warn");
-  const args = [];
-  cur.fields.forEach(f=>{
-    const el = $("f_"+f.k);
-    if(!el) return;
-    const v = el.value;
-    if(v === "" || v === null) return;
-    args.push(f.k, v);
+/* 生成 300DPI 印刷版并保存到用户选定位置 */
+function saveOutputFile300(file, tip) {
+  const base = file.replace(/\.[^.]+$/, '');
+  return saveAs(base + '_300dpi.png', async () => {
+    const o = await api('/api/export/dpi', { file: file, dpi: 300 });
+    return { url: '/outputs/' + encodeURIComponent(o.file), name: o.file };
+  }).then(r => {
+    if (r.canceled) { if (tip) tip.textContent = '已取消导出'; return r; }
+    if (tip) tip.textContent = r.fallback ? '印刷版已按默认下载目录保存' : '印刷版已保存到：' + r.saved;
+    return r;
   });
-  try{
-    const r = await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({script:cur.script,args})});
-    const d = await r.json();
-    if(d.stdout) log(d.stdout);
-    if(d.stderr) log(d.stderr,"err");
-    if(d.error) log(d.error,"err");
-    setStatus(d.ok ? `完成 · ${d.seconds??"?"} 秒` : "失败", d.ok?"good":"err");
-    showFiles(d.files||[]);
-  }catch(e){
-    log(String(e),"err"); setStatus("请求失败","err");
-  }finally{
-    $("go").disabled = false;
+}
+
+/* 统一的作品卡片：下载 / 300DPI 印刷版 / 送去无损放大 */
+function shotCard(res) {
+  const url = '/outputs/' + encodeURIComponent(res.file);
+  const d = document.createElement('div');
+  d.className = 'shot';
+  d.innerHTML =
+    '<img src="' + url + '?t=' + Date.now() + '" loading="lazy">' +
+    '<div class="bar"><span>' + esc(res.file) + '</span><span class="ms">' + (res.ms ? sec(res.ms) : '') + '</span></div>' +
+    '<div class="bar"><span style="display:flex;gap:6px;align-items:center">' +
+      (res.score == null ? '' : '<span class="sc ' + (res.score >= 90 ? 'good' : res.score >= 85 ? 'mid' : 'bad') + '">一致性 ' + res.score + '</span>') +
+      (res.regenerated ? '<span class="tag2">已自动重生成</span>' : '') +
+    '</span><button class="u" data-a="dl">下载</button></div>' +
+    '<div class="bar"><span style="display:flex;gap:11px;flex-wrap:wrap;row-gap:2px">' +
+      '<button class="u" data-a="dpi">300DPI 印刷版</button>' +
+      '<button class="u" data-a="up">无损放大 →</button>' +
+      '<button class="u" data-a="tfx">文修图 →</button>' +
+      '<button class="u" data-a="vec">转矢量 →</button>' +
+      '<button class="u" data-a="fx">修图 →</button>' +
+    '</span><span class="ms dpires"></span></div>';
+  d.querySelector('[data-a="dl"]').onclick = async ev => {
+    const btn = ev.currentTarget, out = d.querySelector('.dpires');
+    btn.disabled = true; out.textContent = '请选择保存位置…';
+    try { await saveOutputFile(res.file, out); }
+    catch (e) { out.textContent = '失败：' + e.message; }
+    finally { btn.disabled = false; }
+  };
+  d.querySelector('[data-a="dpi"]').onclick = async ev => {
+    const btn = ev.currentTarget, out = d.querySelector('.dpires');
+    btn.disabled = true; out.textContent = '请选择保存位置…';
+    try { await saveOutputFile300(res.file, out); }
+    catch (e) { out.textContent = '失败：' + e.message; }
+    finally { btn.disabled = false; }
+  };
+  d.querySelector('[data-a="up"]').onclick = () => useForUpscale(res.file);
+  d.querySelector('[data-a="tfx"]').onclick = () => useForTextfix(res.file);
+  d.querySelector('[data-a="vec"]').onclick = () => useForVector(res.file);
+  d.querySelector('[data-a="fx"]').onclick = () => useForRetouch(res.file);
+  return d;
+}
+
+/* ---------- 作品库清单 ---------- */
+async function loadOutputList() {
+  try {
+    const out = await api('/api/outputs/list', { limit: 40 });
+    const items = out.items || [];
+    const opts = '<option value="">不使用作品库图片</option>' + items.map(it =>
+      '<option value="' + esc(it.file) + '">' + esc(it.file) + (it.dims ? ' · ' + esc(it.dims) : '') + '</option>').join('');
+    [['upLib', '不使用作品库图片'], ['fxLib', '不使用作品库图片'], ['tfLib', '不使用作品库图片'], ['vcLib', '不使用作品库图片']].forEach(pair => {
+      const sel = $(pair[0]);
+      if (!sel) return;
+      const cur = sel.value;
+      sel.innerHTML = opts;
+      if (items.some(i => i.file === cur)) sel.value = cur;
+    });
+    return items;
+  } catch (e) { return []; }
+}
+
+async function loadHubWorkers() {
+  try {
+    const out = await api('/api/outputs/list', { limit: 8 });
+    const items = out.items || [];
+    const g = $('hubGallery');
+    if (!items.length) { $('hubEmpty').classList.remove('hidden'); g.innerHTML = ''; return; }
+    $('hubEmpty').classList.add('hidden');
+    g.innerHTML = items.map(it => {
+      const acts = (it.svg ? '<button class="u" data-svgo="' + esc(it.file) + '">浏览器打开</button>' :
+        '<button class="u" data-up="' + esc(it.file) + '">无损放大</button>' +
+        '<button class="u" data-tfx="' + esc(it.file) + '">文修图</button>' +
+        '<button class="u" data-vec="' + esc(it.file) + '">转矢量</button>' +
+        '<button class="u" data-fx="' + esc(it.file) + '">修图</button>') +
+        '<button class="u" data-dl="' + esc(it.file) + '">下载</button>';
+      return '<div class="shot"><img src="/outputs/' + encodeURIComponent(it.file) + '" loading="lazy">' +
+        '<div class="bar"><span>' + (it.svg ? '<b style="color:var(--accent)">SVG</b> ' : '') + esc(it.file) + '</span><span class="ms">' + esc(it.dims || '') + '</span></div>' +
+        '<div class="bar"><span>' + esc(kb(it.size)) + '</span><span class="acts">' +
+          acts + '</span></div></div>';
+    }).join('');
+    g.querySelectorAll('[data-up]').forEach(b => b.onclick = () => useForUpscale(b.dataset.up));
+    g.querySelectorAll('[data-tfx]').forEach(b => b.onclick = () => useForTextfix(b.dataset.tfx));
+    g.querySelectorAll('[data-vec]').forEach(b => b.onclick = () => useForVector(b.dataset.vec));
+    g.querySelectorAll('[data-svgo]').forEach(b => b.onclick = () => window.open('/outputs/' + encodeURIComponent(b.dataset.svgo), '_blank'));
+    g.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => useForRetouch(b.dataset.fx));
+    g.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
+      const old = b.textContent; b.disabled = true; b.textContent = '选择位置…';
+      try { await saveOutputFile(b.dataset.dl, null); }
+      catch (e) { alert('保存失败：' + e.message); }
+      finally { b.disabled = false; b.textContent = old; }
+    });
+  } catch (e) {}
+}
+
+/* ---------- 参考图（各创作入口通用，最多 3 张） ---------- */
+const REF_MAX = 3;
+const REFS = { t2i: [], poster: [], illust: [], upscale: [], adobe: [] };
+
+function refCompress(file) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const max = 1280;
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      const isPng = /png$/i.test(file.type);
+      if (!isPng) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); }
+      g.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL(isPng ? 'image/png' : 'image/jpeg', 0.88));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('图片读取失败')); };
+    img.src = url;
+  });
+}
+
+function refRender(mode) {
+  const box = $('refthumbs-' + mode);
+  if (!box) return;
+  box.innerHTML = '';
+  REFS[mode].forEach((r, i) => {
+    const d = document.createElement('div');
+    d.className = 'refthumb';
+    d.innerHTML = '<img src="' + r.data + '" alt=""><b title="移除这张">✕</b>';
+    d.querySelector('b').onclick = () => { REFS[mode].splice(i, 1); refRender(mode); };
+    box.appendChild(d);
+  });
+  const add = document.querySelector('.refadd[for="ref-' + mode + '"]');
+  if (add) add.style.display = REFS[mode].length >= REF_MAX ? 'none' : '';
+  const hint = $('refhint-' + mode);
+  if (hint) hint.textContent = REFS[mode].length
+    ? (REFS[mode].length + ' / ' + REF_MAX + ' 张已载入，点缩略图右上角 ✕ 可移除')
+    : (mode === 'upscale'
+      ? '放大结果始终以源图像素为准；参考图仅存档并提炼风格，便于同批设计保持一致'
+      : '可上传风格板、配色参考、构图示例；生成时自动提炼风格与配色并写入提示词');
+}
+
+function refData(mode) { return REFS[mode].map(r => r.data); }
+
+function refShow(mode, ana, warn) {
+  const box = $('refout-' + mode);
+  if (!box) return;
+  if (!ana) {
+    if (warn) { box.classList.remove('hidden'); box.innerHTML = '<span class="rk">参考图未生效：</span>' + esc(warn); }
+    else box.classList.add('hidden');
+    return;
+  }
+  const kws = (ana['风格关键词'] || []).join('、') || '—';
+  const cols = (ana['配色'] || []).map(c =>
+    '<span class="rs" style="background:' + esc(c.HEX || '#888') + '"></span>' + esc(c.HEX || '')).join('');
+  box.classList.remove('hidden');
+  box.innerHTML = '<span class="rk">参考图 ' + (ana['张数'] || REFS[mode].length) + ' 张已参与</span>　风格：' + esc(kws) +
+    (cols ? '<br>配色：' + cols : '') +
+    (ana['参考要点'] ? '<br>' + esc(ana['参考要点']) : '');
+}
+
+function refInit(mode) {
+  const input = $('ref-' + mode);
+  if (!input) return;
+  input.onchange = async e => {
+    const files = Array.from(e.target.files || []).slice(0, REF_MAX - REFS[mode].length);
+    for (const f of files) {
+      try { REFS[mode].push({ name: f.name, data: await refCompress(f) }); }
+      catch (err) { alert('图片读取失败：' + err.message); }
+    }
+    e.target.value = '';
+    refRender(mode);
+  };
+}
+['t2i', 'poster', 'illust', 'upscale', 'adobe'].forEach(refInit);
+
+/* ---------- ① 文生图 ---------- */
+$('btnT2i').onclick = async () => {
+  const st = $('t2iStatus');
+  const prompt = $('t2iPrompt').value.trim();
+  if (!prompt) { setStatus(st, 'err', '请先写下画面描述。'); return; }
+  const count = Math.min(3, Math.max(1, parseInt($('t2iCount').value, 10) || 1));
+  $('btnT2i').disabled = true;
+  setStatus(st, 'load', '正在生成 ' + count + ' 张画面' + (count > 1 ? '（并行）' : '') +
+    (REFS.t2i.length ? '，参考图 ' + REFS.t2i.length + ' 张正在提炼风格…' : '，约需 20–60 秒…'));
+  try {
+    const out = await api('/api/t2i', { prompt, style: chipVal('t2iStyles'), size: $('t2iSize').value, count, refs: refData('t2i') });
+    refShow('t2i', out.ref, out.ref_warn);
+    const items = out.items || [];
+    const ok = items.filter(x => x.ok), bad = items.filter(x => !x.ok);
+    if (!ok.length) throw new Error(bad.length ? bad[0].error : '模型未返回图片');
+    $('t2iEmpty').classList.add('hidden');
+    ok.forEach(it => $('t2iGallery').prepend(shotCard(it)));
+    $('t2iTip').textContent = '共 ' + $('t2iGallery').children.length + ' 张';
+    setStatus(st, bad.length ? 'err' : 'ok', '已生成 ' + ok.length + ' 张，用时 ' + sec(out.elapsed_ms) +
+      (bad.length ? '；' + bad.length + ' 张失败：' + bad[0].error : '') + '。作品已存入 outputs 目录。');
+  } catch (e) {
+    setStatus(st, 'err', '出图失败：' + e.message);
+  } finally { $('btnT2i').disabled = false; }
+};
+
+/* ---------- ② 海报创作 ---------- */
+$('btnPsPlan').onclick = async () => {
+  const st = $('psStatus');
+  if (!$('psBrand').value.trim() && !$('psInfo').value.trim()) {
+    setStatus(st, 'err', '请至少填写「主题 / 品牌名称」或「必须表达的信息」。'); return;
+  }
+  $('btnPsPlan').disabled = true;
+  setStatus(st, 'load', '正在撰写标题文案、配色与版式…' + (REFS.poster.length ? '（含 ' + REFS.poster.length + ' 张参考图）' : ''));
+  try {
+    const out = await api('/api/brief/build', {
+      mode: 'poster', brand: $('psBrand').value.trim(), title: $('psTitle').value.trim(),
+      sub: $('psSub').value.trim(), scene: $('psScene').value, style: $('psStyle').value,
+      ratio: ratioText($('psRatio')), color: $('psColor').value.trim(), info: $('psInfo').value.trim(),
+      no_text: $('psNoText').checked, refs: refData('poster')
+    });
+    refShow('poster', out.ref, out.ref_warn);
+    const d = out.data || {};
+    $('psCopyWrap').classList.remove('hidden');
+    $('psOutTitle').textContent = d['主标题'] || '—';
+    $('psOutSub').textContent = d['副标题'] || '—';
+    $('psOutCopy').textContent = d['主文案'] || '—';
+    const pts = d['信息点'] || [];
+    $('psOutPoints').innerHTML = pts.length ? pts.map(x => '<span class="chip">' + esc(x) + '</span>').join('') : '<span class="chip">—</span>';
+    const cs = d['配色方案'] || [];
+    $('psOutColors').innerHTML = cs.map(c =>
+      '<div class="swatch"><i style="background:' + esc(c.HEX || '#ccc') + '"></i>' +
+      '<span class="n">' + esc(c.名称 || '') + '</span><span class="h">' + esc(c.HEX || '') + '</span></div>'
+    ).join('') || '—';
+    $('psOutLayout').textContent = d['版式建议'] || '—';
+    $('psPrompt').value = d['图像提示词'] || '';
+    $('psEmpty').classList.add('hidden');
+    $('psTip').textContent = '文案已生成';
+    setStatus(st, 'ok', '文案与提示词已生成（' + sec(out.ms) + '）。确认或微调右侧提示词后，点「② 生成海报画面」。');
+  } catch (e) {
+    setStatus(st, 'err', '生成失败：' + e.message);
+  } finally { $('btnPsPlan').disabled = false; }
+};
+
+$('btnPsImage').onclick = async () => {
+  const st = $('psImgStatus');
+  const prompt = $('psPrompt').value.trim();
+  if (!prompt) { setStatus($('psStatus'), 'err', '请先点「① 生成文案与提示词」，或直接在右侧填写图像提示词。'); return; }
+  $('btnPsImage').disabled = true;
+  setStatus(st, 'load', '正在生成海报主视觉，约需 20–60 秒…');
+  try {
+    const out = await api('/api/image', { prompt, size: $('psRatio').value, refs: refData('poster') });
+    refShow('poster', out.ref, out.ref_warn);
+    $('psEmpty').classList.add('hidden');
+    $('psGallery').prepend(shotCard(out));
+    setStatus(st, 'ok', '海报已生成（' + sec(out.ms) + '），已保存到输出目录。');
+  } catch (e) {
+    setStatus(st, 'err', '出图失败：' + e.message);
+  } finally { $('btnPsImage').disabled = false; }
+};
+
+/* ---------- ③ 插画创作 ---------- */
+$('btnIlPlan').onclick = async () => {
+  const st = $('ilStatus');
+  if (!$('ilSubject').value.trim()) { setStatus(st, 'err', '请先描述画面主体与情节。'); return; }
+  $('btnIlPlan').disabled = true;
+  setStatus(st, 'load', '正在转写专业插画提示词…' + (REFS.illust.length ? '（含 ' + REFS.illust.length + ' 张参考图）' : ''));
+  try {
+    const out = await api('/api/brief/build', {
+      mode: 'illust', subject: $('ilSubject').value.trim(), style: $('ilStyle').value,
+      tone: $('ilTone').value, comp: $('ilComp').value, ratio: ratioText($('ilRatio')),
+      use: $('ilUse').value, extra: $('ilExtra').value.trim(), refs: refData('illust')
+    });
+    refShow('illust', out.ref, out.ref_warn);
+    const d = out.data || {};
+    $('ilPromptWrap').classList.remove('hidden');
+    $('ilDesc').textContent = d['画面解读'] || '—';
+    const keys = [].concat(d['色彩关键词'] || [], d['构图建议'] ? [d['构图建议']] : []);
+    $('ilKeys').innerHTML = keys.length ? keys.map(x => '<span class="chip">' + esc(x) + '</span>').join('') : '<span class="chip">—</span>';
+    $('ilPrompt').value = d['图像提示词'] || '';
+    $('ilEmpty').classList.add('hidden');
+    $('ilTip').textContent = '提示词已生成';
+    setStatus(st, 'ok', '插画提示词已生成（' + sec(out.ms) + '）。微调后可点「② 生成插画」。');
+  } catch (e) {
+    setStatus(st, 'err', '生成失败：' + e.message);
+  } finally { $('btnIlPlan').disabled = false; }
+};
+
+$('btnIlImage').onclick = async () => {
+  const st = $('ilImgStatus');
+  const prompt = $('ilPrompt').value.trim();
+  if (!prompt) { setStatus($('ilStatus'), 'err', '请先点「① 生成插画提示词」，或直接填写提示词。'); return; }
+  $('btnIlImage').disabled = true;
+  setStatus(st, 'load', '正在生成插画，约需 20–60 秒…');
+  try {
+    const out = await api('/api/image', { prompt, size: $('ilRatio').value, refs: refData('illust') });
+    refShow('illust', out.ref, out.ref_warn);
+    $('ilEmpty').classList.add('hidden');
+    $('ilGallery').prepend(shotCard(out));
+    setStatus(st, 'ok', '插画已生成（' + sec(out.ms) + '），已保存到输出目录。');
+  } catch (e) {
+    setStatus(st, 'err', '出图失败：' + e.message);
+  } finally { $('btnIlImage').disabled = false; }
+};
+
+/* ---------- ④ 图片无损放大 ---------- */
+let upSrc = null;          // {file:'xxx.png'} 或 {data:'data:image/png;base64,...', name:'xx.png'}
+let upCurFile = '';        // 最近一次放大结果，便于「继续放大」
+
+$('upFile').onchange = e => {
+  const f = (e.target.files || [])[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    upSrc = { data: r.result, name: f.name };
+    $('upName').textContent = f.name + ' · ' + kb(f.size);
+    $('upLib').value = '';
+    previewUpscale(r.result);
+  };
+  r.readAsDataURL(f);
+  e.target.value = '';
+};
+
+$('upLib').onchange = () => {
+  const v = $('upLib').value;
+  if (!v) return;
+  upSrc = { file: v };
+  $('upName').textContent = '来自作品库：' + v;
+  previewUpscale('/outputs/' + encodeURIComponent(v));
+};
+
+function previewUpscale(src) {
+  $('upEmpty').classList.add('hidden');
+  $('upResult').classList.remove('hidden');
+  const a = $('upImgA');
+  a.onload = () => { $('upCapA').textContent = a.naturalWidth + ' × ' + a.naturalHeight + ' px'; };
+  a.src = src;
+  $('upImgB').removeAttribute('src');
+  $('upCapB').textContent = '待处理';
+  $('upKv').innerHTML = '';
+  $('upDownload').setAttribute('href', '#');
+}
+
+$('btnUpscale').onclick = async () => {
+  const st = $('upStatus');
+  if (!upSrc) { setStatus(st, 'err', '请先选择一张本地图片，或从作品库挑一张。'); return; }
+  const scale = parseFloat(chipVal('upScales')) || 3;
+  $('btnUpscale').disabled = true;
+  setStatus(st, 'load', '正在做 ' + scale + '× 无损放大，大图约需数秒…');
+  previewUpscale(upSrc.file ? '/outputs/' + encodeURIComponent(upSrc.file) : upSrc.data);
+  try {
+    const body = upSrc.file
+      ? { file: upSrc.file, scale, dpi: $('upDpi').checked ? 300 : 0, refs: refData('upscale') }
+      : { data: upSrc.data, name: upSrc.name, scale, dpi: $('upDpi').checked ? 300 : 0, refs: refData('upscale') };
+    const out = await api('/api/upscale', body);
+    refShow('upscale', out.ref, out.ref_warn);
+    upCurFile = out.file;
+    const url = '/outputs/' + encodeURIComponent(out.file);
+    $('upImgB').src = url + '?t=' + Date.now();
+    $('upCapB').textContent = out.dst[0] + ' × ' + out.dst[1] + ' px';
+    $('upKv').innerHTML =
+      '<span>原图 <b>' + out.src[0] + '×' + out.src[1] + '</b></span>' +
+      '<span>放大后 <b>' + out.dst[0] + '×' + out.dst[1] + '</b></span>' +
+      '<span>倍数 <b>' + out.scale + '×</b></span>' +
+      '<span>像素量 <b>' + (out.dst[0] * out.dst[1] / 1e6).toFixed(1) + ' MP</b></span>' +
+      '<span>文件 <b>' + kb(out.size) + '</b></span>' +
+      '<span>' + (out.dpi ? '已写入 <b>' + out.dpi + 'DPI</b>' : '未写印刷标定') + '</span>';
+    $('upTip').textContent = '已完成 ' + out.scale + '×';
+    upSrc = { file: out.file };
+    setStatus(st, 'ok', '放大完成：' + out.src[0] + '×' + out.src[1] + ' → ' + out.dst[0] + '×' + out.dst[1] +
+      '，用时 ' + sec(out.ms) + '，已保存为 ' + out.file + '。');
+    loadOutputList();
+  } catch (e) {
+    setStatus(st, 'err', '放大失败：' + e.message);
+  } finally { $('btnUpscale').disabled = false; }
+};
+
+$('upAgain').onclick = () => {
+  if (!upCurFile) return;
+  useForUpscale(upCurFile);
+};
+$('upDownload').onclick = async () => {
+  const st = $('upStatus2');
+  if (!upCurFile) { setStatus(st, 'err', '请先完成一次放大。'); return; }
+  $('upDownload').disabled = true;
+  setStatus(st, 'load', '请在弹出的「另存为」窗口中选择保存位置…');
+  try {
+    const r = await saveOutputFile(upCurFile, null);
+    if (r.canceled) setStatus(st, 'err', '已取消保存。');
+    else if (r.fallback) setStatus(st, 'ok', '浏览器已按默认下载目录保存：' + r.name);
+    else setStatus(st, 'ok', '放大图已保存到：' + r.saved);
+  } catch (e) { setStatus(st, 'err', '保存失败：' + e.message); }
+  finally { $('upDownload').disabled = false; }
+};
+$('upPrint').onclick = async () => {
+  const st = $('upStatus2');
+  if (!upCurFile) { setStatus(st, 'err', '请先完成一次放大。'); return; }
+  $('upPrint').disabled = true;
+  setStatus(st, 'load', '请在弹出的「另存为」窗口中选择保存位置…');
+  try {
+    const r = await saveOutputFile300(upCurFile, null);
+    if (r.canceled) setStatus(st, 'err', '已取消导出。');
+    else if (r.fallback) setStatus(st, 'ok', '印刷版已按默认下载目录保存：' + r.name);
+    else setStatus(st, 'ok', '印刷版已保存到：' + r.saved);
+  } catch (e) { setStatus(st, 'err', '导出失败：' + e.message); }
+  finally { $('upPrint').disabled = false; }
+};
+
+function useForUpscale(file) {
+  upSrc = { file };
+  openMode('upscale');
+  loadOutputList().then(() => {
+    $('upLib').value = file;
+    $('upName').textContent = '来自作品库：' + file;
+  });
+  previewUpscale('/outputs/' + encodeURIComponent(file));
+}
+
+/* ---------- ⑤ 图片修图（AI 一句话精修 + 本地调色裁剪） ---------- */
+let fxSrc = null;                      // {data:'data:...', name:'xx.png'} 或 {file:'xxx.png'}
+let fxCur = '';                        // 最近一次修图结果文件名
+let fxDir = { rotate: 0, flip: 'none' };
+
+function fxSyncDir() {
+  const r = fxDir.rotate, f = fxDir.flip;
+  $('fxDirState').textContent = '当前：' + (r ? '旋转 ' + r + '°' : '不旋转') +
+    '、' + (f === 'none' ? '不翻转' : f === 'h' ? '水平翻转' : '垂直翻转');
+}
+
+$('fxFile').onchange = e => {
+  const f = (e.target.files || [])[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    fxSrc = { data: r.result, name: f.name };
+    $('fxName').textContent = f.name + ' · ' + kb(f.size);
+    $('fxLib').value = '';
+    previewRetouch(r.result);
+  };
+  r.readAsDataURL(f);
+  e.target.value = '';
+};
+
+$('fxLib').onchange = () => {
+  const v = $('fxLib').value;
+  if (!v) return;
+  fxSrc = { file: v };
+  $('fxName').textContent = '来自作品库：' + v;
+  previewRetouch('/outputs/' + encodeURIComponent(v));
+};
+
+function previewRetouch(src) {
+  $('fxEmpty').classList.add('hidden');
+  $('fxResult').classList.remove('hidden');
+  const a = $('fxImgA');
+  a.onload = () => { $('fxCapA').textContent = a.naturalWidth + ' × ' + a.naturalHeight + ' px'; };
+  a.src = src;
+  $('fxImgB').removeAttribute('src');
+  $('fxCapB').textContent = '待处理';
+  $('fxKv').innerHTML = '';
+  $('fxTip').textContent = '待处理';
+  $('fxStatus').className = 'status';
+  $('fxStatus').textContent = '';
+  $('fxAiStatus').className = 'status';
+  $('fxAiStatus').textContent = '';
+}
+
+/* 快捷修图选项：点一下把整句要求填进输入框，可再改 */
+$('fxPresets').querySelectorAll('.pchip').forEach(c => c.onclick = () => {
+  $('fxPrompt').value = c.dataset.t;
+  $('fxPrompt').focus();
+});
+
+/* 调色滑杆：实时显示数值，双击归零 */
+[['fxBright', 'fxBrightv'], ['fxContrast', 'fxContrastv'],
+ ['fxSat', 'fxSatv'], ['fxTemp', 'fxTempv']].forEach(p => {
+  const el = $(p[0]), out = $(p[1]);
+  const sync = () => {
+    const v = parseInt(el.value, 10) || 0;
+    out.textContent = (v > 0 ? '+' : '') + v;
+  };
+  el.oninput = sync;
+  el.ondblclick = () => { el.value = 0; sync(); };
+  sync();
+});
+
+$('fxRotL').onclick = () => { fxDir.rotate = (fxDir.rotate + 270) % 360; fxSyncDir(); };
+$('fxRotR').onclick = () => { fxDir.rotate = (fxDir.rotate + 90) % 360; fxSyncDir(); };
+$('fxFlipH').onclick = () => { fxDir.flip = fxDir.flip === 'h' ? 'none' : 'h'; fxSyncDir(); };
+$('fxFlipV').onclick = () => { fxDir.flip = fxDir.flip === 'v' ? 'none' : 'v'; fxSyncDir(); };
+fxSyncDir();
+
+$('btnFxReset').onclick = () => {
+  ['fxBright', 'fxContrast', 'fxSat', 'fxTemp'].forEach(id => {
+    const el = $(id); el.value = 0; el.dispatchEvent(new Event('input'));
+  });
+  setChip('fxFilters', 'none');
+  setChip('fxCrops', 'none');
+  fxDir = { rotate: 0, flip: 'none' };
+  fxSyncDir();
+  setStatus($('fxStatus'), 'ok', '已恢复默认：滑杆归零，滤镜与裁剪为原图。');
+};
+
+function fxPayload(extra) {
+  const dpi = $('fxDpi').checked ? 300 : 0;
+  const base = fxSrc.file
+    ? { file: fxSrc.file, dpi }
+    : { data: fxSrc.data, name: fxSrc.name, dpi };
+  return Object.assign(base, extra);
+}
+
+function fxShow(out) {
+  fxCur = out.file;
+  $('fxEmpty').classList.add('hidden');
+  $('fxResult').classList.remove('hidden');
+  const b = $('fxImgB');
+  b.src = '/outputs/' + encodeURIComponent(out.file) + '?t=' + Date.now();
+  $('fxCapB').textContent = out.dst[0] + ' × ' + out.dst[1] + ' px';
+  $('fxKv').innerHTML =
+    '<span>方式 <b>' + esc(out.mode_name) + '</b></span>' +
+    '<span>原图 <b>' + out.src[0] + '×' + out.src[1] + '</b></span>' +
+    '<span>修图后 <b>' + out.dst[0] + '×' + out.dst[1] + '</b></span>' +
+    '<span>文件 <b>' + kb(out.size) + '</b></span>' +
+    '<span>' + (out.dpi ? '已写入 <b>' + out.dpi + 'DPI</b>' : '未写印刷标定') + '</span>';
+  $('fxTip').textContent = out.mode_name;
+  // 修好的图直接作为下一轮的源图，可连续叠加本地调整或继续让 AI 精修
+  fxSrc = { file: out.file };
+  $('fxName').textContent = '当前源图（作品库）：' + out.file;
+  $('fxLib').value = '';
+  loadOutputList();
+}
+
+$('btnFxAi').onclick = async () => {
+  const st = $('fxAiStatus');
+  if (!fxSrc) { setStatus(st, 'err', '请先选择一张本地图片，或从作品库挑一张。'); return; }
+  const prompt = $('fxPrompt').value.trim();
+  if (prompt.length < 2) { setStatus(st, 'err', '请先写清楚要修什么，或点上面的快捷修图选项。'); return; }
+  $('btnFxAi').disabled = true; $('btnFxLocal').disabled = true;
+  setStatus(st, 'load', '正在按你的要求精修画面，约需 20–60 秒…');
+  try {
+    const out = await api('/api/retouch', fxPayload({ mode: 'ai', prompt }));
+    fxShow(out);
+    setStatus(st, 'ok', 'AI 修图完成（' + sec(out.ms) + '），已保存为 ' + out.file + '。');
+    setStatus($('fxStatus2'), '', '');
+  } catch (e) {
+    setStatus(st, 'err', 'AI 修图失败：' + e.message);
+  } finally { $('btnFxAi').disabled = false; $('btnFxLocal').disabled = false; }
+};
+
+$('btnFxLocal').onclick = async () => {
+  const st = $('fxStatus');
+  if (!fxSrc) { setStatus(st, 'err', '请先选择一张本地图片，或从作品库挑一张。'); return; }
+  const adjust = {
+    brightness: parseInt($('fxBright').value, 10) || 0,
+    contrast: parseInt($('fxContrast').value, 10) || 0,
+    saturation: parseInt($('fxSat').value, 10) || 0,
+    temperature: parseInt($('fxTemp').value, 10) || 0
+  };
+  $('btnFxLocal').disabled = true; $('btnFxAi').disabled = true;
+  setStatus(st, 'load', '正在本机处理调色与裁剪…');
+  try {
+    const out = await api('/api/retouch', fxPayload({
+      mode: 'local', adjust,
+      filter: chipVal('fxFilters') || 'none',
+      crop: chipVal('fxCrops') || 'none',
+      rotate: fxDir.rotate, flip: fxDir.flip
+    }));
+    fxShow(out);
+    setStatus(st, 'ok', '本地调整完成（' + sec(out.ms) + '）：' + out.note);
+  } catch (e) {
+    setStatus(st, 'err', '处理失败：' + e.message);
+  } finally { $('btnFxLocal').disabled = false; $('btnFxAi').disabled = false; }
+};
+
+$('fxDownload').onclick = async () => {
+  const st = $('fxStatus2');
+  if (!fxCur) { setStatus(st, 'err', '请先完成一次修图。'); return; }
+  $('fxDownload').disabled = true;
+  setStatus(st, 'load', '请在弹出的「另存为」窗口中选择保存位置…');
+  try {
+    const r = await saveOutputFile(fxCur, null);
+    if (r.canceled) setStatus(st, 'err', '已取消保存。');
+    else if (r.fallback) setStatus(st, 'ok', '浏览器已按默认下载目录保存：' + r.name);
+    else setStatus(st, 'ok', '修图结果已保存到：' + r.saved);
+  } catch (e) { setStatus(st, 'err', '保存失败：' + e.message); }
+  finally { $('fxDownload').disabled = false; }
+};
+
+$('fxPrint').onclick = async () => {
+  const st = $('fxStatus2');
+  if (!fxCur) { setStatus(st, 'err', '请先完成一次修图。'); return; }
+  $('fxPrint').disabled = true;
+  setStatus(st, 'load', '请在弹出的「另存为」窗口中选择保存位置…');
+  try {
+    const r = await saveOutputFile300(fxCur, null);
+    if (r.canceled) setStatus(st, 'err', '已取消导出。');
+    else if (r.fallback) setStatus(st, 'ok', '印刷版已按默认下载目录保存：' + r.name);
+    else setStatus(st, 'ok', '印刷版已保存到：' + r.saved);
+  } catch (e) { setStatus(st, 'err', '导出失败：' + e.message); }
+  finally { $('fxPrint').disabled = false; }
+};
+
+$('fxAgain').onclick = () => {
+  if (!fxCur) { setStatus($('fxStatus2'), 'err', '请先完成一次修图。'); return; }
+  fxSrc = { file: fxCur };
+  $('fxName').textContent = '当前源图（作品库）：' + fxCur;
+  previewRetouch('/outputs/' + encodeURIComponent(fxCur));
+  setStatus($('fxStatus'), 'ok', '已把修好的图设为源图，可以继续叠加调整或再让 AI 精修。');
+};
+$('fxToUp').onclick = () => { if (fxCur) useForUpscale(fxCur); };
+
+/* 作品卡片 → 直接送去修图 */
+function useForRetouch(file) {
+  fxSrc = { file };
+  openMode('retouch');
+  loadOutputList().then(() => {
+    $('fxLib').value = file;
+    $('fxName').textContent = '来自作品库：' + file;
+  });
+  previewRetouch('/outputs/' + encodeURIComponent(file));
+}
+
+/* ---------- ⑤ 文修图（一句话改画面 · 多候选 · 连续修改） ---------- */
+let tfSrc = null;      // {data,name} 本地上传 或 {file} 作品库
+let tfCur = '';        // 当前选中的候选文件名
+let tfPrev = '';       // 原图预览地址（dataURL 或 /outputs/xx）
+let tfLast = null;     // 最近一次运行返回
+let tfHist = [];       // 修改链记录
+
+$('tfFile').onchange = e => {
+  const f = (e.target.files || [])[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    tfSrc = { data: r.result, name: f.name };
+    $('tfName').textContent = f.name + ' · ' + kb(f.size);
+    $('tfLib').value = '';
+    tfPreviewSrc(r.result);
+  };
+  r.readAsDataURL(f);
+  e.target.value = '';
+};
+
+$('tfLib').onchange = () => {
+  const v = $('tfLib').value;
+  if (!v) return;
+  tfSrc = { file: v };
+  $('tfName').textContent = '来自作品库：' + v;
+  tfPreviewSrc('/outputs/' + encodeURIComponent(v));
+};
+
+/* 选好源图：右侧先把原图亮出来，改后区域留空等候选 */
+function tfPreviewSrc(url) {
+  tfPrev = url;
+  tfCur = '';
+  $('tfEmpty').classList.add('hidden');
+  $('tfResult').classList.remove('hidden');
+  const a = $('tfImgA');
+  a.onload = () => { $('tfCapA').textContent = a.naturalWidth + ' × ' + a.naturalHeight + ' px'; };
+  a.src = url;
+  $('tfImgB').removeAttribute('src');
+  $('tfCapB').textContent = '待生成';
+  $('tfGrid').innerHTML = '';
+  $('tfKv').innerHTML = '';
+  $('tfTip').textContent = '待生成';
+  setStatus($('tfStatus2'), '', '');
+}
+
+/* 快捷选项：把整句追加进输入框，一句话可写多件事 */
+$('tfPresets').querySelectorAll('.pchip').forEach(c => c.onclick = () => {
+  const el = $('tfPrompt');
+  const cur = el.value.trim().replace(/[；;。\s]+$/, '');
+  el.value = cur ? cur + '；' + c.dataset.t : c.dataset.t;
+  el.focus();
+});
+
+function tfRenderHist() {
+  const box = $('tfHist');
+  if (!tfHist.length) {
+    box.innerHTML = '<p class="mini" style="margin:0">还没有修改记录，改一次就会记一条。</p>';
+    return;
+  }
+  box.innerHTML = tfHist.slice(0, 12).map((h, i) =>
+    '<div><b>第 ' + (tfHist.length - i) + ' 轮</b>　' + esc(h.prompt) +
+      '<div style="color:var(--hint)">' + esc(h.level) + ' · 出 ' + h.n + ' 张 · 源图 ' + esc(h.src || '本地上传') + '</div></div>'
+  ).join('<div style="height:7px"></div>');
+}
+
+/* 展示一批候选 */
+function tfShow(out) {
+  const ok = (out.items || []).filter(x => x.ok);
+  $('tfEmpty').classList.add('hidden');
+  $('tfResult').classList.remove('hidden');
+  $('tfGrid').innerHTML = ok.map((it, i) =>
+    '<button type="button" class="tfitem" data-file="' + esc(it.file) + '">' +
+      '<img src="/outputs/' + encodeURIComponent(it.file) + '?t=' + Date.now() + '" loading="lazy" alt="候选 ' + (i + 1) + '">' +
+      '<span>方案 ' + (i + 1) + ' · ' + it.dst[0] + '×' + it.dst[1] + '</span>' +
+    '</button>').join('');
+  $('tfGrid').querySelectorAll('.tfitem').forEach(b => b.onclick = () => tfPick(b.dataset.file));
+  const a = $('tfImgA');
+  a.onload = () => { $('tfCapA').textContent = a.naturalWidth + ' × ' + a.naturalHeight + ' px'; };
+  if (tfPrev) a.src = tfPrev;
+  if (ok.length) tfPick(ok[0].file);
+  tfHist.unshift({
+    prompt: out.prompt, level: out.level_name, n: ok.length,
+    src: (tfSrc && tfSrc.file) ? tfSrc.file : (out.src_file || '本地上传')
+  });
+  tfRenderHist();
+  loadOutputList();
+}
+
+/* 选中某张候选，做前后对比 */
+function tfPick(file) {
+  tfCur = file;
+  $('tfGrid').querySelectorAll('.tfitem').forEach(b => b.classList.toggle('on', b.dataset.file === file));
+  const b = $('tfImgB');
+  b.onload = () => { $('tfCapB').textContent = b.naturalWidth + ' × ' + b.naturalHeight + ' px'; };
+  b.src = '/outputs/' + encodeURIComponent(file) + '?t=' + Date.now();
+  const it = (((tfLast || {}).items) || []).find(x => x.file === file) || {};
+  $('tfKv').innerHTML =
+    '<span>改动尺度 <b>' + esc((tfLast || {}).level_name || '—') + '</b></span>' +
+    '<span>产出 <b>' + (it.dst ? it.dst[0] + '×' + it.dst[1] : '—') + '</b></span>' +
+    '<span>文件 <b>' + kb(it.size || 0) + '</b></span>' +
+    '<span>' + (it.dpi ? '已写入 <b>' + it.dpi + 'DPI</b>' : '未写印刷标定') + '</span>';
+  $('tfTip').textContent = '已选方案';
+  setStatus($('tfStatus2'), '', '');
+}
+
+$('btnTfRun').onclick = async () => {
+  const st = $('tfStatus');
+  if (!tfSrc) { setStatus(st, 'err', '请先选一张本地图片，或从作品库挑一张。'); return; }
+  const prompt = $('tfPrompt').value.trim();
+  if (prompt.length < 2) { setStatus(st, 'err', '请先写一句要改什么，或点上面的快捷选项。'); return; }
+  const count = parseInt($('tfCount').value, 10) || 1;
+  const payload = Object.assign(
+    tfSrc.file ? { file: tfSrc.file } : { data: tfSrc.data, name: tfSrc.name },
+    {
+      prompt, level: $('tfLevel').value, count,
+      keep_text: $('tfKeepText').checked ? 1 : 0,
+      dpi: $('tfDpi').checked ? 300 : 0
+    });
+  $('btnTfRun').disabled = true; $('btnTfClear').disabled = true;
+  setStatus(st, 'load', '正在按指令改画面，出 ' + count + ' 张候选，约需 20–90 秒…');
+  try {
+    const out = await api('/api/textfix', payload);
+    tfLast = out;
+    tfShow(out);
+    setStatus(st, 'ok', out.ok_count === out.count
+      ? '改图完成（' + sec(out.ms) + '），出了 ' + out.ok_count + ' 张候选，点选一张看前后对比。'
+      : '部分候选成功（' + out.ok_count + '/' + out.count + '），可直接再点一次重跑。');
+  } catch (e) {
+    setStatus(st, 'err', '文修失败：' + e.message);
+  } finally { $('btnTfRun').disabled = false; $('btnTfClear').disabled = false; }
+};
+
+$('tfDownload').onclick = async () => {
+  const st = $('tfStatus2');
+  if (!tfCur) { setStatus(st, 'err', '请先选一张候选。'); return; }
+  $('tfDownload').disabled = true;
+  setStatus(st, 'load', '请在弹出的「另存为」窗口中选择保存位置…');
+  try {
+    const r = await saveOutputFile(tfCur, null);
+    if (r.canceled) setStatus(st, 'err', '已取消保存。');
+    else if (r.fallback) setStatus(st, 'ok', '浏览器已按默认下载目录保存：' + r.name);
+    else setStatus(st, 'ok', '已保存到：' + r.saved);
+  } catch (e) { setStatus(st, 'err', '保存失败：' + e.message); }
+  finally { $('tfDownload').disabled = false; }
+};
+
+$('tfPrint').onclick = async () => {
+  const st = $('tfStatus2');
+  if (!tfCur) { setStatus(st, 'err', '请先选一张候选。'); return; }
+  $('tfPrint').disabled = true;
+  setStatus(st, 'load', '请在弹出的「另存为」窗口中选择保存位置…');
+  try {
+    const r = await saveOutputFile300(tfCur, null);
+    if (r.canceled) setStatus(st, 'err', '已取消导出。');
+    else if (r.fallback) setStatus(st, 'ok', '印刷版已按默认下载目录保存：' + r.name);
+    else setStatus(st, 'ok', '印刷版已保存到：' + r.saved);
+  } catch (e) { setStatus(st, 'err', '导出失败：' + e.message); }
+  finally { $('tfPrint').disabled = false; }
+};
+
+$('tfAgain').onclick = () => {
+  if (!tfCur) { setStatus($('tfStatus2'), 'err', '请先选一张候选，再继续改。'); return; }
+  tfSrc = { file: tfCur };
+  $('tfLib').value = '';
+  $('tfName').textContent = '当前源图（作品库）：' + tfCur;
+  $('tfPrompt').value = '';
+  tfPreviewSrc('/outputs/' + encodeURIComponent(tfCur));
+  setStatus($('tfStatus'), 'ok', '已把选中的候选设为源图，写下一句要继续改哪里，就能在它的基础上叠加修改。');
+};
+
+$('tfToFx').onclick = () => { if (tfCur) useForRetouch(tfCur); };
+
+$('btnTfClear').onclick = () => {
+  tfSrc = null; tfCur = ''; tfPrev = '';
+  $('tfPrompt').value = '';
+  $('tfName').textContent = '未选择文件（PNG / JPG / WEBP / BMP）';
+  $('tfLib').value = '';
+  $('tfEmpty').classList.remove('hidden');
+  $('tfResult').classList.add('hidden');
+  $('tfGrid').innerHTML = '';
+  $('tfTip').textContent = '待处理';
+  setStatus($('tfStatus'), '', '');
+  setStatus($('tfStatus2'), '', '');
+};
+
+/* 作品卡片 → 直接送去文修图 */
+function useForTextfix(file) {
+  openMode('textfix');
+  tfSrc = { file };
+  $('tfName').textContent = '来自作品库：' + file;
+  tfPreviewSrc('/outputs/' + encodeURIComponent(file));
+  loadOutputList().then(() => { $('tfLib').value = file; });
+}
+
+/* ---------- ⑥ 图片转矢量图（位图 → SVG 路径，本机计算） ---------- */
+let vcSrc = null;      // {data,name} 本地上传 或 {file} 作品库
+let vcCur = '';        // 当前生成的 SVG 文件名
+let vcPrev = '';       // 原图预览地址
+let vcLast = null;     // 最近一次返回
+
+$('vcFile').onchange = e => {
+  const f = (e.target.files || [])[0];
+  if (!f) return;
+  if (!/^image\//.test(f.type) && !/\.(png|jpe?g|webp|bmp)$/i.test(f.name)) {
+    setStatus($('vcStatus'), 'err', '请选 PNG／JPG／WEBP／BMP 图片（SVG 已经是矢量图，不用再转）。');
+    e.target.value = ''; return;
+  }
+  const r = new FileReader();
+  r.onload = () => {
+    vcSrc = { data: r.result, name: f.name };
+    $('vcName').textContent = f.name + ' · ' + kb(f.size);
+    $('vcLib').value = '';
+    vcPreviewSrc(r.result);
+  };
+  r.readAsDataURL(f);
+  e.target.value = '';
+};
+
+$('vcLib').onchange = () => {
+  const v = $('vcLib').value;
+  if (!v) return;
+  if (/\.svg$/i.test(v)) {
+    setStatus($('vcStatus'), 'err', '这张已经是 SVG 矢量图了，选一张 PNG／JPG 位图来转。');
+    $('vcLib').value = ''; return;
+  }
+  vcSrc = { file: v };
+  $('vcName').textContent = '来自作品库：' + v;
+  $('vcLib').value = v;
+  vcPreviewSrc('/outputs/' + encodeURIComponent(v));
+};
+
+/* 选好源图：右侧先亮出原图，矢量图位置留空 */
+function vcPreviewSrc(url) {
+  vcPrev = url;
+  vcCur = '';
+  $('vcEmpty').classList.add('hidden');
+  $('vcResult').classList.remove('hidden');
+  const a = $('vcImgA');
+  a.onload = () => { $('vcCapA').textContent = a.naturalWidth + ' × ' + a.naturalHeight + ' px'; };
+  a.src = url;
+  const b = $('vcImgB');
+  b.removeAttribute('src');
+  $('vcCapB').textContent = '待生成';
+  $('vcKv').innerHTML = '';
+  $('vcPal').innerHTML = '';
+  $('vcTip').textContent = '待生成';
+  setStatus($('vcStatus2'), '', '');
+}
+
+$('btnVcRun').onclick = async () => {
+  const st = $('vcStatus');
+  if (!vcSrc) { setStatus(st, 'err', '请先选一张本地图片，或从作品库挑一张位图。'); return; }
+  const payload = Object.assign(
+    vcSrc.file ? { file: vcSrc.file } : { data: vcSrc.data, name: vcSrc.name },
+    {
+      colors: parseInt($('vcColors').value, 10) || 8,
+      detail: $('vcDetail').value,
+      smooth: $('vcSmooth').checked ? 1 : 0
+    });
+  $('btnVcRun').disabled = true; $('btnVcClear').disabled = true;
+  setStatus(st, 'load', '正在分析色块与追踪轮廓，全部在本机计算，约 3–15 秒…');
+  try {
+    const out = await api('/api/vectorize', payload);
+    vcLast = out;
+    vcShow(out);
+    setStatus(st, 'ok', '已转成矢量图（' + sec(out.ms) + '）：' + out.layers + ' 个色层 / ' +
+      out.subpaths + ' 条路径，SVG 大小 ' + kb(out.size) + '。');
+  } catch (e) {
+    setStatus(st, 'err', '转矢量失败：' + e.message);
+  } finally { $('btnVcRun').disabled = false; $('btnVcClear').disabled = false; }
+};
+
+function vcShow(out) {
+  vcCur = out.file;
+  $('vcEmpty').classList.add('hidden');
+  $('vcResult').classList.remove('hidden');
+  const a = $('vcImgA');
+  a.onload = () => { $('vcCapA').textContent = a.naturalWidth + ' × ' + a.naturalHeight + ' px'; };
+  if (vcPrev) a.src = vcPrev;
+  const b = $('vcImgB');
+  b.onload = () => { $('vcCapB').textContent = b.naturalWidth + ' × ' + b.naturalHeight + ' px（可任意放大）'; };
+  b.src = '/outputs/' + encodeURIComponent(out.file) + '?t=' + Date.now();
+  $('vcKv').innerHTML =
+    '<span>原图尺寸 <b>' + (out.src ? out.src[0] + '×' + out.src[1] : '—') + '</b></span>' +
+    '<span>矢量画布 <b>' + (out.out ? out.out[0] + '×' + out.out[1] : '—') + '</b></span>' +
+    '<span>色层 <b>' + out.layers + '</b> · 路径 <b>' + out.subpaths + '</b></span>' +
+    '<span>节点 <b>' + out.nodes + '</b></span>' +
+    '<span>SVG 大小 <b>' + kb(out.size) + '</b></span>' +
+    '<span>精度 <b>' + esc(out.detail_name) + '</b>' + (out.smooth ? ' · 已平滑' : ' · 未平滑') + '</span>' +
+    '<span>耗时 <b>' + sec(out.ms) + '</b></span>';
+  $('vcPal').innerHTML = '<em>识别出的调色板：</em>' +
+    (out.palette || []).map(h => '<i style="background:' + esc(h) + '" title="' + esc(h) + '"></i>').join('');
+  $('vcTip').textContent = '已生成';
+  setStatus($('vcStatus2'), '', '');
+  loadOutputList();
+}
+
+$('vcDownload').onclick = async () => {
+  const st = $('vcStatus2');
+  if (!vcCur) { setStatus(st, 'err', '请先生成矢量图。'); return; }
+  $('vcDownload').disabled = true;
+  setStatus(st, 'load', '请在弹出的「另存为」窗口中选择保存位置…');
+  try {
+    const r = await saveOutputFile(vcCur, null);
+    if (r.canceled) setStatus(st, 'err', '已取消保存。');
+    else if (r.fallback) setStatus(st, 'ok', '浏览器已按默认下载目录保存：' + r.name);
+    else setStatus(st, 'ok', '已保存到：' + r.saved);
+  } catch (e) { setStatus(st, 'err', '保存失败：' + e.message); }
+  finally { $('vcDownload').disabled = false; }
+};
+
+$('vcCopy').onclick = async () => {
+  const st = $('vcStatus2');
+  if (!vcCur) { setStatus(st, 'err', '请先生成矢量图。'); return; }
+  try {
+    const txt = await fetch('/outputs/' + encodeURIComponent(vcCur), { cache: 'no-store' }).then(r => r.text());
+    await navigator.clipboard.writeText(txt);
+    setStatus(st, 'ok', 'SVG 代码已复制（' + kb(txt.length) + '），可直接粘进网页或代码里。');
+  } catch (e) {
+    setStatus(st, 'err', '复制失败：' + e.message + '（可改用「下载 SVG」）');
+  }
+};
+
+$('vcOpen').onclick = () => {
+  if (!vcCur) { setStatus($('vcStatus2'), 'err', '请先生成矢量图。'); return; }
+  window.open('/outputs/' + encodeURIComponent(vcCur), '_blank');
+};
+
+$('vcAgain').onclick = () => {
+  if (!vcSrc) { setStatus($('vcStatus'), 'err', '请先选一张图。'); return; }
+  setStatus($('vcStatus'), 'ok', '原图还留着，改上面的色数或精度，再点一次「开始转矢量图」即可重出，不会覆盖上一版。');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+$('btnVcClear').onclick = () => {
+  vcSrc = null; vcCur = ''; vcPrev = ''; vcLast = null;
+  $('vcName').textContent = '未选择文件（PNG / JPG / WEBP / BMP）';
+  $('vcLib').value = '';
+  $('vcEmpty').classList.remove('hidden');
+  $('vcResult').classList.add('hidden');
+  $('vcTip').textContent = '待处理';
+  setStatus($('vcStatus'), '', '');
+  setStatus($('vcStatus2'), '', '');
+};
+
+/* 作品卡片 → 直接送去转矢量图 */
+function useForVector(file) {
+  openMode('vector');
+  if (/\.svg$/i.test(file || '')) {
+    setStatus($('vcStatus'), 'err', '这张本身就是 SVG 矢量图，选一张位图来转。');
+    return;
+  }
+  vcSrc = { file };
+  $('vcName').textContent = '来自作品库：' + file;
+  vcPreviewSrc('/outputs/' + encodeURIComponent(file));
+  loadOutputList().then(() => { $('vcLib').value = file; });
+}
+
+/* ---------- ⑦ Adobe 软件接管（对话框 → 自动驱动 Photoshop / Illustrator） ---------- */
+let AD_APPS = {}, adSrcFile = '', adPngFile = '';
+
+async function loadAdobeStatus() {
+  try {
+    const r = await fetch('/api/adobe/status').then(x => x.json());
+    if (!r.ok) return;
+    AD_APPS = r.apps || {};
+    const show = (key, el) => {
+      const a = AD_APPS[key] || {};
+      if (!a.installed) { el.textContent = '未检测到安装'; el.style.color = '#F09A82'; return; }
+      const v = (a.version || '').split(' ')[0];
+      el.textContent = '已安装' + (v ? ' · ' + v : '') + ' · 可接管';
+      el.style.color = '';
+    };
+    show('photoshop', $('adPsState'));
+    show('illustrator', $('adAiState'));
+  } catch (e) {}
+}
+
+async function runAdobe(app) {
+  const st = $('adStatus');
+  const title = $('adTitle').value.trim();
+  if (!title) { setStatus(st, 'err', '请先填写「主标题」，接管至少需要一条标题内容。'); $('adTitle').focus(); return; }
+  const nm = app === 'photoshop' ? 'Photoshop' : 'Illustrator';
+  const b1 = $('btnAdobePs'), b2 = $('btnAdobeAi');
+  b1.disabled = b2.disabled = true;
+  $('adOutTip').textContent = '执行中';
+  setStatus(st, 'load', '正在启动 ' + nm + ' 并接管排版' +
+    (REFS.adobe.length ? '（先提炼 ' + REFS.adobe.length + ' 张参考图的风格与配色）' : '') +
+    '，首次约需 20–60 秒，请勿关闭软件窗口…');
+  try {
+    const res = await fetch('/api/adobe/design', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        app: app, preset: $('adPreset').value, layout: $('adLayout').value, font: $('adFont').value,
+        decor: $('adDecor').checked, title: title,
+        sub: $('adSub').value.trim(), points: $('adPoints').value,
+        kicker: $('adKicker').value.trim(), foot: $('adFoot').value.trim(),
+        c_main: $('adC1').value, c_acc: $('adC2').value, c_bg: $('adC3').value, c_ink: $('adC4').value,
+        refs: refData('adobe'), ref_color: $('adRefColor') ? $('adRefColor').checked : false
+      })
+    });
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error || '调用失败');
+    refShow('adobe', out.ref, out.ref_warn);
+    if (out.colors) {
+      // 沿用参考图配色时，把最终实际使用的颜色回填到取色器，保持界面与稿件一致
+      const map = { adC1: out.colors.main, adC2: out.colors.acc, adC3: out.colors.bg, adC4: out.colors.ink };
+      Object.keys(map).forEach(k => { if ($(k) && map[k]) $(k).value = map[k]; });
+    }
+    $('adEmpty').classList.add('hidden');
+    $('adResult').classList.remove('hidden');
+    $('adLog').innerHTML = (out.log || []).map(x => '<div>' + esc(x) + '</div>').join('') || '<div>无日志</div>';
+    if (out.success) {
+      adSrcFile = out.file; adPngFile = out.png;
+      $('adPreview').src = '/adobe/' + encodeURIComponent(out.png) + '?t=' + Date.now();
+      $('adKv').innerHTML =
+        '<span>软件 <b>' + esc(out.app_name) + '</b></span>' +
+        '<span>画布 <b>' + esc(out.size) + '</b></span>' +
+        '<span>图层 / 对象 <b>' + esc(out.layers) + '</b></span>' +
+        '<span>工程文件 <b>' + esc(out.file) + '</b></span>' +
+        '<span>用时 <b>' + sec(out.ms) + '</b></span>';
+      $('adOutTip').textContent = '已完成';
+      setStatus(st, 'ok', nm + ' 已接管完成（' + sec(out.ms) + '）：新建 ' + out.size + ' 画布，生成 ' +
+        out.layers + ' 个图层/对象，已保存 ' + out.file + '。软件已切到前台，可直接继续修改。');
+    } else {
+      $('adOutTip').textContent = '失败';
+      $('adKv').innerHTML = '';
+      setStatus(st, 'err', nm + ' 接管失败：' + out.error + '（脚本已存在 outputs\\adobe\\' + out.script + '）');
+    }
+  } catch (e) {
+    setStatus(st, 'err', '接管失败：' + e.message);
+  } finally { b1.disabled = b2.disabled = false; }
+}
+
+$('btnAdobePs').onclick = () => runAdobe('photoshop');
+$('btnAdobeAi').onclick = () => runAdobe('illustrator');
+
+$('adDownload').onclick = async () => {
+  if (!adPngFile) return;
+  try { await saveAs(adPngFile, '/adobe/' + encodeURIComponent(adPngFile)); }
+  catch (e) { alert('保存失败：' + e.message); }
+};
+
+$('adDownloadSrc').onclick = async () => {
+  if (!adSrcFile) return;
+  const name = adSrcFile;
+  const ext = (name.split('.').pop() || 'psd').toLowerCase();
+  const mime = ext === 'ai' ? 'application/postscript' : 'application/octet-stream';
+  try {
+    if (window.showSaveFilePicker) {
+      const h = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: ext.toUpperCase() + ' 工程文件', accept: { [mime]: ['.' + ext] } }]
+      });
+      const r = await fetch('/adobe/' + encodeURIComponent(name));
+      const w = await h.createWritable();
+      await w.write(await r.blob());
+      await w.close();
+    } else {
+      const a = document.createElement('a');
+      a.href = '/adobe/' + encodeURIComponent(name) + '?download=1';
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  } catch (e) { if (e.name !== 'AbortError') alert('保存失败：' + e.message); }
+};
+
+/* 支持 ?mode=t2i / poster / illust / upscale / retouch / adobe 直接进入对应工作台 */
+if (qMode && MODE_META[qMode]) openMode(qMode);
+
+/* ---------- 界面配色 ---------- */
+const THEME_NAMES = { green: '墨绿流光', blue: '深海蓝', amber: '暖金曜石', violet: '紫夜星光', light: '素白浅色' };
+function readTheme() {
+  const q = new URLSearchParams(location.search).get('theme');
+  if (q && THEME_NAMES[q]) return q;
+  try { return localStorage.getItem('ui_theme') || 'green'; } catch (e) { return 'green'; }
+}
+function setUITheme(name) {
+  const t = THEME_NAMES[name] ? name : 'green';
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelectorAll('.thm').forEach(b => b.classList.toggle('on', b.dataset.theme === t));
+  const sel = $('themeSel'); if (sel) sel.value = t;
+  try { localStorage.setItem('ui_theme', t); } catch (e) {}
+}
+document.querySelectorAll('.thm').forEach(b => b.onclick = () => setUITheme(b.dataset.theme));
+if ($('themeSel')) $('themeSel').onchange = () => setUITheme($('themeSel').value);
+setUITheme(readTheme());
+
+/* ---------- 参考图（本地） ---------- */
+$('refInput').onchange = e => {
+  const files = Array.from(e.target.files).slice(0, 3 - refs.length);
+  files.forEach(f => {
+    const r = new FileReader();
+    r.onload = () => { refs.push({ name: f.name, data: r.result }); renderThumbs(); };
+    r.readAsDataURL(f);
+  });
+  e.target.value = '';
+};
+function renderThumbs() {
+  const box = $('thumbs'); box.innerHTML = '';
+  const nm = $('refName');
+  if (nm) nm.textContent = refs.length ? (refs.length + ' 张本地参考图已载入') : '未选择文件（最多 3 张）';
+  refs.forEach((r, i) => {
+    const d = document.createElement('div');
+    d.className = 'chip';
+    d.innerHTML = '<span>' + esc(r.name.slice(0, 12)) + ' ✕</span>';
+    d.style.cursor = 'pointer';
+    d.onclick = () => { refs.splice(i, 1); renderThumbs(); };
+    box.appendChild(d);
+  });
+}
+
+/* ---------- 品牌风格模板 ---------- */
+function renderStyleLib() {
+  const sel = $('styleLib');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">不使用模板</option>' + STYLES.map(s =>
+    '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(s.style || '') + '</option>').join('');
+  if (STYLES.some(s => s.id === cur)) sel.value = cur;
+}
+async function loadStyles() {
+  try {
+    const r = await fetch('/api/style/list').then(x => x.json());
+    if (r && r.ok) { STYLES = r.styles || []; renderStyleLib(); }
+  } catch (e) {}
+}
+$('styleLib').onchange = () => {
+  const s = STYLES.find(x => x.id === $('styleLib').value);
+  if (!s) return;
+  if (s.scene) $('scene').value = s.scene;
+  if (s.style) $('style').value = s.style;
+  if (s.tone) $('tone').value = s.tone;
+  if (s.ratio) $('ratio').value = s.ratio;
+  $('extra').value = s.extra || '';
+  setStatus($('planStatus'), 'ok', '已套用品牌风格「' + s.name + '」，画面比例与语气同步更新。');
+};
+$('btnSaveStyle').onclick = async () => {
+  const name = $('brand').value.trim();
+  if (!name) { setStatus($('planStatus'), 'err', '请先在「项目 / 品牌名称」里填写名称，作为风格模板名。'); return; }
+  try {
+    const out = await api('/api/style/save', { style: {
+      name, scene: $('scene').value, style: $('style').value, tone: $('tone').value,
+      ratio: $('ratio').value, extra: $('extra').value.trim()
+    }});
+    STYLES = out.styles || []; renderStyleLib();
+    $('styleLib').value = out.style.id;
+    setStatus($('planStatus'), 'ok', '品牌风格「' + name + '」已保存到本地风格库，下次可直接套用。');
+  } catch (e) { setStatus($('planStatus'), 'err', '保存失败：' + e.message); }
+};
+$('btnDelStyle').onclick = async () => {
+  const id = $('styleLib').value;
+  if (!id) { setStatus($('planStatus'), 'err', '请先在下拉框里选中要删除的风格模板。'); return; }
+  try {
+    const out = await api('/api/style/delete', { id });
+    STYLES = out.styles || []; renderStyleLib();
+    setStatus($('planStatus'), 'ok', '已删除该风格模板。');
+  } catch (e) { setStatus($('planStatus'), 'err', '删除失败：' + e.message); }
+};
+
+/* ---------- 生成方案 ---------- */
+$('btnPlan').onclick = async () => {
+  const st = $('planStatus');
+  const count = parseInt($('planCount').value, 10) || 1;
+  $('btnPlan').disabled = true;
+  setStatus(st, 'load', '正在生成 ' + count + ' 套方案' + (count > 1 ? '（并行）' : '') + '…');
+  const t0 = Date.now();
+  try {
+    const out = await api('/api/plan', {
+      brand: $('brand').value.trim(), scene: $('scene').value, style: $('style').value,
+      tone: $('tone').value, ratio: $('ratio').value, brief: $('brief').value.trim(),
+      extra: $('extra').value.trim(), refs: refs.map(r => r.data),
+      ref_urls: $('refUrls').value.trim(), count,
+      style_id: $('styleLib').value || ''
+    });
+    plans = (out.plans || []).filter(p => p.ok && p.data);
+    const bad = (out.plans || []).filter(p => !p.ok);
+    if (!plans.length) throw new Error(bad.length ? bad[0].error : '模型未返回可用方案');
+    curPlan = 0;
+    renderPlans();
+    const cachedN = plans.filter(p => p.cached).length;
+    let msg = '已生成 ' + plans.length + ' 套方案，用时 ' + sec(out.elapsed_ms || (Date.now() - t0) * 1000) +
+      (cachedN ? '（其中 ' + cachedN + ' 套命中语义哈希缓存）' : '');
+    if (bad.length) msg += '；' + bad.length + ' 套失败：' + bad[0].error;
+    if ((out.url_errors || []).length) msg += '；参考图链接失败：' + out.url_errors[0];
+    setStatus(st, bad.length ? 'err' : 'ok', msg);
+  } catch (e) {
+    setStatus(st, 'err', '生成失败：' + e.message);
+  } finally { $('btnPlan').disabled = false; }
+};
+
+function renderPlans() {
+  $('emptyBox').classList.add('hidden');
+  $('resultBox').classList.remove('hidden');
+  const bar = $('vbar');
+  if (plans.length > 1) {
+    bar.innerHTML = plans.map((p, i) =>
+      '<span class="vchip ' + (i === curPlan ? 'on' : '') + '" data-i="' + i + '">方案 ' + (i + 1) +
+      '<em>' + esc(p.variant || '') + '</em></span>').join('');
+    bar.classList.remove('hidden');
+    bar.querySelectorAll('.vchip').forEach(el => el.onclick = () => { curPlan = +el.dataset.i; renderPlans(); });
+  } else {
+    bar.innerHTML = '';
+    bar.classList.add('hidden');
+  }
+  const p = plans[curPlan] || {};
+  const d = p.data || {};
+  $('rMeta').textContent = (p.angle ? p.angle + ' · ' : '') + (p.ms ? '耗时 ' + sec(p.ms) : '') +
+    (p.cached ? ' · 命中缓存' : '');
+  if (!d || !Object.keys(d).length) {
+    $('rTheme').textContent = '模型返回了非结构化内容';
+    $('imgPrompt').value = p.raw || '';
+    return;
+  }
+  $('rTheme').textContent = d['创意主题'] || '';
+  $('rTitle').textContent = d['主标题'] || '';
+  $('rSub').textContent = d['副标题'] || '';
+  $('rCopy').textContent = d['主文案'] || '';
+  const pts = d['辅助文案'] || [];
+  $('rPoints').innerHTML = pts.length ? pts.map(x => '<span class="chip">' + esc(x) + '</span>').join('') : '<span class="chip">—</span>';
+  $('rLayout').textContent = d['版式建议'] || '—';
+  $('rFont').textContent = d['字体建议'] || '—';
+  const cs = d['配色方案'] || [];
+  $('rColors').innerHTML = cs.map(c =>
+    '<div class="swatch"><i style="background:' + esc(c.HEX || '#ccc') + '"></i>' +
+    '<span class="n">' + esc(c.名称 || '') + '</span><span class="h">' + esc(c.HEX || '') + '</span></div>'
+  ).join('') || '—';
+  $('imgPrompt').value = d['图像提示词'] || '';
+}
+
+/* ---------- 出图 ---------- */
+$('btnImage').onclick = async () => {
+  const prompt = $('imgPrompt').value.trim();
+  const st = $('imgStatus');
+  if (!prompt) { setStatus(st, 'err', '请先生成方案或填写图像提示词。'); return; }
+  const verify = $('verifyOn').checked;
+  $('btnImage').disabled = true;
+  setStatus(st, 'load', verify ? '正在生成画面，并做图文一致性自动校验…' : '正在生成画面，约需 20–60 秒…');
+  try {
+    const out = await api('/api/image', {
+      prompt, size: $('imgSize').value, verify,
+      plan: (plans[curPlan] || {}).data || null
+    });
+    addShot(out);
+    let msg = '画面已生成（' + sec(out.ms) + '），已保存到输出目录。';
+    if (out.score != null) {
+      msg += ' 图文一致性 ' + out.score + ' 分';
+      if (out.regenerated) msg += '（首版 ' + out.first_score + ' 分，已按校验建议自动重生成）';
+    }
+    if (out.scoreError) msg += '（自动校验跳过：' + out.scoreError + '）';
+    setStatus(st, 'ok', msg);
+  } catch (e) {
+    setStatus(st, 'err', '出图失败：' + e.message);
+  } finally { $('btnImage').disabled = false; }
+};
+
+function addShot(res) {
+  $('galleryWrap').classList.remove('hidden');
+  const url = '/outputs/' + encodeURIComponent(res.file);
+  const sc = (res.score == null) ? '' :
+    '<span class="sc ' + (res.score >= 90 ? 'good' : res.score >= 85 ? 'mid' : 'bad') + '">一致性 ' + res.score + '</span>';
+  const regen = res.regenerated ? '<span class="tag2">已自动重生成</span>' : '';
+  const d = document.createElement('div');
+  d.className = 'shot';
+  d.innerHTML =
+    '<img src="' + url + '?t=' + Date.now() + '">' +
+    '<div class="bar"><span>' + esc(res.file) + '</span><span class="ms">' + (res.ms ? sec(res.ms) : '') + '</span></div>' +
+    '<div class="bar"><span style="display:flex;gap:6px;align-items:center">' + sc + regen + '</span>' +
+      '<button class="u" data-dl="' + esc(res.file) + '">下载</button></div>' +
+    '<div class="bar"><button class="dpibtn" data-f="' + esc(res.file) + '">导出 300DPI 印刷版</button>' +
+      '<span class="ms dpires"></span></div>';
+  d.querySelector('[data-dl]').onclick = async ev => {
+    const btn = ev.currentTarget, out = d.querySelector('.dpires');
+    btn.disabled = true; out.textContent = '请选择保存位置…';
+    try { await saveOutputFile(res.file, out); }
+    catch (e) { out.textContent = '失败：' + e.message; }
+    finally { btn.disabled = false; }
+  };
+  d.querySelector('.dpibtn').onclick = async ev => {
+    const btn = ev.currentTarget, outel = d.querySelector('.dpires');
+    btn.disabled = true; outel.textContent = '请选择保存位置…';
+    try { await saveOutputFile300(btn.dataset.f, outel); }
+    catch (e) { outel.textContent = '失败：' + e.message; }
+    finally { btn.disabled = false; }
+  };
+  $('gallery').prepend(d);
+}
+
+/* ---------- 交互式优化 ---------- */
+$('btnRefine').onclick = async () => {
+  const notes = $('refine').value.trim();
+  const st = $('refineStatus');
+  if (!notes) { setStatus(st, 'err', '请先写下希望怎么改，例如「主标题更年轻，配色压暗」。'); return; }
+  const cur = plans[curPlan] || {};
+  if (!cur.data) { setStatus(st, 'err', '请先生成方案，再基于方案优化。'); return; }
+  $('btnRefine').disabled = true;
+  setStatus(st, 'load', '正在按修改意见迭代方案…');
+  try {
+    const out = await api('/api/refine', {
+      brand: $('brand').value.trim(), scene: $('scene').value, style: $('style').value,
+      tone: $('tone').value, ratio: $('ratio').value, brief: $('brief').value.trim(),
+      extra: $('extra').value.trim(), refs: refs.map(r => r.data),
+      ref_urls: $('refUrls').value.trim(),
+      refine_notes: notes, prev_plan: cur.data, nocache: true
+    });
+    if (!out.data) throw new Error('模型未返回可用方案');
+    plans[curPlan] = { variant: (cur.variant || '方案') + '·优化', angle: '按修改意见迭代：' + notes, data: out.data, ms: out.ms };
+    renderPlans();
+    setStatus(st, 'ok', '已按修改意见生成新版本（' + sec(out.ms) + '），原版本已保存到输出目录。');
+  } catch (e) {
+    setStatus(st, 'err', '优化失败：' + e.message);
+  } finally { $('btnRefine').disabled = false; }
+};
+
+/* ---------- 性能指标 ----------
+   页面不再展示指标看板，运行指标统一由后端 /metrics（Prometheus 文本格式）提供，
+   需要查看时可访问 http://127.0.0.1:8765/metrics 或接入 Grafana。            */
+
+/* ---------- 设置 ---------- */
+let PROV = [
+  { key: 'doubao', nm: '豆包 · 火山方舟', ds: 'Doubao-Seed-2.1-lite 文本 + Doubao-Seedream-5.5 出图', tg: '当前接入' },
+  { key: 'zhipu', nm: '智谱 GLM', ds: 'GLM-4.7-Flash 文本 + CogView-3-Flash 图像，均免费', tg: '完全免费' },
+  { key: 'siliconflow', nm: '硅基流动', ds: '注册赠免费额度，文本模型可在上方修改', tg: '免费额度' },
+  { key: 'ollama', nm: '本地 Ollama', ds: '本机离线运行，无需联网与密钥', tg: '离线可用' }
+];
+let curProv = 'doubao';
+
+const KEY_HINT = {
+  doubao: '豆包（火山方舟）：在 ark.volcengine.com「API Key 管理」页新建密钥后粘贴到上方。<br>' +
+    '默认文本 Doubao-Seed-2.1-lite（doubao-seed-2-1-lite-260915）、图像 Doubao-Seedream-5.5（doubao-seedream-5-5-261028），点输入框可下拉换用其它模型。<br>' +
+    '方舟只认带版本号的完整 ID，手填「Doubao-Seed-2.1-lite」这类产品名系统会自动补全；控制台「开通管理」需先勾选开通，按量计费，出图自动关闭水印。',
+  zhipu: '智谱：GLM-4.7-Flash（文本）与 CogView-3-Flash（图像）均免费，注册即可获取 Key。<br>' +
+    '硅基流动：注册赠送免费额度。Ollama：本机离线运行，无需 Key。',
+  siliconflow: '硅基流动：注册赠送免费额度，文本模型可在上方直接改。<br>' +
+    '如需出图请切回豆包（Seedream）或智谱（CogView）。',
+  ollama: '本地 Ollama：先在本机安装并启动 Ollama，拉取模型后无需密钥。<br>' +
+    '智能出图与自动校验不可用，可切回豆包或智谱。'
+};
+
+function applyKeyHint() {
+  const el = $('keyHint');
+  if (el) el.innerHTML = KEY_HINT[curProv] || KEY_HINT.doubao;
+}
+
+function renderProv() {
+  $('provList').innerHTML = PROV.map(p =>
+    '<div class="prov ' + (p.key === curProv ? 'on' : '') + '" data-k="' + p.key + '">' +
+    '<span class="dot"></span><div style="flex:1"><div class="nm"><span>' + p.nm + '</span></div>' +
+    '<div class="ds"><span>' + p.ds + '</span></div></div><span class="tg">' + p.tg + '</span></div>'
+  ).join('');
+  $('provList').querySelectorAll('.prov').forEach(el => {
+    el.onclick = async () => {
+      const k = el.dataset.k;
+      try {
+        const out = await api('/api/provider', { provider: k });
+        curProv = k;
+        renderProv();
+        $('baseUrl').value = out.config.base_url || '';
+        $('textModel').value = out.config.text_model || '';
+        $('imageModel').value = out.config.image_model || '';
+        const nm = (PROV.find(p => p.key === k) || {}).nm || k;
+        setStatus($('cfgStatus'), 'ok', '已切换到 ' + nm + '，可点击「测试模型连接」验证。');
+        loadConfig();
+      } catch (e) { setStatus($('cfgStatus'), 'err', '切换失败：' + e.message); }
+    };
+  });
+  applyKeyHint();
+}
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config').then(x => x.json());
+    if (!r.ok) return;
+    CFG = r.config;
+    curProv = CFG.provider || 'doubao';
+    renderProv();
+    $('apiKey').value = '';
+    $('baseUrl').value = CFG.base_url || '';
+    $('textModel').value = CFG.text_model || '';
+    $('imageModel').value = CFG.image_model || '';
+    $('imgSizeCfg').value = CFG.image_size || '1024x1024';
+    $('outDir').value = CFG.output_dir || 'outputs';
+    $('modelBadge').textContent = CFG.text_model || '—';
+    if (!CFG.configured) setTab('setting');
+    refreshModels(true);
+    loadAdobeStatus();
+  } catch (e) {}
+}
+
+$('btnSave').onclick = async () => {
+  const st = $('cfgStatus');
+  setStatus(st, 'load', '正在保存…');
+  try {
+    const cfg = {
+      provider: curProv,
+      base_url: $('baseUrl').value.trim(),
+      text_model: $('textModel').value.trim(),
+      image_model: $('imageModel').value.trim(),
+      image_size: $('imgSizeCfg').value,
+      output_dir: $('outDir').value.trim()
+    };
+    const key = $('apiKey').value.trim();
+    if (key) cfg.api_key = key;
+    const out = await api('/api/config/save', { config: cfg });
+    setStatus(st, 'ok', '设置已保存' + (out.configured ? '，可以开始创作。' : '，但 API Key 仍为空。'));
+    loadConfig();
+  } catch (e) { setStatus(st, 'err', '保存失败：' + e.message); }
+};
+
+/* 模型下拉清单：豆包账号可选模型已内置，打开设置页即可直接下拉挑选 */
+function fillModels(out) {
+  const put = (id, arr, labels) => {
+    $(id).innerHTML = (arr || []).map(x => {
+      const lb = (labels || {})[x] || '';
+      return '<option value="' + esc(x) + '"' + (lb ? ' label="' + esc(lb) + '"' : '') + '></option>';
+    }).join('');
+  };
+  put('modelList', out.text, out.labels);
+  put('modelListImg', out.image, out.labels);
+}
+
+async function refreshModels(quiet) {
+  const st = $('cfgStatus');
+  if (!quiet) setStatus(st, 'load', '正在读取模型清单…');
+  try {
+    const out = await api('/api/models', {});
+    fillModels(out);
+    const nt = (out.text || []).length, ni = (out.image || []).length;
+    if ($('modelTip')) {
+      $('modelTip').innerHTML = '可选：文本/多模态 ' + nt + ' 个、图像 ' + ni + ' 个' +
+        (out.live ? '（账号在线清单）' : '（内置预设清单）') + '，点模型输入框即可下拉挑选。';
+    }
+    if (!quiet) {
+      setStatus(st, 'ok', '已载入 ' + nt + ' 个文本模型、' + ni + ' 个图像模型（' + (out.note || '') + '）。');
+    }
+    return out;
+  } catch (e) {
+    if ($('modelTip')) $('modelTip').textContent = '';
+    if (!quiet) setStatus(st, 'err', '读取失败：' + e.message);
   }
 }
 
-function showFiles(files){
-  const g = $("gallery");
-  const imgs = files.filter(f=>/\.(png|jpe?g|webp|gif)$/i.test(f.path));
-  const others = files.filter(f=>!/\.(png|jpe?g|webp|gif)$/i.test(f.path));
-  let h = "";
-  imgs.forEach(f=>{
-    h += `<a class="thumb" href="/${f.path}" target="_blank">
-      <img src="/${f.path}" loading="lazy"><div class="n">${f.path}</div></a>`;
-  });
-  others.forEach(f=>{
-    h += `<a class="thumb" href="/${f.path}" target="_blank">
-      <div class="n" style="height:132px;display:flex;align-items:center;justify-content:center;font-size:13px">${f.name}</div>
-      <div class="n">${f.path}</div></a>`;
-  });
-  g.innerHTML = h || `<div class="empty">这次没有新产物。</div>`;
+$('btnModels').onclick = () => refreshModels(false);
+
+$('btnTest').onclick = async () => {
+  const st = $('cfgStatus');
+  setStatus(st, 'load', '正在请求模型服务…');
+  try {
+    const out = await api('/api/test', {});
+    setStatus(st, 'ok', '连接正常：' + out.reply);
+  } catch (e) { setStatus(st, 'err', '连接失败：' + e.message); }
+};
+
+/* ---------- 全屏 / 退出 ---------- */
+function fsEl() {
+  return document.fullscreenElement || document.webkitFullscreenElement ||
+    document.msFullscreenElement || null;
+}
+function fsOn() { return !!fsEl(); }
+function syncFullBtn() {
+  const b = $('btnFull');
+  if (!b) return;
+  b.textContent = fsOn() ? '还原' : '全屏';
+  b.title = fsOn() ? '退出全屏，恢复正常窗口' : '全屏显示界面（隐藏系统任务栏与窗口边框）';
+}
+function toggleFull() {
+  const d = document;
+  try {
+    if (fsOn()) {
+      (d.exitFullscreen || d.webkitExitFullscreen || d.msExitFullscreen).call(d);
+    } else {
+      const el = d.documentElement;
+      const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      const r = fn.call(el);
+      if (r && r.catch) r.catch(() => {});
+    }
+  } catch (e) {}
+  setTimeout(syncFullBtn, 260);
+}
+['fullscreenchange', 'webkitfullscreenchange', 'MSFullscreenChange'].forEach(ev =>
+  document.addEventListener(ev, syncFullBtn));
+document.addEventListener('keydown', e => {
+  if (e.key === 'F11' || (e.altKey && e.key === 'Enter')) { e.preventDefault(); toggleFull(); }
+  if (e.key === 'Escape' && fsOn()) setTimeout(syncFullBtn, 260);
+});
+
+async function exitApp() {
+  if (!confirm('确定退出系统？本地服务将停止，软件窗口会自动关闭。')) return;
+  const btn = $('btnExit');
+  if (btn) { btn.disabled = true; btn.textContent = '正在退出…'; }
+  try { await api('/api/shutdown', {}); } catch (e) {}
+  try { window.close(); } catch (e) {}
+  document.body.innerHTML = '<div style="padding:90px;text-align:center;color:#7C9B8E">系统已退出，窗口即将关闭。' +
+    '<div style="margin-top:18px;font-size:11.5px;color:#33DE9C;letter-spacing:.6px">开发者：李天旺　·　盐城幼儿师范高等专科学校人工智能学院</div></div>';
+  setTimeout(() => { try { window.close(); } catch (e) {} }, 500);
 }
 
-(async function init(){
-  const p = await fetch("/api/probe").then(r=>r.json()).catch(()=>({}));
-  $("probe").innerHTML =
-    `<span class="dot ${p.can_ai?'ok':'no'}"></span>模型 ${p.can_ai?("可用 "+(p.model||"")):"未配置"}<br>` +
-    `<span class="dot ${p.can_gen?'ok':'no'}"></span>出图 ${p.can_gen?"可用":"ComfyUI 未启动"}`;
-  renderNav(); renderForm();
+$('btnFull').onclick = toggleFull;
+$('btnExit').onclick = exitApp;
+$('btnQuit').onclick = exitApp;
+syncFullBtn();
+
+/* 直接关闭窗口（Alt+F4）时通知本地服务一起退出 */
+window.addEventListener('pagehide', () => {
+  try { if (navigator.sendBeacon) navigator.sendBeacon('/api/window/closed', ''); } catch (e) {}
+});
+
+/* ---------- 启动欢迎界面：逐字入场 / 粒子 / 分段进度 / 淡出 ---------- */
+(function initSplash(){
+  const sp = $('splash');
+  if (!sp) return;
+  const params = new URLSearchParams(location.search);
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hold = params.get('splashhold');       // 调试用：停在指定百分比，便于截图
+  let done = false;
+
+  if (params.get('nosplash') === '1') {
+    sp.remove();
+    document.documentElement.classList.remove('splashing');
+    return;
+  }
+
+  /* 标题逐字入场 */
+  const title = sp.querySelector('.sp-title');
+  if (title) {
+    const chars = Array.from(title.textContent.trim());
+    title.textContent = '';
+    chars.forEach((ch, i) => {
+      const s = document.createElement('span');
+      s.textContent = ch;
+      s.style.animationDelay = (0.34 + i * 0.048).toFixed(3) + 's';
+      title.appendChild(s);
+    });
+  }
+
+  /* 浮游粒子 */
+  const dots = $('spDots');
+  if (dots && !reduce) {
+    for (let i = 0; i < 30; i++) {
+      const d = document.createElement('i');
+      const sz = (1 + Math.random() * 2.4).toFixed(1);
+      d.className = 'sp-dot';
+      d.style.left = (Math.random() * 100).toFixed(2) + '%';
+      d.style.top = (18 + Math.random() * 78).toFixed(2) + '%';
+      d.style.width = sz + 'px';
+      d.style.height = sz + 'px';
+      d.style.animationDuration = (4.2 + Math.random() * 5).toFixed(1) + 's';
+      d.style.animationDelay = (Math.random() * 4.5).toFixed(1) + 's';
+      dots.appendChild(d);
+    }
+  }
+
+  const fill = $('spBarFill'), pct = $('spPct'), stageEl = $('spStage');
+  const STAGES = [
+    [0,  '正在启动本地服务'],
+    [22, '加载多模型适配器'],
+    [46, '载入品牌标识与界面主题'],
+    [70, '同步创作台与作品目录'],
+    [90, '即将进入创作台']
+  ];
+  let curStage = -1;
+  function setStage(i) {
+    if (i === curStage) return;
+    curStage = i;
+    stageEl.textContent = STAGES[i][1];
+    if (stageEl.animate) {
+      stageEl.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 340, easing: 'ease-out' });
+    }
+  }
+
+  function paint(p) {
+    fill.style.width = p + '%';
+    pct.textContent = p + '%';
+    let si = 0;
+    STAGES.forEach((s, idx) => { if (p >= s[0]) si = idx; });
+    setStage(si);
+  }
+
+  function finish() {
+    if (done) return;
+    done = true;
+    document.body.classList.add('app-in');
+    sp.classList.add('out');
+    document.documentElement.classList.remove('splashing');
+    setTimeout(() => { if (sp.parentNode) sp.remove(); }, 700);
+  }
+
+  const DURATION = (reduce ? 900 : 3100);
+  const t0 = performance.now();
+  const target = hold ? Math.max(1, Math.min(99, parseInt(hold, 10) || 60)) : 100;
+
+  function tick(now) {
+    if (done) return;
+    const k = Math.min(1, (now - t0) / DURATION);
+    const eased = 1 - Math.pow(1 - k, 2.1);      // 先快后缓，更像真实加载
+    paint(Math.round(eased * target));
+    if (k < 1) { requestAnimationFrame(tick); return; }
+    paint(target);
+    if (target < 100) return;                    // splashhold：停在此处
+    setTimeout(finish, reduce ? 120 : 430);
+  }
+  requestAnimationFrame(tick);
+
+  /* 跳过：点击 / 按键 / 滚轮（0.9s 后生效，避免误触） */
+  let armed = false;
+  setTimeout(() => { armed = true; }, 900);
+  function skip() {
+    if (done || !armed) return;
+    paint(100);
+    finish();
+  }
+  sp.addEventListener('click', skip);
+  $('spSkip').addEventListener('click', skip);
+  ['keydown', 'wheel', 'touchstart'].forEach(ev =>
+    window.addEventListener(ev, skip, { passive: true }));
 })();
+
+loadConfig();
+loadStyles();
 </script>
+<script src="/assets/skin.js"></script>
+<script src="/jolt桥.js"></script>
 </body>
 </html>

@@ -106,6 +106,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/scripts":
             return self.send_json({"ok": True, "scripts": self.list_scripts()})
 
+        if path.startswith("/outputs/"):
+            name = path[len("/outputs/"):]
+            for sub in ("成品", "图片", "outputs"):
+                cand = safe_join(ROOT, sub + "/" + name)
+                if cand and os.path.isfile(cand):
+                    ctype = mimetypes.guess_type(cand)[0] or "application/octet-stream"
+                    with open(cand, "rb") as f:
+                        return self.send_bytes(f.read(), ctype)
+            return self.send_bytes("not found".encode("utf-8"),
+                                   "text/plain; charset=utf-8", 404)
+
         p = safe_join(ROOT, path.lstrip("/"))
         if p and os.path.isfile(p):
             ctype = mimetypes.guess_type(p)[0] or "application/octet-stream"
@@ -116,6 +127,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- POST ----------
     def do_POST(self):
         path = self.path.split("?")[0]
+        if path == "/api/save":
+            return self.send_json(self.save_upload(self.read_json()))
         if path == "/api/run":
             return self.send_json(self.run_script(self.read_json()))
         if path == "/api/probe":
@@ -141,6 +154,30 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as ex:
             info["gen_error"] = str(ex)
         return info
+
+    def save_upload(self, payload):
+        """data URL 落盘到 成品/，返回相对路径。"""
+        data = payload.get("data") or ""
+        if not data.startswith("data:"):
+            return {"ok": False, "error": "不是 data URL"}
+        try:
+            head, b64 = data.split(",", 1)
+            ext = ".png"
+            if "jpeg" in head or "jpg" in head:
+                ext = ".jpg"
+            elif "webp" in head:
+                ext = ".webp"
+            import base64 as _b64
+            import hashlib as _hl
+            blob = _b64.b64decode(b64)
+            name = _hl.sha256(blob).hexdigest()[:12] + ext
+            d = os.path.join(ROOT, "成品")
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(blob)
+            return {"ok": True, "path": "成品/" + name, "name": name}
+        except Exception as ex:
+            return {"ok": False, "error": "保存失败：" + str(ex)}
 
     def list_images(self):
         exts = (".png", ".jpg", ".jpeg", ".webp")
@@ -187,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
 
         before = snapshot(ROOT)
         t0 = time.time()
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", JOLT_SERVE_ROOT=ROOT)
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", JOLT_SERVE_ROOT=ROOT, JOLT_OUT_DIR=ROOT)
         # 参数里凡是能对上根目录下真实文件的，一律换成绝对路径：
         # 脚本都放在 接口/ 下，相对路径会按脚本目录解析，对不上根目录
         norm = []
@@ -215,11 +252,19 @@ class Handler(BaseHTTPRequestHandler):
         files = []
         for f in new_files:
             try:
-                files.append({
+                item = {
                     "path": os.path.relpath(f, ROOT).replace("\\", "/"),
                     "name": os.path.basename(f),
                     "size": os.path.getsize(f),
-                })
+                }
+                if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                    try:
+                        from PIL import Image
+                        with Image.open(f) as im:
+                            item["w"], item["h"] = im.size
+                    except Exception:
+                        pass
+                files.append(item)
             except OSError:
                 pass
 

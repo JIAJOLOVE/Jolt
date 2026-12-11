@@ -1,0 +1,208 @@
+/* ============================================================
+   Jolt 后端桥接层
+   ------------------------------------------------------------
+   原版界面照旧，只把它唯一的 api(path, body) 换掉：
+   同一个调用，转成一次 Jolt 脚本执行。
+   ============================================================ */
+(function () {
+  if (typeof api !== 'function') {
+    console.error('找不到 api()，桥接层未生效');
+    return;
+  }
+
+  const SCRIPTS = {
+    t2i: '接口/文生图.jol',
+    upscale: '接口/放大.jol',
+    vectorize: '接口/矢量.jol',
+    retouch: '接口/修图.jol',
+    textfix: '接口/文修图.jol',
+    adobe: '接口/接管.jol',
+    poster: '接口/海报.jol',
+    illus: '接口/插画.jol'
+  };
+
+  async function run(script, args) {
+    const r = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ script, args: (args || []).filter(a => a !== '' && a != null) })
+    });
+    return await r.json();
+  }
+
+  // 数据 URL 先落盘，拿到文件名
+  async function saveData(dataUrl, hint) {
+    const r = await fetch('/api/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: dataUrl, name: hint })
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || '上传失败');
+    return d.path;
+  }
+
+  // 输入可能是「已有文件名」也可能是 dataURL
+  async function srcPath(body, hint) {
+    if (body.data) return await saveData(body.data, hint);
+    if (body.file) return '成品/' + body.file;
+    if (body.name) return '成品/' + body.name;
+    throw new Error('请先选一张图片');
+  }
+
+  const first = d => (d.files || [])[0];
+  const errText = d => {
+    const raw = (d.stderr || d.error || '执行失败').split('\n').filter(Boolean);
+    return (raw[raw.length - 1] || '执行失败').slice(-260);
+  };
+
+  const MAP = {
+    /* ---------- 文生图 ---------- */
+    '/api/t2i': async b => {
+      const d = await run(SCRIPTS.t2i, ['--提示', b.prompt || '', '--尺寸', String(b.size || 1024), '--风格', b.style || '', '--张数', String(b.count || 1)]);
+      if (!d.ok) return { ok: true, items: [{ ok: false, error: errText(d) }], ref: null };
+      const f = first(d);
+      if (!f) return { ok: true, items: [{ ok: false, error: '没有产出图片' }], ref: null };
+      return {
+        ok: true, ref: null, ref_warn: '',
+        items: [{ ok: true, file: f.name, ms: Math.round((d.seconds || 0) * 1000) }]
+      };
+    },
+
+    /* ---------- 无损放大 ---------- */
+    '/api/upscale': async b => {
+      const src = await srcPath(b, '上传');
+      const d = await run(SCRIPTS.upscale, ['--图片', src,
+        '--倍数', String(b.scale || 2), '--dpi', String(b.dpi || 300)]);
+      if (!d.ok) throw new Error(errText(d));
+      const f = first(d);
+      if (!f) throw new Error('没有产出文件');
+      return {
+        ok: true, file: f.name, dst: [f.w || 0, f.h || 0],
+        ms: Math.round((d.seconds || 0) * 1000), ref: null, ref_warn: ''
+      };
+    },
+
+    /* ---------- 图片转矢量 ---------- */
+    '/api/vectorize': async b => {
+      const src = await srcPath(b, '上传');
+      const d = await run(SCRIPTS.vectorize, ['--图片', src,
+        '--颜色数', String(b.colors || 8), '--细节', String(b.detail || 'medium')]);
+      if (!d.ok) throw new Error(errText(d));
+      const f = first(d);
+      if (!f) throw new Error('没有产出 SVG');
+      const txt = await fetch('/' + f.path).then(r => r.text()).catch(() => '');
+      return {
+        ok: true, file: f.name, svg: f.name,
+        layers: (txt.match(/fill=/g) || []).length,
+        subpaths: (txt.match(/<path/g) || []).length,
+        size: f.size, ms: Math.round((d.seconds || 0) * 1000)
+      };
+    },
+
+    /* ---------- 图片修图（本地） ---------- */
+    '/api/retouch': async b => {
+      const src = await srcPath(b, '上传');
+      const adj = b.adjust || {};
+      const args = ['--图片', src,
+        '--亮度', String(adj.brightness || 1),
+        '--对比', String(adj.contrast || 1),
+        '--饱和', String(adj.saturation || 1),
+        '--冷暖', String(adj.warmth || 0),
+        '--滤镜', String(b.filter || adj.filter || ''),
+        '--旋转', String(b.rotate || adj.rotate || 0)];
+      const d = await run(SCRIPTS.retouch, args);
+      if (!d.ok) throw new Error(errText(d));
+      const f = first(d);
+      if (!f) throw new Error('没有产出文件');
+      return { ok: true, file: f.name, ms: Math.round((d.seconds || 0) * 1000) };
+    },
+
+    /* ---------- 文修图（多候选） ---------- */
+    '/api/textfix': async b => {
+      const src = await srcPath(b, '上传');
+      const d = await run(SCRIPTS.textfix, ['--图片', src,
+        '--要求', b.prompt || b.instr || '', '--候选', String(b.count || 1)]);
+      if (!d.ok) return { ok: true, items: [{ ok: false, error: errText(d) }] };
+      const items = (d.files || []).map(f => ({
+        ok: true, file: f.name, ms: Math.round((d.seconds || 0) * 1000)
+      }));
+      return { ok: true, ref: null, items: items.length ? items : [{ ok: false, error: '没有产出' }] };
+    },
+
+    /* ---------- 导出 DPI ---------- */
+    '/api/export/dpi': async b => {
+      const src = await srcPath(b, '上传');
+      const d = await run(SCRIPTS.upscale, ['--图片', src, '--倍数', '1', '--dpi', String(b.dpi || 300)]);
+      if (!d.ok) throw new Error(errText(d));
+      const f = first(d);
+      return { ok: true, file: f ? f.name : '', ms: Math.round((d.seconds || 0) * 1000) };
+    },
+
+    /* ---------- 作品列表 ---------- */
+    '/api/outputs/list': async () => {
+      const d = await fetch('/api/images').then(r => r.json());
+      const items = (d.images || []).map(x => ({
+        name: x.path.split('/').pop(),
+        path: x.path,
+        size: x.size,
+        mtime: x.mtime,
+        url: '/' + x.path
+      }));
+      return { ok: true, items };
+    },
+
+    /* ---------- 海报文案（brief） ---------- */
+    '/api/brief/build': async b => {
+      const d = await run(SCRIPTS.poster, ['--主题', b.theme || b.topic || '海报',
+        '--用途', b.use || '', '--风格', b.style || '']);
+      const out = {};
+      (d.stdout || '').split('\n').forEach(line => {
+        const m = line.match(/^([^：:]+)[：:](.*)$/);
+        if (m) out[m[1].trim()] = m[2].trim();
+      });
+      return { ok: true, brief: out, raw: d.stdout || '', ref: null };
+    }
+  };
+
+  // 替换唯一的后端入口
+  api = async function (path, body) {
+    const fn = MAP[path];
+    if (!fn) throw new Error('Jolt 版尚未接入：' + path);
+    return await fn(body || {});
+  };
+
+  /* ---------- 少数直接 fetch 的接口，就地应答 ---------- */
+  const json = obj => new Response(JSON.stringify(obj), {
+    status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' }
+  });
+
+  const CFG = {
+    configured: true,
+    provider: 'jolt',
+    provider_name: 'Jolt 本地引擎',
+    text_model: 'ollama / comfyui',
+    image_model: '本地 ComfyUI',
+    image_size: '1024x1024',
+    output_dir: 'outputs',
+    version: '2.5',
+    org: ['盐城幼儿师范高等专科学校', '盐城市品源广告传媒有限公司']
+  };
+
+  const rawFetch = window.fetch.bind(window);
+  window.fetch = async function (url, opt) {
+    const u = String(url).split('?')[0];
+    if (u === '/api/config') return json({ ok: true, config: CFG });
+    if (u === '/api/style/list') return json({ ok: true, items: [] });
+    if (u === '/api/adobe/status') return json({ ok: true, photoshop: false, illustrator: false, installed: [] });
+    if (u === '/api/adobe/design') {
+      const d = await run(SCRIPTS.adobe, ['--主题', (opt && opt.body) ? '海报' : '海报']);
+      return json({ ok: d.ok, file: '接管.jsx', raw: d.stdout || '' });
+    }
+    return rawFetch(url, opt);
+  };
+
+  // 告诉界面：后端是 Jolt
+  window.__JOLT_BRIDGE__ = true;
+  console.log('Jolt 桥接层已就位');
+})();
