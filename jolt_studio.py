@@ -866,7 +866,7 @@ class Studio:
         self._ac_win.deiconify()
         self._ac_win.lift()
         self._ac_tb = t
-        self._ac_prefix = p
+        self._ac_word = p
         self._ac_open = True
 
     def _ac_close(self):
@@ -906,7 +906,7 @@ class Studio:
             self._ac_close()
             return False
         word = self._ac_items_now[cur[0]]
-        n = len(self._ac_prefix)
+        n = len(getattr(self, "_ac_word", ""))
         try:
             t.text.delete("insert - %dc" % n, "insert")
         except tk.TclError:

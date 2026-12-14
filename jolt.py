@@ -1742,6 +1742,7 @@ class Interp:
         self.out = []
         self.budget = None
         self.used = 0
+        self.read_files = {}
 
     # --- 编译：把 AST 一次性编成闭包，运行时不再递归分派 ---
     def get_slot(self, p, line):
@@ -1749,22 +1750,77 @@ class Interp:
             return p.get(line)
         return p.get(line)
 
-    def set_slot(self, p, value, line):
+    def set_slot(self, p, value, line, env=None):
         if isinstance(p, VarSlot):
             typ = p.env.get_type(p.name, line)
             if typ is not None:
                 self.check_type(typ, value, p.name, line)
             p.env.set(p.name, value, line)
-        else:
-            p.set(value, line)
+            return
+        # 容器指针：按容器声明的元素类型检查（否则 setptr 能绕过 list[int] 约束）
+        if env is not None and type(p.box) is list:
+            e = env
+            while e is not None:
+                for vname, val in e.vars.items():
+                    if val is p.box:
+                        typ = e.types.get(vname)
+                        if isinstance(typ, tuple) and len(typ) == 2 and typ[0] == "list":
+                            self.check_scalar(typ[1], value, vname, line)
+                            p.set(value, line)
+                            return
+                e = e.parent
+        p.set(value, line)
 
-    def beacon(self, name, line, smart=False):
-        """信标：把「已经走到这里」记进缓存目录，供 --from / --resume 使用。"""
+    def envelope_vars(self, env):
+        """把当前作用域里能存进 JSON 的变量做成快照。"""
+        import json as _json
+        chain = []
+        e = env
+        while e is not None:
+            chain.append(e)
+            e = e.parent
+        snap = {}
+        for e in reversed(chain):
+            for vname, val in e.vars.items():
+                try:
+                    _json.dumps(val)
+                except Exception:
+                    continue
+                typ = e.types.get(vname)
+                snap[vname] = {"v": val,
+                               "t": list(typ) if isinstance(typ, tuple) else typ}
+        return snap
+
+    def restore_vars(self, env, saved):
+        """从检查点把被跳过阶段声明过的变量补回环境。"""
+        if not isinstance(saved, dict):
+            return
+        for name, item in saved.items():
+            if env.has(name) or not isinstance(item, dict):
+                continue
+            t = item.get("t")
+            if isinstance(t, list):
+                t = tuple(t)
+            val = item.get("v")
+            try:
+                if t is not None:
+                    self.check_type(t, val, name, 0)
+                env.declare(name, val, 0, typ=t)
+            except JoltError:
+                continue
+
+    def beacon(self, name, line, smart=False, env=None):
+        """信标：提交已写文件，记下变量快照与已读文件指纹，供续跑使用。"""
         import time as _time
+        import json as _json
         now = _time.time()
         print(f"jolt: 信标 {name}", flush=True)
         try:
-            import json as _json
+            # 先把之前的 put 落盘，避免续跑依赖的文件其实还没写
+            self.commit()
+        except Exception:
+            pass
+        try:
             os.makedirs(CACHE_DIR, exist_ok=True)
             bp = os.path.join(CACHE_DIR, "beacons.json")
             data = {}
@@ -1775,6 +1831,8 @@ class Interp:
             data[key] = {"last": name, "line": line, "time": now, "done": False,
                          "smart": bool(smart),
                          "args": list(SCRIPT_ARGS),
+                         "vars": self.envelope_vars(env) if env is not None else {},
+                         "deps": dict(self.read_files),
                          "mtime": os.path.getmtime(SCRIPT_PATH)
                          if SCRIPT_PATH and os.path.isfile(SCRIPT_PATH) else 0}
             with open(bp, "w", encoding="utf-8") as fh:
@@ -1832,7 +1890,7 @@ class Interp:
             bsmart = s[3] if len(s) > 3 else False
 
             def _beacon(env):
-                me.beacon(bname, bline, bsmart)
+                me.beacon(bname, bline, bsmart, env)
             return _beacon
 
         if k == "expr_stmt":
@@ -1852,7 +1910,7 @@ class Interp:
                 p = ptr_c(env)
                 if not isinstance(p, (Slot, VarSlot)):
                     raise JoltError("E0301", "只能通过指针赋值，实际 " + typename(p), dline)
-                me.set_slot(p, val_c(env), dline)
+                me.set_slot(p, val_c(env), dline, env)
             return _dset
 
         if k == "deref_aug":
@@ -1865,7 +1923,7 @@ class Interp:
                 if not isinstance(p, (Slot, VarSlot)):
                     raise JoltError("E0301", "只能通过指针赋值，实际 " + typename(p), dline)
                 new_v = me.op_aug(me.get_slot(p, dline), val_c(env), dline)
-                me.set_slot(p, new_v, dline)
+                me.set_slot(p, new_v, dline, env)
             return _daug
 
         if k == "assign":
@@ -2596,7 +2654,7 @@ class Interp:
                 return _count
 
             def _call(env):
-                return me.apply_builtin(fname, [f(env) for f in fs], line)
+                return me.apply_builtin(fname, [f(env) for f in fs], line, env)
             return _call
 
         raise JoltError("E0101", f"未知表达式 {k}", 0)
@@ -2649,7 +2707,7 @@ class Interp:
         return False
 
     # --- 内建函数 ---
-    def apply_builtin(self, name, vals, line):
+    def apply_builtin(self, name, vals, line, env=None):
         def need(n):
             if len(vals) != n:
                 raise JoltError("E0306", f"{name} 需要 {n} 个参数，实际 {len(vals)}", line)
@@ -2685,7 +2743,11 @@ class Interp:
 
         if name == "split":
             need(2)
-            return s_at(0).split(s_at(1))
+            sep = s_at(1)
+            if sep == "":
+                raise JoltError("E0302",
+                                "split 的分隔符不能为空；逐字拆分请用 chars(s)", line)
+            return s_at(0).split(sep)
 
         if name == "join":
             need(2)
@@ -2716,7 +2778,10 @@ class Interp:
         if name == "regex_replace":
             need(3)
             import re as _re
-            return _re.sub(s_at(1), s_at(2), s_at(0))
+            try:
+                return _re.sub(s_at(1), s_at(2), s_at(0))
+            except _re.error as ex:
+                raise JoltError("E0302", "regex_replace 正则非法：" + str(ex), line) from None
 
         if name == "json":
             need(1)
@@ -2731,7 +2796,7 @@ class Interp:
             p = vals[0]
             if not isinstance(p, (Slot, VarSlot)):
                 raise JoltError("E0301", "setptr 第一个参数需要指针，实际 " + typename(p), line)
-            self.set_slot(p, vals[1], line)
+            self.set_slot(p, vals[1], line, env)
             return vals[1]
 
         if name == "refs":
@@ -2775,6 +2840,11 @@ class Interp:
             if not os.path.exists(p):
                 raise JoltError("E0501", f"文件不存在: {vals[0]}", line)
             fh = FileHandle(p, 1)
+            try:
+                self.read_files[os.path.abspath(p)] = hashlib.sha1(
+                    (fh.text or "").encode("utf-8", "replace")).hexdigest()[:16]
+            except Exception:
+                pass
             return fh.text
 
         if name == "exists":
@@ -3431,9 +3501,25 @@ def main(argv):
                                 resume_name = rec["last"]
                             elif (rec.get("smart") and rec.get("mtime") == cur_mtime
                                   and rec.get("args") == list(SCRIPT_ARGS)):
-                                resume_name = rec["last"]
-                                print("jolt: 智能续跑：上次停在「" + resume_name
-                                      + "」，自动继续（加 --重来 1 可禁用）")
+                                deps = rec.get("deps") or {}
+                                changed = []
+                                for dp, h in deps.items():
+                                    try:
+                                        with open(dp, "rb") as fh2:
+                                            cur = __import__("hashlib").sha1(
+                                                fh2.read()).hexdigest()[:16]
+                                    except OSError:
+                                        cur = ""
+                                    if cur != h:
+                                        changed.append(os.path.basename(dp))
+                                if changed:
+                                    print("jolt: 依赖文件有变化（"
+                                          + "、".join(changed[:3])
+                                          + "），智能续跑作废，从头开始")
+                                else:
+                                    resume_name = rec["last"]
+                                    print("jolt: 智能续跑：上次停在「" + resume_name
+                                          + "」，自动继续（加 --重来 1 可禁用）")
                 except Exception:
                     resume_name = None
         if resume_name:
@@ -3450,13 +3536,31 @@ def main(argv):
             # 信标之前的第一段（变量声明、参数等前置）每次都要跑，
             # 只跳过「第一个信标 .. 目标信标」之间的已完成阶段
             head = stmts[:b_all[0]] if b_all else []
-            stmts = head + stmts[bidx:]
+            rest = stmts[bidx:]
+            stmts = head + rest
             print(f"jolt: 从信标「{resume_name}」继续")
+        else:
+            head = rest = None
 
         it = Interp(path)
         if DRY:
             print(f"jolt: 预演 {os.path.basename(path)}（不调用模型）")
-        it.run(stmts, Env())
+        if rest is not None:
+            env = Env()
+            it.run(head, env)
+            try:
+                import json as _json
+                bp = os.path.join(CACHE_DIR, "beacons.json")
+                if os.path.isfile(bp):
+                    with open(bp, "r", encoding="utf-8") as fh:
+                        bd = _json.load(fh)
+                    rec2 = bd.get(os.path.abspath(path)) or {}
+                    it.restore_vars(env, rec2.get("vars"))
+            except Exception:
+                pass
+            it.run(rest, env)
+        else:
+            it.run(stmts, Env())
         it.commit()
         try:
             import json as _json

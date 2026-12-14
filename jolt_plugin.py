@@ -168,16 +168,76 @@ def command(name):
     return None
 
 
+BUILTIN_COMMANDS = {"studio", "setup", "hud", "plugin", "use", "serve",
+                    "cache", "config", "run", "help"}
+
+
+def _valid_name(name):
+    import re as _re
+    return bool(_re.match(r"^[A-Za-z0-9_\-]+$", str(name or "")))
+
+
+def _validate_manifest(m, src):
+    """安装前校验清单；返回错误列表。"""
+    errs = []
+    name = m.get("name")
+    if not _valid_name(name):
+        errs.append("name 只能用字母、数字、下划线、短横线")
+    typ = m.get("type")
+    if typ not in ("header", "extension"):
+        errs.append("type 必须是 header 或 extension")
+    entry = m.get("entry")
+    if not entry or not os.path.isfile(os.path.join(src, str(entry))):
+        errs.append("entry 指向的文件不存在：" + str(entry))
+    cmds = m.get("commands") or []
+    if typ == "header":
+        if not isinstance(m.get("exts"), list) or not m.get("exts"):
+            errs.append("头文件插件必须声明 exts（如 [\".ai\"]）")
+    elif typ == "extension":
+        if not isinstance(m.get("commands"), list) or not cmds:
+            errs.append("拓展插件必须声明 commands（如 [\"blocks\"]）")
+        else:
+            for c in cmds:
+                if not _valid_name(c):
+                    errs.append("命令名不合法：" + str(c))
+                elif c in BUILTIN_COMMANDS:
+                    errs.append("命令名与内置命令冲突：" + c)
+            for p2 in discover():
+                if p2["_name"] == name:
+                    continue
+                if p2.get("type") == "extension":
+                    dup = set(cmds) & set(p2.get("commands") or [])
+                    if dup:
+                        errs.append("命令已被插件 %s 占用：%s"
+                                    % (p2["_name"], "、".join(sorted(dup))))
+    return errs
+
+
+def _python_for_plugin():
+    """插件入口用哪个 Python 跑；打包成 exe 后 sys.executable 不是 python。"""
+    if not getattr(sys, "frozen", False):
+        return sys.executable
+    cand = os.environ.get("JOLT_PYTHON")
+    if cand and os.path.isfile(cand):
+        return cand
+    return shutil.which("python") or shutil.which("python.exe")
+
+
 def run_extension(p, args):
     fp = _entry_path(p)
     if not fp:
         print("插件 %s 缺少入口文件 %s" % (p["_name"], p.get("entry")), file=sys.stderr)
         return 1
+    pyexe = _python_for_plugin()
+    if not pyexe:
+        print("找不到可用的 Python 解释器，无法启动插件 %s（可设置环境变量 JOLT_PYTHON）"
+              % p["_name"], file=sys.stderr)
+        return 1
     env = dict(os.environ)
     pp = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = HERE + (os.pathsep + pp if pp else "")
     try:
-        return subprocess.call([sys.executable, fp] + [str(a) for a in args], env=env)
+        return subprocess.call([pyexe, fp] + [str(a) for a in args], env=env)
     except Exception as ex:
         print("插件 %s 启动失败: %s" % (p["_name"], ex), file=sys.stderr)
         return 1
@@ -263,10 +323,43 @@ def _cmd_install(argv):
     if os.path.abspath(src) == os.path.abspath(dst):
         print("这个目录本身就是插件目录：" + dst)
         return 0
-    if os.path.isdir(dst):
-        shutil.rmtree(dst)
+    errs = _validate_manifest(m, src)
+    if errs:
+        print("插件校验没通过：", file=sys.stderr)
+        for e in errs:
+            print("  - " + e, file=sys.stderr)
+        return 1
     os.makedirs(PLUGIN_DIR, exist_ok=True)
-    shutil.copytree(src, dst)
+    tmpdir = os.path.join(PLUGIN_DIR, ".installing-%s-%d" % (name, os.getpid()))
+    backup = os.path.join(PLUGIN_DIR, ".old-%s-%d" % (name, os.getpid()))
+    for pth in (tmpdir, backup):
+        if os.path.isdir(pth):
+            shutil.rmtree(pth, ignore_errors=True)
+    try:
+        shutil.copytree(src, tmpdir)
+        if not os.path.isfile(os.path.join(tmpdir, str(m.get("entry")))):
+            raise RuntimeError("复制后入口文件不见了")
+    except Exception as ex:
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        print("安装失败，未改动已装版本：" + str(ex), file=sys.stderr)
+        return 1
+    had_old = os.path.isdir(dst)
+    try:
+        if had_old:
+            os.rename(dst, backup)
+        os.rename(tmpdir, dst)
+    except Exception as ex:
+        # 回滚：旧版本搬回去，临时目录清掉
+        if had_old and os.path.isdir(backup) and not os.path.isdir(dst):
+            try:
+                os.rename(backup, dst)
+            except Exception:
+                pass
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        print("安装失败，已回滚：" + str(ex), file=sys.stderr)
+        return 1
+    if had_old:
+        shutil.rmtree(backup, ignore_errors=True)
     print("已安装插件 %s → %s" % (name, dst))
     return 0
 
@@ -280,8 +373,13 @@ def _cmd_remove(argv):
         print("没有这个插件: " + argv[0], file=sys.stderr)
         return 1
     try:
-        shutil.rmtree(p["_dir"])
-    except OSError as ex:
+        root = os.path.abspath(PLUGIN_DIR)
+        target = os.path.abspath(p["_dir"])
+        if os.path.commonpath([root, target]) != root or target == root:
+            print("拒绝删除插件目录以外的路径：" + target, file=sys.stderr)
+            return 1
+        shutil.rmtree(target)
+    except (OSError, ValueError) as ex:
         print("卸载失败: " + str(ex), file=sys.stderr)
         return 1
     print("已卸载插件 " + p["_name"])

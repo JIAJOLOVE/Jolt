@@ -7,7 +7,7 @@
 
 顺序是先打包 exe，再组装：
 
-    python -m PyInstaller --noconfirm build/Jolt.spec
+    python -m PyInstaller --noconfirm packaging/Jolt.spec
     python tools/make_installer.py
 """
 
