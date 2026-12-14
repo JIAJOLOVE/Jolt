@@ -13,8 +13,10 @@ import io
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -43,14 +45,14 @@ KW = {"let", "if", "else", "for", "in", "where", "break", "continue",
 VERBS = {"sc", "look", "shoot", "read", "put", "draw", "open", "act",
          "vec", "gen", "edit", "paint",
          "to", "screen", "path", "mount", "budget", "commit",
-         "append", "new", "order", "recursive"}
+         "append", "new", "order", "recursive", "信标"}
 TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map",
-         "point", "array"}
+         "point", "array", "ptr"}
 KINDS = {"wenben", "code", "data", "image", "office", "bin"}
 BUILTINS = {"abs", "args", "avg", "ceil", "count", "endswith", "esc", "exists",
             "floor", "has", "has_arg", "imagegen", "imageedit", "input", "input_all", "index", "join",
             "keys", "len", "lower", "max", "min", "nl", "num", "opt", "pad",
-            "read", "replace", "repaint", "reverse", "round", "syntax_ok", "tag", "tagc", "strip_fence", "vectorize",
+            "read", "replace", "chars", "regex_replace", "json", "shell", "setptr", "refs", "deref", "repaint", "reverse", "round", "syntax_ok", "tag", "tagc", "strip_fence", "vectorize",
             "vec", "gen", "edit", "paint", "can_gen", "can_ai", "basename", "dirname",
             "slice", "sort", "split", "split_ws", "sqrt", "startswith", "str",
             "strip_fence", "sum", "tab", "tag", "tagc", "trim", "upper",
@@ -721,6 +723,12 @@ class Studio:
         text.bind("<Tab>", lambda e, tb=t: self._indent_key(tb, False))
         text.bind("<Shift-Tab>", lambda e, tb=t: self._indent_key(tb, True))
         text.bind("<Return>", lambda e, tb=t: self._on_enter(tb))
+        # 自动补全：打字时筛选，上下移动，回车/Tab 采纳，Esc 关闭
+        text.bind("<KeyRelease>", lambda e, tb=t: self._ac_update(tb, e), add="+")
+        text.bind("<Up>", lambda e, tb=t: self._ac_move(tb, -1))
+        text.bind("<Down>", lambda e, tb=t: self._ac_move(tb, 1))
+        text.bind("<Escape>", lambda e, tb=t: self._ac_escape(tb))
+        text.bind("<Button-1>", lambda e, tb=t: self._ac_close(), add="+")
 
         self.nb.add(frame, text=self._tab_label(t))
         self.tabs[path] = t
@@ -793,6 +801,148 @@ class Studio:
                 mark(tag, r"\b(" + "|".join(sorted(words)) + r")\b")
         mark("num", r"\b\d+(?:\.\d+)?\b")
 
+    # ---------------- 自动补全 ----------------
+    def _ac_words(self):
+        kw = ["let", "if", "else", "for", "in", "where", "break", "continue",
+              "macro", "include", "each", "and", "or", "not", "true", "false",
+              "budget", "commit", "信标", "智能信标"]
+        return kw + sorted(TYPES) + sorted(VERBS) + sorted(BUILTINS)
+
+    def _ac_prefix(self, t):
+        text = t.text
+        line = text.index("insert").split(".")[0]
+        s = text.get(line + ".0", "insert")
+        m = re.search(r"[A-Za-z_\u4e00-\u9fff][\w\u4e00-\u9fff]*$", s)
+        return m.group(0) if m else ""
+
+    def _ac_items(self, t, p):
+        pl = p.lower()
+        seen = set()
+        out = []
+        src = t.text.get("1.0", "end-1c")
+        dyn = []
+        for m in re.finditer(r"macro\s+([A-Za-z_\u4e00-\u9fff][\w\u4e00-\u9fff]*)", src):
+            dyn.append(m.group(1))
+        for m in re.finditer(r"[A-Za-z_\u4e00-\u9fff][\w\u4e00-\u9fff]*", src):
+            dyn.append(m.group(0))
+        for w in self._ac_words() + dyn:
+            if w != p and w.lower().startswith(pl) and w not in seen:
+                seen.add(w)
+                out.append(w)
+                if len(out) >= 80:
+                    break
+        return out
+
+    def _ac_ensure(self):
+        if getattr(self, "_ac_win", None):
+            return
+        self._ac_win = tk.Toplevel(self.root)
+        self._ac_win.withdraw()
+        self._ac_win.overrideredirect(True)
+        self._ac_win.configure(bg=PANEL)
+        self._ac_lb = tk.Listbox(
+            self._ac_win, bg=PANEL, fg=FG, bd=0, highlightthickness=1,
+            highlightcolor=ACCENT, activestyle="none", selectmode="browse",
+            font=(self.mono, self.fsize), width=24, height=8, exportselection=False)
+        self._ac_lb.pack(fill="both", expand=True)
+        self._ac_lb.bind("<ButtonRelease-1>", lambda e: self._ac_click())
+
+    def _ac_show(self, t, p, items):
+        self._ac_ensure()
+        self._ac_items_now = items
+        self._ac_lb.delete(0, "end")
+        for it in items:
+            self._ac_lb.insert("end", it)
+        self._ac_lb.selection_clear(0, "end")
+        self._ac_lb.selection_set(0)
+        self._ac_lb.activate(0)
+        bbox = t.text.bbox("insert")
+        if not bbox:
+            return
+        x = t.text.winfo_rootx() + bbox[0]
+        y = t.text.winfo_rooty() + bbox[1] + bbox[3] + 2
+        self._ac_lb.config(height=min(8, len(items)))
+        self._ac_win.geometry("+%d+%d" % (x, y))
+        self._ac_win.deiconify()
+        self._ac_win.lift()
+        self._ac_tb = t
+        self._ac_prefix = p
+        self._ac_open = True
+
+    def _ac_close(self):
+        if getattr(self, "_ac_open", False):
+            try:
+                self._ac_win.withdraw()
+            except tk.TclError:
+                pass
+        self._ac_open = False
+
+    def _ac_move(self, t, d):
+        if not getattr(self, "_ac_open", False):
+            return None
+        n = self._ac_lb.size()
+        if n == 0:
+            return "break"
+        cur = self._ac_lb.curselection()
+        i = (cur[0] if cur else 0) + d
+        i = max(0, min(n - 1, i))
+        self._ac_lb.selection_clear(0, "end")
+        self._ac_lb.selection_set(i)
+        self._ac_lb.activate(i)
+        self._ac_lb.see(i)
+        return "break"
+
+    def _ac_escape(self, t):
+        if getattr(self, "_ac_open", False):
+            self._ac_close()
+            return "break"
+        return None
+
+    def _ac_accept(self, t):
+        if not getattr(self, "_ac_open", False) or getattr(self, "_ac_tb", None) is not t:
+            return False
+        cur = self._ac_lb.curselection()
+        if not cur:
+            self._ac_close()
+            return False
+        word = self._ac_items_now[cur[0]]
+        n = len(self._ac_prefix)
+        try:
+            t.text.delete("insert - %dc" % n, "insert")
+        except tk.TclError:
+            pass
+        t.text.insert("insert", word)
+        self._ac_close()
+        self._update_pos(t)
+        return True
+
+    def _ac_click(self):
+        t = getattr(self, "_ac_tb", None)
+        if t is not None:
+            self._ac_accept(t)
+
+    def _ac_update(self, t, e):
+        try:
+            ch = getattr(e, "char", "")
+            if ch:
+                word = ch.isalnum() or ch == "_" or ord(ch) > 127
+                if not word:
+                    self._ac_close()
+                    return
+            p = self._ac_prefix(t)
+            if not p:
+                self._ac_close()
+                return
+            if not ch and not getattr(self, "_ac_open", False):
+                return
+            items = self._ac_items(t, p)
+            if not items:
+                self._ac_close()
+                return
+            self._ac_show(t, p, items)
+        except tk.TclError:
+            pass
+
     def _update_pos(self, t):
         try:
             line, col = t.text.index("insert").split(".")
@@ -846,6 +996,8 @@ class Studio:
 
     def _indent_key(self, t, outdent):
         """有选区就整块缩进；没选区时 Tab 插一级、Shift+Tab 反缩进当前行"""
+        if not outdent and self._ac_accept(t):
+            return "break"
         if outdent or t.text.tag_ranges("sel"):
             self.indent_selection(outdent)
         else:
@@ -855,6 +1007,8 @@ class Studio:
 
     def _on_enter(self, t):
         """Enter 自动缩进：{ 后面多一级，} 开头少一级"""
+        if self._ac_accept(t):
+            return "break"
         text = t.text
         if text.tag_ranges("sel"):
             return None
@@ -1104,6 +1258,9 @@ class Studio:
         self.out.config(state="normal")
         self.out.delete("1.0", "end")
         self.out.config(state="disabled")
+        self._pending = ""
+        self._media_shown = set()
+        self._out_photos = []
 
     def _out_write(self, s):
         self.out.config(state="normal")
@@ -1114,6 +1271,10 @@ class Studio:
             self.out.tag_add("warn", start, "end-1c")     # 黄色：能跑，但可疑
         elif text.startswith("jolt:") or re.search(r"\bE0\d{3}\b", s):
             self.out.tag_add("err", start, "end-1c")      # 红色：跑不下去了
+        try:
+            self._out_media(s)                            # 输出里出现图片/视频就直接显示
+        except Exception:
+            pass
         self.out.see("end")
         self.out.config(state="disabled")
 
@@ -1310,12 +1471,134 @@ class Studio:
 
     # ---------------- 输出框当查看器 ----------------
     IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico")
+    VID_EXT = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")
+    MEDIA_RE = re.compile(
+        r"[A-Za-z]:[\\/][^\r\n\"'<>|]*?\.(?:png|jpe?g|gif|webp|bmp|ico|mp4|mov|m4v|webm|mkv|avi)",
+        re.I)
+
+    def _ffmpeg_path(self):
+        """找 ffmpeg：环境变量 → PATH → 同目录 → 常见位置"""
+        cands = [os.environ.get("JOLT_FFMPEG"),
+                 "D:\\程序工艺\\jolt版动态歌词视频\\工具\\ffmpeg\\ffmpeg.exe",
+                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "ffmpeg.exe"),
+                 os.path.join(os.path.dirname(os.path.abspath(__file__)), "工具", "ffmpeg", "ffmpeg.exe")]
+        for c in cands:
+            if c and os.path.isfile(c):
+                return c
+        for name in ("ffmpeg", "ffmpeg.exe"):
+            p = shutil.which(name)
+            if p:
+                return p
+        return None
+
+    def _video_poster(self, path, at="1"):
+        """用 ffmpeg 抽一帧当视频封面；没有 ffmpeg 就返回 None"""
+        ff = self._ffmpeg_path()
+        if not ff:
+            return None
+        tmp = os.path.join(tempfile.gettempdir(),
+                           "jolt_poster_%d.png" % (abs(hash((os.path.abspath(path),
+                                                              os.path.getmtime(path)))) % 10 ** 8))
+        if not os.path.isfile(tmp):
+            try:
+                subprocess.run([ff, "-y", "-loglevel", "error", "-ss", str(at),
+                                "-i", path, "-frames:v", "1", tmp],
+                               capture_output=True, timeout=40)
+            except Exception:
+                return None
+        return tmp if os.path.isfile(tmp) else None
+
+    def _out_media(self, s):
+        """输出文本里出现存在的图片/视频路径 → 在输出框里直接画出来"""
+        self._pending = getattr(self, "_pending", "") + s
+        shown = getattr(self, "_media_shown", None)
+        if shown is None:
+            shown = self._media_shown = set()
+        photos = getattr(self, "_out_photos", None)
+        if photos is None:
+            photos = self._out_photos = []
+        while "\n" in self._pending:
+            line, self._pending = self._pending.split("\n", 1)
+            for m in self.MEDIA_RE.finditer(line):
+                p = m.group(0).rstrip("，。、；：)")
+                if os.path.isfile(p):
+                    self._media_inline(p, shown, photos)
+
+    def _media_inline(self, path, shown, photos):
+        try:
+            key = (os.path.abspath(path), os.path.getmtime(path))
+        except OSError:
+            return
+        if key in shown:
+            return
+        shown.add(key)
+        low = path.lower()
+        tag = "media%d" % len(shown)
+        if low.endswith(self.VID_EXT):
+            poster = self._video_poster(path)
+            if poster is None:
+                self.out.insert("end", "  ▶ " + os.path.basename(path) + "（点击播放）\n", (tag,))
+                self.out.tag_config(tag, foreground=ACCENT, underline=1)
+                self.out.tag_bind(tag, "<Button-1>", lambda e, p=path: os.startfile(p))
+                return
+            try:
+                from PIL import Image, ImageTk
+                im = Image.open(poster)
+                im.thumbnail((520, 300))
+                ph = ImageTk.PhotoImage(im)
+            except Exception:
+                return
+            photos.append(ph)
+            i0 = self.out.index("end-1c")
+            self.out.image_create("end", image=ph)
+            self.out.tag_add(tag, i0, self.out.index("end-1c"))
+            self.out.insert("end", "  ▶ " + os.path.basename(path) + "（点击播放）\n", (tag,))
+            self.out.tag_config(tag, foreground=ACCENT)
+            self.out.tag_bind(tag, "<Button-1>", lambda e, p=path: os.startfile(p))
+            return
+        if low.endswith(self.IMG_EXT):
+            try:
+                from PIL import Image, ImageTk
+                im = Image.open(path)
+                im.thumbnail((520, 300))
+                ph = ImageTk.PhotoImage(im)
+            except Exception:
+                return
+            photos.append(ph)
+            i0 = self.out.index("end-1c")
+            self.out.image_create("end", image=ph)
+            self.out.tag_add(tag, i0, self.out.index("end-1c"))
+            self.out.insert("end", "  " + os.path.basename(path) + "\n", (tag,))
+            self.out.tag_bind(tag, "<Button-1>", lambda e, p=path: self.preview_path(p))
 
     def preview_path(self, path):
-        """在输出框里看文件：图片直接显示，文本显示前 300 行"""
+        """在输出框里看文件：图片/视频直接显示，文本显示前 300 行"""
         if not path or not os.path.isfile(path):
             return
         low = path.lower()
+        if low.endswith(self.VID_EXT):
+            poster = self._video_poster(path)
+            if poster:
+                try:
+                    from PIL import Image, ImageTk
+                    im = Image.open(poster)
+                except ImportError:
+                    self._out_write("（预览视频需要 Pillow）\n")
+                    return
+                w = max(self.out.winfo_width(), 400) - 24
+                h = max(self.out.winfo_height(), 200) - 16
+                im.thumbnail((w, h))
+                self._preview_photo = ImageTk.PhotoImage(im)
+                self.out.pack_forget()
+                self.out_img_wrap.pack(side="left", fill="both", expand=True, padx=12, pady=8)
+                self.out_img.config(image=self._preview_photo,
+                                    text=f"▶ {os.path.basename(path)}  点击播放",
+                                    compound="top", fg=MUTED, font=(self.ui, 9))
+                self.out_img.bind("<Button-1>", lambda e, p=path: os.startfile(p))
+                self.lbl_state.config(text="预览：" + os.path.basename(path), fg=ACCENT)
+                return
+            os.startfile(path)
+            return
         if low.endswith(self.IMG_EXT):
             try:
                 from PIL import Image, ImageTk

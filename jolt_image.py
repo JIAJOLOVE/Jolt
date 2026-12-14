@@ -44,12 +44,27 @@ def _post(path, payload, timeout=30):
         return json.loads(r.read().decode("utf-8"))
 
 
+_ALIVE = {"t": 0.0, "v": False}
+
+
 def alive():
+    """ComfyUI 是否在线。
+
+    端口未监听时，本机防火墙会丢弃 SYN，要等满超时才报错（实测约 2 秒）。
+    所以：超时压到 0.6 秒，并把结果缓存 2 秒，避免每次探测都等一次。
+    """
+    import time as _t
+    now = _t.time()
+    if now - _ALIVE["t"] < 2.0:
+        return _ALIVE["v"]
     try:
-        _get("/system_stats", timeout=3)
-        return True
+        _get("/system_stats", timeout=0.6)
+        v = True
     except Exception:
-        return False
+        v = False
+    _ALIVE["t"] = now
+    _ALIVE["v"] = v
+    return v
 
 
 def _checkpoint():
@@ -193,8 +208,10 @@ def edit(src, prompt, out_dir, denoise=0.6, steps=4, seed=42,
         "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "jolt_edit", "images": ["8", 0]}},
     }
     pid = uuid.uuid4().hex
-    _post("/prompt", {"prompt": wf, "client_id": pid})
-    filename, sub = _wait_image(pid)
+    resp = _post("/prompt", {"prompt": wf, "client_id": pid})
+    # 和文生图一样：ComfyUI 自己分配 prompt_id，用返回值轮询，不能用 client_id
+    real_id = resp.get("prompt_id") or pid
+    filename, sub = _wait_image(real_id)
     q = f"/view?filename={urllib.parse.quote(filename)}&subfolder={urllib.parse.quote(sub)}&type=output"
     with urllib.request.urlopen(COMFY + q, timeout=60) as r:
         blob = r.read()

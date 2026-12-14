@@ -31,6 +31,13 @@ LOCK = threading.Lock()
 # 窗口心跳：页面每几秒 ping 一次，断流就认为窗口关了
 HEART = {"last": 0.0, "seen": False, "enabled": False, "grace": 10.0}
 
+# 界面上的八张卡：data-mode -> 中文名（用于给操作者看的注释）
+CARD_MODES = [
+    ("t2i", "文生图"), ("poster", "海报创作"), ("illus", "插画创作"),
+    ("upscale", "图片无损放大"), ("textfix", "文修图"), ("vector", "图片转矢量图"),
+    ("retouch", "图片修图"), ("adobe", "软件接管"),
+]
+
 
 def safe_join(root, rel):
     """把相对路径钉死在 root 里面，防目录穿越。"""
@@ -41,7 +48,7 @@ def safe_join(root, rel):
     return p
 
 
-SKIP_DIRS = {".jol-cache", ".git", "__pycache__", "node_modules"}
+SKIP_DIRS = {".jol-cache", ".git", "__pycache__", "node_modules", "runtime"}
 
 
 def snapshot(root):
@@ -81,9 +88,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_bytes(json.dumps(obj, ensure_ascii=False).encode("utf-8"),
                         "application/json; charset=utf-8", code)
 
+    MAX_BODY = 32 * 1024 * 1024   # 32 MB，够放 base64 图片
+
     def read_json(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0:
+            return {}
+        if n > self.MAX_BODY:
             return {}
         try:
             return json.loads(self.rfile.read(n).decode("utf-8"))
@@ -102,6 +113,10 @@ class Handler(BaseHTTPRequestHandler):
                     with open(p, "rb") as f:
                         return self.send_bytes(f.read(), "text/html; charset=utf-8")
             return self.send_bytes("no 界面.html".encode("utf-8"), "text/plain; charset=utf-8", 404)
+
+        if path == "/assets/skin.css":
+            return self.send_bytes(self.skin_css().encode("utf-8"),
+                                   "text/css; charset=utf-8")
 
         if path == "/api/probe":
             return self.send_json(self.probe())
@@ -145,6 +160,18 @@ class Handler(BaseHTTPRequestHandler):
     # ---------- POST ----------
     def do_POST(self):
         path = self.path.split("?")[0]
+
+        # 只接受本机页面发来的 JSON。防止其它网页借浏览器触发 /api/shutdown 之类。
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and not origin.startswith(("http://127.0.0.1", "http://localhost")):
+            return self.send_json({"ok": False, "error": "来源不允许"}, 403)
+        if path != "/api/ping":
+            ctype = (self.headers.get("Content-Type") or "").lower()
+            if "application/json" not in ctype:
+                return self.send_json({"ok": False, "error": "需要 application/json"}, 415)
+            if int(self.headers.get("Content-Length") or 0) > self.MAX_BODY:
+                return self.send_json({"ok": False, "error": "请求体过大"}, 413)
+
         if path == "/api/ping":
             HEART["last"] = time.time()
             HEART["seen"] = True
@@ -163,6 +190,59 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/probe":
             return self.send_json(self.probe())
         return self.send_json({"ok": False, "error": "未知接口"}, 404)
+
+    # ---------- 动态皮肤 ----------
+    def skin_css(self):
+        """按 assets/skin/ 里实际存在的图片生成规则，再追加操作者手写的 skin.css。
+
+        好处：放图即生效，不需要在 CSS 里取消注释 —— CSS 判断不了文件在不在，
+        这里由服务端来判断。
+        """
+        skin = os.path.join(ROOT, "assets", "skin")
+        out = ["/* 由 Jolt 服务自动生成：按 assets/skin/ 里的图片生成，请勿手改本段 */"]
+
+        out.append("""
+.hubcard{position:relative;overflow:hidden}
+.hubcard::before{content:"";position:absolute;inset:0;background-size:cover;
+  background-position:center;opacity:.30;pointer-events:none;
+  border-radius:inherit;z-index:0}
+.hubcard>*{position:relative;z-index:1}
+""")
+
+        def has(name):
+            fp = os.path.join(skin, name)
+            return os.path.isfile(fp) and os.path.getsize(fp) > 0
+
+        for mode, label in CARD_MODES:
+            if has("bg-%s.png" % mode):
+                out.append('.hubcard[data-mode="%s"]::before'
+                           '{background-image:url("skin/bg-%s.png")}' % (mode, mode))
+
+            if has("icon-%s.png" % mode):
+                out.append('.hubcard[data-mode="%s"] .hi svg{display:none}' % mode)
+                out.append('.hubcard[data-mode="%s"] .hi'
+                           '{background-image:url("skin/icon-%s.png");'
+                           'background-size:contain;background-repeat:no-repeat;'
+                           'background-position:center}' % (mode, mode))
+
+            if has("txt-%s.png" % mode):
+                # 整张卡交给图片：卡内元素全部隐藏，图片铺在卡上
+                out.append('.hubcard[data-mode="%s"] > *{display:none}' % mode)
+                out.append('.hubcard[data-mode="%s"]'
+                           '{min-height:200px;background-image:url("skin/txt-%s.png");'
+                           'background-size:contain;background-repeat:no-repeat;'
+                           'background-position:center}' % (mode, mode))
+                out.append('/* %s：整张卡已由 txt-%s.png 接管 */' % (label, mode))
+
+        user = os.path.join(ROOT, "assets", "skin.css")
+        if os.path.isfile(user):
+            try:
+                with open(user, encoding="utf-8") as f:
+                    out.append("\n/* ===== 以下来自 assets\\skin.css（操作者手写） ===== */")
+                    out.append(f.read())
+            except Exception:
+                pass
+        return "\n".join(out)
 
     # ---------- 能力探测 ----------
     def probe(self):
@@ -315,11 +395,26 @@ class Handler(BaseHTTPRequestHandler):
             cand = safe_join(ROOT, a) if a and not os.path.isabs(a) else None
             if cand and os.path.isfile(cand):
                 norm.append(cand)
+                continue
+            # 界面传的是文件名，产物可能落在 图片/ 而不是 成品/，按 basename 兜底找一遍
+            if a.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".svg")):
+                base = os.path.basename(a.replace(chr(92), "/"))
+                hit = None
+                for sub in ("成品", "图片", "outputs", "素材", "皮肤"):
+                    c = os.path.join(ROOT, sub, base)
+                    if os.path.isfile(c):
+                        hit = c
+                        break
+                norm.append(hit or a)
             else:
                 norm.append(a)
         cmd = [sys.executable, JOLT_PY, p] + norm
 
-        with LOCK:
+        # 一次只跑一个脚本：避免两个任务同时写同名产物。
+        # 忙的时候直接答复，不让请求干等 900 秒。
+        if not LOCK.acquire(timeout=1.0):
+            return {"ok": False, "error": "另一个任务正在执行，请稍后再试"}
+        try:
             try:
                 r = subprocess.run(cmd, cwd=ROOT, capture_output=True,
                                    text=True, encoding="utf-8", errors="replace",
@@ -327,6 +422,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out, err = r.returncode, r.stdout, r.stderr
             except subprocess.TimeoutExpired:
                 return {"ok": False, "error": "脚本超时（900 秒）"}
+        finally:
+            LOCK.release()
 
         after = snapshot(ROOT)
         new_files = [f for f, mt in after.items() if before.get(f) != mt]

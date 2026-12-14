@@ -188,6 +188,20 @@ hi  !
     )),
     ("examples/algo/primes.jol", "2 3 5 7 11 13 17 19 23 29\n"),
     ("examples/algo/fib.jol", "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377\n"),
+    ("t44_ptr.jol", (
+        "read 20\n"
+        "write 99\n"
+        "aug 100\n"
+        "map 5\n"
+        "mapw 7\n"
+        "macro 0\n"
+        "str <\u6307\u9488>\n"
+        "var 9\n"
+        "refs 0,0,0\n"
+        "safe 0\n"
+        "def 11\n"
+        "def 3\n"
+    )),
     ("examples/algo/binary_search.jol", (
         "\u5df2\u6392\u5e8f\uff1a 3, 7, 11, 19, 42, 56, 88\n"
         "\u67e5 19\uff1a \u4f4d\u7f6e 4\n"

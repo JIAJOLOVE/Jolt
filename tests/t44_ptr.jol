@@ -1,0 +1,44 @@
+// Pointer basics: address-of, deref, setptr, map slot, macro out-parameter
+list[int] xs = [10, 20, 30]
+ptr p = &xs[2]
+put - "read " + str(*p) to screen
+setptr(p, 99)
+put - "write " + str(xs[2]) to screen
+setptr(p, *p + 1)
+put - "aug " + str(xs[2]) to screen
+
+map m = {}
+m["a"] = 5
+ptr q = &m["a"]
+put - "map " + str(*q) to screen
+setptr(q, 7)
+put - "mapw " + str(m["a"]) to screen
+
+macro zero(pp: ptr) {
+    setptr(pp, 0)
+}
+zero(&xs[1])
+put - "macro " + str(xs[1]) to screen
+put - "str " + str(p) to screen
+
+// Variable pointer
+int n = 5
+ptr pn = &n
+setptr(pn, 9)
+put - "var " + str(n) to screen
+
+// refs(): iterate pointers and write through them
+for r in refs(xs) {
+    setptr(r, 0)
+}
+put - "refs " + str(xs[1]) + "," + str(xs[2]) + "," + str(xs[3]) to screen
+
+// safe deref with default
+put - "safe " + str(deref(p, -1)) to screen
+
+// macro default parameter
+macro addx(a: int, b: int = 10) {
+    put - "def " + str(a + b) to screen
+}
+addx(1)
+addx(1, 2)

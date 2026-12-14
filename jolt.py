@@ -373,8 +373,8 @@ def unquote(s):
     return s
 
 
-TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map"}
-LIST_INNER = {"string", "int", "float", "bool", "file", "object", "map"}
+TYPES = {"string", "int", "float", "bool", "file", "list", "object", "map", "ptr"}
+LIST_INNER = {"string", "int", "float", "bool", "file", "object", "map", "ptr"}
 KINDS = {"wenben", "code", "data", "image", "office", "bin"}
 
 
@@ -477,7 +477,11 @@ class Parser:
             t = ("list", inner)
         else:
             t = base
-        return (n, t)
+        default = None
+        if self.at("="):
+            self.next()
+            default = self.expr()
+        return (n, t, default)
 
     def resolve_header(self, rel):
         here = os.path.dirname(os.path.abspath(__file__))
@@ -511,13 +515,24 @@ class Parser:
 
     def expand_macro(self, name, args, line):
         params, body = self.macros[name]
-        if len(args) != len(params):
+        if len(args) > len(params):
             raise JoltError(
                 "E0110", f"宏 {name} 需要 {len(params)} 个参数，实际 {len(args)}", line)
+        filled = []
+        for i, p in enumerate(params):
+            pname, ptype = p[0], p[1]
+            default = p[2] if len(p) > 2 else None
+            if i < len(args):
+                filled.append(args[i])
+            elif default is not None:
+                filled.append(default)
+            else:
+                raise JoltError(
+                    "E0110", f"宏 {name} 缺少参数 {pname}（且没有默认值）", line)
         if self.expand_depth > 16:
             raise JoltError("E0113", f"宏展开嵌套过深: {name}", line)
-        decls = [("decl", ptype, pname, a, line)
-                 for (pname, ptype), a in zip(params, args)]
+        decls = [("decl", params[i][1], params[i][0], filled[i], line)
+                 for i in range(len(params))]
         return ("block", decls + list(body), line)
 
     # --- sc ---
@@ -827,6 +842,18 @@ class Parser:
             e = self.expr()
             return ("aug", name, e, t.line)
 
+        # 信标：执行到这里记一笔，配合 --from / --resume 跳过已完成的前半段
+        if v == "信标":
+            return self.beacon_stmt()
+        if v == "智能信标":
+            return self.beacon_stmt(True)
+
+        # 函数调用当语句：setptr(p, 9) / shell("...")
+        if t.kind == TK_NAME and self.peek(1).val == "(":
+            line = t.line
+            e = self.expr()
+            return ("expr_stmt", e, line)
+
         # 下标赋值: xs[2] = 值；不带 = 则是定长数组声明 c[10][10]
         if t.kind == TK_NAME and self.peek(1).val == "[":
             name = self.next().val
@@ -849,6 +876,14 @@ class Parser:
             return ("assign", name, e, t.line)
 
         raise JoltError("E0101", f"无法解析的语句起始: {t.val!r}", t.line)
+
+    def beacon_stmt(self, smart=False):
+        line = self.next().line
+        t = self.peek()
+        if t.kind not in (TK_STR, TK_NAME):
+            raise JoltError("E0101", "信标 后面要写名字：信标 对齐完成", line)
+        self.next()
+        return ("beacon", t.val, line, smart)
 
     def declaration(self):
         lt = self.next()
@@ -1076,6 +1111,12 @@ class Parser:
         if self.at("-"):
             self.next()
             return ("neg", self.unary())
+        if self.at("&"):
+            self.next()
+            return ("addr", self.postfix())
+        if self.at("*"):
+            self.next()
+            return ("deref", self.unary())
         return self.postfix()
 
     def postfix(self):
@@ -1258,6 +1299,8 @@ def typename(v):
         return "map"
     if isinstance(v, FileHandle):
         return "file"
+    if isinstance(v, (Slot, VarSlot)):
+        return "ptr"
     if isinstance(v, Range):
         return "range"
     return type(v).__name__
@@ -1282,6 +1325,43 @@ def fmt_float(v):
     return s
 
 
+class VarSlot:
+    """指针：指向变量的引用（配合 &变量名）。"""
+    __slots__ = ("env", "name", "line")
+
+    def __init__(self, env, name, line=0):
+        self.env = env
+        self.name = name
+        self.line = line
+
+    def get(self, line=0):
+        return self.env.get(self.name, self.line or line)
+
+    def set(self, value, line=0):
+        self.env.set(self.name, value, self.line or line)
+
+
+class Slot:
+    """指针：指向列表元素或映射键的引用。"""
+    __slots__ = ("box", "key")
+
+    def __init__(self, box, key):
+        self.box = box
+        self.key = key
+
+    def get(self, line=0):
+        try:
+            return self.box[self.key]
+        except (IndexError, KeyError):
+            raise JoltError("E0304", "指针失效：容器里已经没有这个位置", line) from None
+
+    def set(self, value, line=0):
+        try:
+            self.box[self.key] = value
+        except (IndexError, KeyError):
+            raise JoltError("E0304", "指针失效：容器里已经没有这个位置", line) from None
+
+
 def to_str(v):
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -1303,6 +1383,8 @@ def to_str(v):
         return "{" + ", ".join(parts) + "}"
     if isinstance(v, FileHandle):
         return v.path
+    if isinstance(v, (Slot, VarSlot)):
+        return "<指针>"
     raise JoltError("E0301", f"无法转换为字符串: {typename(v)}")
 
 
@@ -1393,7 +1475,7 @@ def capture_image(v, line):
     return v
 
 
-def run_look(path, typ, line):
+def run_look(path, typ, line, fresh=False):
     """看图：和 sc 一样走类型校验、重试和缓存"""
     if not os.path.isfile(path):
         raise JoltError("E0501", f"图片不存在: {path}", line)
@@ -1521,95 +1603,6 @@ def run_sc_each(desc, items, typ, role, line, model=None):
             HUD("done_call", {"desc": f"{desc} ×{n}",
                               "usage": dict(jolt_ai.LAST_USAGE),
                               "ms": (time.time() - t0) * 1000.0})
-
-
-def window_bbox(title):
-    """按标题找窗口，返回 (left, top, right, bottom)"""
-    import ctypes
-    u = ctypes.windll.user32
-    hwnd = u.FindWindowW(None, title)
-    if not hwnd:
-        return None
-    r = ctypes.wintypes.RECT()
-    u.GetWindowRect(hwnd, ctypes.byref(r))
-    return (r.left, r.top, r.right, r.bottom)
-
-
-def grab_screen(title, line):
-    try:
-        from PIL import ImageGrab
-    except ImportError:
-        raise JoltError(
-            "E0301", "截图需要 Pillow：pip install pillow（或改用图片路径）", line) from None
-    import tempfile
-    bbox = None
-    if title:
-        bbox = window_bbox(title)
-        if not bbox:
-            raise JoltError("E0501", f"找不到窗口：{title}", line)
-    img = ImageGrab.grab(bbox=bbox)
-    path = os.path.join(tempfile.gettempdir(),
-                        f"jolt-shot-{int(time.time() * 1000)}.png")
-    img.save(path)
-    return path
-
-
-def capture_image(v, line):
-    """把 shoot 的源变成一张 png 路径"""
-    if isinstance(v, dict):
-        return v.get("path")
-    if isinstance(v, str):
-        if v.startswith("\x00screen"):
-            return grab_screen(None, line)
-        if v.startswith("\x00window:"):
-            return grab_screen(v.split(":", 1)[1], line)
-    return v
-
-
-def run_look(path, typ, line):
-    """看图：和 sc 一样走类型校验、重试和缓存"""
-    if not os.path.isfile(path):
-        raise JoltError("E0501", f"图片不存在: {path}", line)
-    import base64
-    import hashlib
-    with open(path, "rb") as f:
-        raw = f.read()
-    digest = hashlib.sha256(raw).hexdigest()
-
-    key = _cache_key("look", [(hashlib.sha256(str(typ).encode()).hexdigest(), digest)],
-                     typ, None)
-    hit_value, hit = _cache_get(key, typ)
-    if hit:
-        if HUD:
-            HUD("call", {"desc": f"look {os.path.basename(path)}"})
-            HUD("done_call", {"desc": f"look {os.path.basename(path)}", "usage": {},
-                              "ms": 0.0, "cached": True})
-        return hit_value
-
-    prompt = jolt_ai.build_prompt("看图", [], typ)
-    t0 = time.time()
-    if HUD:
-        HUD("call", {"desc": f"look {os.path.basename(path)}"})
-    try:
-        try:
-            raw_text = PROVIDER.complete_vision(prompt, base64.b64encode(raw).decode())
-        except RuntimeError as ex:
-            raise JoltError("E0902", f"look 调用失败: {ex}", line) from None
-        if raw_text is None:
-            return jolt_ai.mock_value(typ, "look")
-        try:
-            value = jolt_ai.parse_reply(raw_text, typ)
-        except Exception as ex:
-            raise JoltError("E0903", f"look 输出不符合类型: {ex}", line) from None
-        _cache_put(key, "look", value, typ)
-        return value
-    finally:
-        if HUD:
-            HUD("done_call", {"desc": f"look {os.path.basename(path)}",
-                              "usage": dict(jolt_ai.LAST_USAGE),
-                              "ms": (time.time() - t0) * 1000.0})
-
-
 def run_sc(desc, materials, typ, role, line, model=None, fresh=False):
     """查缓存 → 调用模型 → 写缓存；输出不合法就带着原因重试一次"""
     provider = _provider_for(model, line)
@@ -1751,6 +1744,44 @@ class Interp:
         self.used = 0
 
     # --- 编译：把 AST 一次性编成闭包，运行时不再递归分派 ---
+    def get_slot(self, p, line):
+        if isinstance(p, VarSlot):
+            return p.get(line)
+        return p.get(line)
+
+    def set_slot(self, p, value, line):
+        if isinstance(p, VarSlot):
+            typ = p.env.get_type(p.name, line)
+            if typ is not None:
+                self.check_type(typ, value, p.name, line)
+            p.env.set(p.name, value, line)
+        else:
+            p.set(value, line)
+
+    def beacon(self, name, line, smart=False):
+        """信标：把「已经走到这里」记进缓存目录，供 --from / --resume 使用。"""
+        import time as _time
+        now = _time.time()
+        print(f"jolt: 信标 {name}", flush=True)
+        try:
+            import json as _json
+            os.makedirs(CACHE_DIR, exist_ok=True)
+            bp = os.path.join(CACHE_DIR, "beacons.json")
+            data = {}
+            if os.path.isfile(bp):
+                with open(bp, "r", encoding="utf-8") as fh:
+                    data = _json.load(fh)
+            key = os.path.abspath(SCRIPT_PATH) if SCRIPT_PATH else ""
+            data[key] = {"last": name, "line": line, "time": now, "done": False,
+                         "smart": bool(smart),
+                         "args": list(SCRIPT_ARGS),
+                         "mtime": os.path.getmtime(SCRIPT_PATH)
+                         if SCRIPT_PATH and os.path.isfile(SCRIPT_PATH) else 0}
+            with open(bp, "w", encoding="utf-8") as fh:
+                _json.dump(data, fh, ensure_ascii=False, indent=1)
+        except Exception:
+            pass
+
     def run(self, stmts, env):
         for f in self.compile_program(stmts):
             f(env)
@@ -1794,6 +1825,48 @@ class Interp:
                 me.check_type(typ, val, name, line)
                 env.declare(name, val, line, typ)
             return _decl
+
+        if k == "beacon":
+            bname = s[1]
+            bline = s[2]
+            bsmart = s[3] if len(s) > 3 else False
+
+            def _beacon(env):
+                me.beacon(bname, bline, bsmart)
+            return _beacon
+
+        if k == "expr_stmt":
+            ev = self.compile_expr(s[1])
+            line = s[2]
+
+            def _expr_stmt(env):
+                ev(env)
+            return _expr_stmt
+
+        if k == "deref_set":
+            _, ptr_e, val_e, dline = s
+            ptr_c = self.compile_expr(ptr_e)
+            val_c = self.compile_expr(val_e)
+
+            def _dset(env):
+                p = ptr_c(env)
+                if not isinstance(p, (Slot, VarSlot)):
+                    raise JoltError("E0301", "只能通过指针赋值，实际 " + typename(p), dline)
+                me.set_slot(p, val_c(env), dline)
+            return _dset
+
+        if k == "deref_aug":
+            _, ptr_e, val_e, dline = s
+            ptr_c = self.compile_expr(ptr_e)
+            val_c = self.compile_expr(val_e)
+
+            def _daug(env):
+                p = ptr_c(env)
+                if not isinstance(p, (Slot, VarSlot)):
+                    raise JoltError("E0301", "只能通过指针赋值，实际 " + typename(p), dline)
+                new_v = me.op_aug(me.get_slot(p, dline), val_c(env), dline)
+                me.set_slot(p, new_v, dline)
+            return _daug
 
         if k == "assign":
             _, name, e, line = s
@@ -2191,6 +2264,9 @@ class Interp:
         elif typ == "map":
             if t is dict:
                 return
+        elif typ == "ptr":
+            if t is Slot or t is VarSlot:
+                return
         else:
             return
         raise JoltError("E0301", f"{name} 需要 {typ}，实际 {typename(val)}", line)
@@ -2378,6 +2454,52 @@ class Interp:
                     return me.op_bit(op, x, y, 0)
                 return _bit
             return lambda env: me.op_bin(op, a(env), b(env), 0)
+        if k == "addr":
+            inner = e[1]
+            if inner[0] == "index":
+                base_c = self.compile_expr(inner[1])
+                idx_c = self.compile_expr(inner[2])
+
+                def _addr(env):
+                    base = base_c(env)
+                    idx = idx_c(env)
+                    if type(base) is list:
+                        if type(idx) is not int or not (1 <= idx <= len(base)):
+                            raise JoltError("E0304", "取地址：列表下标越界", 0)
+                        return Slot(base, idx - 1)
+                    if type(base) is dict:
+                        return Slot(base, idx)
+                    raise JoltError("E0301", "取地址只能用在列表元素或映射键上", 0)
+                return _addr
+            if inner[0] == "field":
+                base_c = self.compile_expr(inner[1])
+                fkey = inner[2]
+
+                def _addr_f(env):
+                    base = base_c(env)
+                    if type(base) is dict:
+                        return Slot(base, fkey)
+                    raise JoltError("E0301", "取地址只能用在列表元素或映射键上", 0)
+                return _addr_f
+            if inner[0] == "var":
+                vname = inner[1]
+                vline = inner[2]
+
+                def _addr_var(env):
+                    if not env.has(vname):
+                        raise JoltError("E0201", "未定义变量 " + vname, vline)
+                    return VarSlot(env, vname, vline)
+                return _addr_var
+            raise JoltError("E0101", "取地址写法：&xs[1]、&m[\"键\"] 或 &变量", 0)
+        if k == "deref":
+            inner_c = self.compile_expr(e[1])
+
+            def _deref(env):
+                p = inner_c(env)
+                if not isinstance(p, (Slot, VarSlot)):
+                    raise JoltError("E0301", "只能解引用指针，实际 " + typename(p), 0)
+                return me.get_slot(p, 0)
+            return _deref
         if k == "wild":
             return self.compile_expr(e[1])
         if k == "index":
@@ -2586,6 +2708,64 @@ class Interp:
         if name == "replace":
             need(3)
             return s_at(0).replace(s_at(1), s_at(2))
+
+        if name == "chars":
+            need(1)
+            return list(s_at(0))
+
+        if name == "regex_replace":
+            need(3)
+            import re as _re
+            return _re.sub(s_at(1), s_at(2), s_at(0))
+
+        if name == "json":
+            need(1)
+            import json as _json
+            try:
+                return _json.loads(s_at(0))
+            except Exception as ex:
+                raise JoltError("E0302", f"json 解析失败：{ex}", line) from None
+
+        if name == "setptr":
+            need(2)
+            p = vals[0]
+            if not isinstance(p, (Slot, VarSlot)):
+                raise JoltError("E0301", "setptr 第一个参数需要指针，实际 " + typename(p), line)
+            self.set_slot(p, vals[1], line)
+            return vals[1]
+
+        if name == "refs":
+            need(1)
+            v = vals[0]
+            if isinstance(v, list):
+                return [Slot(v, i) for i in range(len(v))]
+            if isinstance(v, dict):
+                return [Slot(v, k) for k in v.keys()]
+            raise JoltError("E0301", "refs 需要 list 或 map，实际 " + typename(v), line)
+
+        if name == "deref":
+            need(2)
+            p = vals[0]
+            if not isinstance(p, (Slot, VarSlot)):
+                raise JoltError("E0301", "deref 第一个参数需要指针，实际 " + typename(p), line)
+            try:
+                return p.get(line)
+            except JoltError:
+                return vals[1]
+
+        if name == "shell":
+            need(1)
+            import subprocess
+            try:
+                r = subprocess.run(s_at(0), shell=True, capture_output=True,
+                                   text=True, encoding="utf-8", errors="replace",
+                                   timeout=1800)
+            except subprocess.TimeoutExpired:
+                raise JoltError("E0905", "shell 执行超时（1800 秒）", line) from None
+            if r.returncode != 0:
+                tail = ((r.stderr or "") + (r.stdout or ""))[-400:]
+                raise JoltError("E0906", f"命令失败（退出码 {r.returncode}）：{tail}", line) from None
+            return r.stdout
 
         if name == "read":
             need(1)
@@ -2821,10 +3001,11 @@ class Interp:
                 src = os.path.join(base, src)
             prompt = to_str(vals[1])
             denoise = float(vals[2]) if len(vals) > 2 else 0.6
+            seed = int(vals[3]) if len(vals) > 3 else 42
             out = os.path.join(
                 os.environ.get("JOLT_OUT_DIR") or os.path.dirname(src), "图片")
             try:
-                return jolt_image.edit(src, prompt, out, denoise=denoise)
+                return jolt_image.edit(src, prompt, out, denoise=denoise, seed=seed)
             except jolt_image.ComfyDown as ex:
                 raise JoltError("E0904", str(ex), line) from None
             except RuntimeError as ex:
@@ -3207,11 +3388,78 @@ def main(argv):
     try:
         parser = Parser(src, path)
         stmts = parser.program()
+        # 信标续跑：--from 名字 从该处继续；--resume 从上次停下的信标继续
+        resume_name = None
+        from_val = None
+        for ai, a in enumerate(SCRIPT_ARGS):
+            if a == "--from" and ai + 1 < len(SCRIPT_ARGS):
+                from_val = SCRIPT_ARGS[ai + 1]
+            elif a.startswith("--from="):
+                from_val = a[len("--from="):]
+        if from_val:
+            resume_name = from_val
+        else:
+            manual = "--resume" in SCRIPT_ARGS
+            auto_ok = ("--no-resume" not in SCRIPT_ARGS
+                       and "--重来" not in SCRIPT_ARGS
+                       and "--从头" not in SCRIPT_ARGS)
+            if manual or auto_ok:
+                try:
+                    import json as _json
+                    bp = os.path.join(CACHE_DIR, "beacons.json")
+                    if os.path.isfile(bp):
+                        with open(bp, "r", encoding="utf-8") as fh:
+                            bd = _json.load(fh)
+                        rec = bd.get(os.path.abspath(path)) or {}
+                        if rec.get("done"):
+                            if manual:
+                                print("jolt: 上次已完整跑完，这次从头开始")
+                        elif rec.get("last"):
+                            cur_mtime = os.path.getmtime(path)
+                            if manual:
+                                resume_name = rec["last"]
+                            elif (rec.get("smart") and rec.get("mtime") == cur_mtime
+                                  and rec.get("args") == list(SCRIPT_ARGS)):
+                                resume_name = rec["last"]
+                                print("jolt: 智能续跑：上次停在「" + resume_name
+                                      + "」，自动继续（加 --重来 1 可禁用）")
+                except Exception:
+                    resume_name = None
+        if resume_name:
+            b_all = [si for si, s1 in enumerate(stmts)
+                     if isinstance(s1, tuple) and s1 and s1[0] == "beacon"]
+            bidx = None
+            for si in b_all:
+                if stmts[si][1] == resume_name:
+                    bidx = si
+                    break
+            if bidx is None:
+                print(f"jolt: 找不到信标「{resume_name}」", file=sys.stderr)
+                return 1
+            # 信标之前的第一段（变量声明、参数等前置）每次都要跑，
+            # 只跳过「第一个信标 .. 目标信标」之间的已完成阶段
+            head = stmts[:b_all[0]] if b_all else []
+            stmts = head + stmts[bidx:]
+            print(f"jolt: 从信标「{resume_name}」继续")
+
         it = Interp(path)
         if DRY:
             print(f"jolt: 预演 {os.path.basename(path)}（不调用模型）")
         it.run(stmts, Env())
         it.commit()
+        try:
+            import json as _json
+            bp = os.path.join(CACHE_DIR, "beacons.json")
+            if os.path.isfile(bp):
+                with open(bp, "r", encoding="utf-8") as fh:
+                    bd = _json.load(fh)
+                bkey = os.path.abspath(path)
+                if bkey in bd:
+                    bd[bkey]["done"] = True
+                    with open(bp, "w", encoding="utf-8") as fh:
+                        _json.dump(bd, fh, ensure_ascii=False, indent=1)
+        except Exception:
+            pass
         if DRY:
             c = DRY_STATS["calls"]
             hit = DRY_STATS["cached"]

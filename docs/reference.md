@@ -5,7 +5,7 @@
 
 ---
 
-## 1. 类型（8 种）
+## 1. 类型（9 种）
 
 | 类型 | 写法 | 说明 |
 |---|---|---|
@@ -17,6 +17,7 @@
 | 列表 | `list[int]` `list[string]` | 元素同类型 |
 | 映射 | `map` | 键只能是 string 或 int |
 | 对象 | `object` | 结构化值 |
+| 指针 | `ptr` | 指向列表元素、映射键或变量：`&xs[1]`、`&变量名` 取址；`*p` 读，`setptr(p, v)` 写 |
 
 ```ail
 string s = "文本"
@@ -46,9 +47,12 @@ map m = {}
 | `sc` | AI 调用 | `sc - "翻译" s -> string en` |
 | `read` | 读文本文件 | 内建函数，见第 4 节 |
 | `include` | 引入头文件 | `include "std/text"` |
-| `macro` | 定义宏 | `macro f(a: string) { ... }` |
+| `macro` | 定义宏（参数可带默认值） | `macro f(a: string, b: int = 10) { ... }` |
 | `budget` | 预算 | `budget 50000` |
 | `commit` | 提交写入 | `commit` |
+| `信标 <名>` | 记下执行到这里，供续跑用 | `信标 对齐完成` |
+| `智能信标 <名>` | 同上；失败后重跑会自动从它继续 | `智能信标 对齐完成` |
+| `setptr(p, 值)` | 通过指针写入（函数调用当语句） | `setptr(p, 0)` |
 
 ---
 
@@ -78,7 +82,7 @@ map m = {}
 ---
 
 <!-- BEGIN BUILTINS（由 python tools/gen_builtins.py 生成，别手改） -->
-## 4. 内建函数（56 个）
+## 4. 内建函数（63 个）
 
 > 函数名与参数个数由 `jolt.py` 的 `apply_builtin` 导出。加完新内建跑一遍 `python tools/gen_builtins.py`；`--check` 会在文档落后时退出 1。
 
@@ -87,6 +91,7 @@ map m = {}
 | 函数 | 参数个数 | 说明 |
 |---|---|---|
 | `basename` | 1 | 取路径里的文件名 |
+| `chars` | 1 | 把字符串拆成单字列表 |
 | `count` | 2 | 子串出现次数 |
 | `dirname` | 1 | 取路径里的目录部分 |
 | `endswith` | 2 | 是否以 p 结尾 → bool |
@@ -95,6 +100,7 @@ map m = {}
 | `lower` | 1 | 转小写 |
 | `num` | 1 | 字符串转数字：能转 int 就 int，否则 float；不像数字按 0 并告警 |
 | `pad` | 2 | 右补空格到宽度 n；够长就原样返回，不截断 |
+| `regex_replace` | 3 | 正则替换：regex_replace(文本, 模式, 替换) |
 | `replace` | 3 | 把 a 全部换成 b |
 | `split` | 2 | 按分隔符切开 → list[string] |
 | `split_ws` | 1 | 按空白切开 → list[string] |
@@ -122,6 +128,7 @@ map m = {}
 | 函数 | 参数个数 | 说明 |
 |---|---|---|
 | `index` | 2 | 第一个匹配元素的下标（1 基），找不到给 0 |
+| `refs` | 1 | 把列表或映射的元素变成指针列表，配合 for 遍历 |
 | `reverse` | 1 | 反转，返回新列表 |
 | `slice` | 3 | 取第 a..b 个元素（1 基、含两端） |
 | `sort` | 1 | 升序，返回新列表，原列表不动 |
@@ -168,6 +175,10 @@ map m = {}
 |---|---|---|
 | `can_ai` | 0 | 是否配了可用的模型 API Key → bool |
 | `can_gen` | 0 | 本地出图服务（ComfyUI）是否在线 → bool |
+| `deref` | 2 | 安全解引用：deref(p, 默认值)，指针失效时返回默认值 |
+| `json` | 1 | 把 JSON 文本解析成映射或列表 |
+| `setptr` | 2 | 通过指针写值：setptr(p, 值) |
+| `shell` | 1 | 执行外部命令，返回标准输出；失败会报错 |
 | `syntax_ok` | 1 | 这段文本能不能解析（只看语法）→ bool |
 
 ### 图片
