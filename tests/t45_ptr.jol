@@ -1,0 +1,24 @@
+int n = 5
+ptr p = &n
+put - "p=" + str(*p) to screen
+setptr(p, 9)
+put - "n=" + str(n) to screen
+setptr(p, *p + 1)
+put - "inc=" + str(*p) to screen
+
+float f = 1.5
+ptr q = &f
+setptr(q, 2.75)
+put - "f=" + str(f) to screen
+
+string s = "a"
+ptr sp = &s
+setptr(sp, "b")
+put - "s=" + str(s) to screen
+
+macro bump(pp: ptr) {
+    setptr(pp, *pp + 10)
+}
+
+bump(p)
+put - "bump=" + str(n) to screen

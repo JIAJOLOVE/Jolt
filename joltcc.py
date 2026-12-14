@@ -149,6 +149,11 @@ class Emitter:
     def load_r8(self, disp):   self.b(0x4C, 0x8B, 0x85); self.i32(disp)
     def load_r9(self, disp):   self.b(0x4C, 0x8B, 0x8D); self.i32(disp)
 
+    # 指针：取栈槽地址 / 间接读写
+    def lea_rax(self, disp):   self.b(0x48, 0x8D, 0x85); self.i32(disp)   # lea rax, [rbp+disp]
+    def ld_rax_ptr(self):      self.b(0x48, 0x8B, 0x00)                   # mov rax, [rax]
+    def st_ptr_rbx(self):      self.b(0x48, 0x89, 0x03)                   # mov [rbx], rax
+
     # 算术
     def add_rax_rbx(self):   self.b(0x48, 0x01, 0xD8)
     def sub_rax_rbx(self):   self.b(0x48, 0x29, 0xD8)
@@ -234,6 +239,11 @@ APP_SIDE = {
 def guide_unsupported(what):
     """把「未实现」变成「该用哪个后端」"""
     name = str(what)
+    if name == "beacon":
+        return (
+            "信标 属于应用侧能力（要落盘文件、记录检查点），编译器不做这类事。\n"
+            "  请用解释器运行：jolt 你的脚本.jol\n"
+            "  （编译器只管算法：数字、循环、列表、字符串、排序）")
     if name in APP_SIDE:
         return (
             f"{name} 属于应用侧能力，编译器不做这类事。\n"
@@ -1886,7 +1896,11 @@ class Compiler:
             if k == "decl":
                 _, typ, name, expr, line = s
                 self.slot(name)
-                self.vartypes[name] = "int" if typ == "bool" else typ
+                if typ == "ptr":
+                    tt = self.expr_type(expr)
+                    self.vartypes[name] = tt if isinstance(tt, tuple) and tt[0] == "ptr" else ("ptr", "int")
+                else:
+                    self.vartypes[name] = "int" if typ == "bool" else typ
             elif k in ("assign", "aug"):
                 self.slot(s[1])
             elif k == "block":
@@ -1991,6 +2005,35 @@ class Compiler:
                 e.add_rax_rbx()
             e.store_rax(self.slots[name])
             return
+
+        if k == "expr_stmt":
+            call = s[1]
+            if call[0] == "call" and call[1] == "setptr":
+                args = call[2]
+                if len(args) != 2:
+                    raise CodeGenError("setptr 需要 2 个参数")
+                pt = self.expr_type(args[0])
+                if not (isinstance(pt, tuple) and pt[0] == "ptr"):
+                    raise CodeGenError(
+                        "setptr 第一个参数需要指针（只支持标量变量指针），请用 jolt 运行")
+                target = pt[1]
+                vt = self.expr_type(args[1])
+                ok = (target == vt or (target in ("int", "bool") and vt in ("int", "bool"))
+                      or (target == "float" and vt in ("int", "float")))
+                if not ok:
+                    raise CodeGenError(
+                        "setptr 类型不匹配：%s 位置不能写 %s，请用 jolt 运行" % (target, vt))
+                ta = self.temp(0)
+                self.expr(args[0], 1)
+                e.store_rax(ta)
+                self.expr(args[1], 1)
+                if target == "float" and vt == "int":
+                    e.cvtsi2sd_xmm0()
+                    e.movq_rax_xmm0()
+                e.load_rbx(ta)
+                e.st_ptr_rbx()
+                return
+            raise CodeGenError("编译器暂不支持把函数调用单独成句，请用 jolt 运行")
 
         if k == "index_set":
             _, name, idxs, expr, line = s
@@ -2214,6 +2257,9 @@ class Compiler:
             self.loop_stack[-1]["breaks"].append(e.jmp_ph())
             return
 
+        if k == "beacon":
+            raise CodeGenError(guide_unsupported("beacon"))
+
         if k == "continue":
             if not self.loop_stack:
                 raise CodeGenError("continue 不在循环内")
@@ -2296,6 +2342,20 @@ class Compiler:
                 return ("list", "string")
             if name == "sort":
                 return self.expr_type(x[2][0])
+            return "int"
+        if k == "addr":
+            inner = x[1]
+            if inner[0] == "var":
+                return ("ptr", self.vartypes.get(inner[1], "int"))
+            if inner[0] == "index":
+                bt = self.expr_type(inner[1])
+                if isinstance(bt, tuple) and bt[0] == "list":
+                    return ("ptr", bt[1])
+            return ("ptr", "int")
+        if k == "deref":
+            t = self.expr_type(x[1])
+            if isinstance(t, tuple) and t[0] == "ptr":
+                return t[1]
             return "int"
         if k == "listlit":
             elem = "int"
@@ -2771,6 +2831,26 @@ class Compiler:
             e.load_rax(self.slots[name])
             return
 
+        if k == "addr":
+            inner = x[1]
+            if inner[0] == "var":
+                name = inner[1]
+                if name not in self.slots:
+                    raise CodeGenError(f"未声明变量 {name}")
+                e.lea_rax(self.slots[name])
+                return
+            raise CodeGenError(
+                "编译器暂不支持容器元素取址（&xs[i]），只支持标量变量指针。\n"
+                "  请用解释器运行：jolt 你的脚本.jol")
+
+        if k == "deref":
+            t = self.expr_type(x[1])
+            if not (isinstance(t, tuple) and t[0] == "ptr"):
+                raise CodeGenError("deref 需要指针，请用 jolt 运行")
+            self.expr(x[1], d)
+            e.ld_rax_ptr()
+            return
+
         if k == "cmp":
             op = x[1]
             ta = self.expr_type(x[2])
@@ -3067,6 +3147,8 @@ class Compiler:
                     e.mov_rcx_rax()
                     self.call_code(self.dtoa_ref)
                     return
+                if at == "string":
+                    return          # 字符串原样返回，别当整数 %.lld 格式化
                 e.store_rax(self.temp(d))
                 e.mov_rax_imm(32)
                 e.mov_rcx_rax()

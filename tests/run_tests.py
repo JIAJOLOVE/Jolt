@@ -202,6 +202,14 @@ hi  !
         "def 11\n"
         "def 3\n"
     )),
+    ("t45_ptr.jol", (
+        "p=5\n"
+        "n=9\n"
+        "inc=10\n"
+        "f=2.75\n"
+        "s=b\n"
+        "bump=20\n"
+    )),
     ("examples/algo/binary_search.jol", (
         "\u5df2\u6392\u5e8f\uff1a 3, 7, 11, 19, 42, 56, 88\n"
         "\u67e5 19\uff1a \u4f4d\u7f6e 4\n"

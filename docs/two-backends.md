@@ -31,6 +31,8 @@ put - str(n) to screen
 
 数字与取整（`abs` `sqrt` `round` `floor` `ceil` `min` `max` `avg`）、字符串（含 `pad`）、列表、映射（只读）、循环、判断、排序、切片——**都快**。
 
+标量变量指针（`&x` / `*p` / `setptr`）也已原生支持；容器元素指针（`&xs[i]`）和 `refs` / `deref` 暂时只支持解释器，编译器会明确提示用 `jolt` 运行。
+
 `pad` 的宽度按**字节**算（编译器的字符串就是 `char*`），`len`、`count` 对中文也一样；
 解释器按字符算，所以 `pad("中", 4)` 两边补的空格数不同——写对拍用例时别混非 ASCII。
 
@@ -51,6 +53,7 @@ put - str(n) to screen
 | 文本 | `nl` `tab` `esc` `tag` `tagc` |
 | 参数 | `args` `opt` `has_arg` |
 | 开发 | `syntax_ok` |
+| 检查点 | `信标` / `智能信标`（要落盘文件与检查点，属于应用侧） |
 
 ## 编译不过怎么办
 

@@ -37,6 +37,8 @@ DEFAULT = [
     "tests/t40_math2.jol",
     "tests/t41_minmax.jol",
     "tests/t42_pad.jol",
+    "tests/t45_ptr.jol",
+    "tests/t46_beacon.jol",
     "examples/algo/gems.jol",
     "examples/algo/subseq.jol",
     "examples/algo/bottles.jol",
@@ -45,6 +47,7 @@ DEFAULT = [
 # 编译器必须明确拒绝的用例（不能静默算错），值是错误里必须出现的片段
 MUST_FAIL = {
     "tests/t43_sum_float.jol": "sum(list[float])",
+    "tests/t46_beacon.jol": "信标 属于应用侧能力",
 }
 
 STDIN = {

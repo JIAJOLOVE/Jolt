@@ -31,12 +31,7 @@ LOCK = threading.Lock()
 # 窗口心跳：页面每几秒 ping 一次，断流就认为窗口关了
 HEART = {"last": 0.0, "seen": False, "enabled": False, "grace": 10.0}
 
-# 界面上的八张卡：data-mode -> 中文名（用于给操作者看的注释）
-CARD_MODES = [
-    ("t2i", "文生图"), ("poster", "海报创作"), ("illus", "插画创作"),
-    ("upscale", "图片无损放大"), ("textfix", "文修图"), ("vector", "图片转矢量图"),
-    ("retouch", "图片修图"), ("adobe", "软件接管"),
-]
+CARD_PREFIXES = ("bg-", "icon-", "txt-")
 
 
 def safe_join(root, rel):
@@ -213,7 +208,17 @@ class Handler(BaseHTTPRequestHandler):
             fp = os.path.join(skin, name)
             return os.path.isfile(fp) and os.path.getsize(fp) > 0
 
-        for mode, label in CARD_MODES:
+        # 模式名从 assets/skin/ 里的图片名自动推导（bg-<mode>.png 等），不写死业务名
+        modes = []
+        if os.path.isdir(skin):
+            for fn in os.listdir(skin):
+                low = fn.lower()
+                for pre in CARD_PREFIXES:
+                    if low.startswith(pre) and low.endswith(".png"):
+                        m = fn[len(pre):-4]
+                        if m and m not in modes:
+                            modes.append(m)
+        for mode in sorted(modes):
             if has("bg-%s.png" % mode):
                 out.append('.hubcard[data-mode="%s"]::before'
                            '{background-image:url("skin/bg-%s.png")}' % (mode, mode))
