@@ -187,6 +187,25 @@ jolt studio examples\hello.jol
 
 零依赖——全部用 tkinter，和命令行用的是同一个 `jolt.py`。
 
+## 插件
+
+插件放在 `plugins/<名字>/plugin.json`，分两类：
+
+| 类型 | 作用 | 例子 |
+|---|---|---|
+| **头文件插件** | 像头文件一样，给语言和输出框补一种文件的显示能力 | `ai-preview`：让 `.ai` / `.pdf` 能在 Studio 输出框里直接看第一页 |
+| **拓展插件** | 独立的功能 / 界面，用命令调起 | `blocks`：编程拼图，`jolt blocks` 打开 |
+
+```cmd
+jolt plugin list
+jolt plugin install D:\我的插件\xxx
+jolt plugin disable blocks
+```
+
+详见 [docs/plugins.md](docs/plugins.md)。
+
+---
+
 ## 缓存：第二次跑 0 token
 
 同样的素材 + 同样的描述符 + 同一个模型，直接复用结果。

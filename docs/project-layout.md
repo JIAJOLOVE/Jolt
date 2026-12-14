@@ -14,6 +14,7 @@
 | `jolt_setup.py` | **配置向导**。GUI（tkinter）和 `--cli` 两种形态 | 加预设时改 |
 | `jolt_hud.py` | **实时控制窗**。显示当前模型、调用次数、token、耗时 | 想加新指标时改 |
 | `jolt_studio.py` | **桌面应用**。编辑器 + 运行 + 输出 + token 统计 | 想改界面时改 |
+| `jolt_plugin.py` | **插件系统**。头文件插件（补文件显示能力）与拓展插件（独立功能/命令） | 加插件类型时改 |
 | `jolt_skills.py` | **AI 帮写的技能文档**（提示词正文）。它是可被优化的对象，单独成文 | 调提示词时改 |
 | `jolt_launcher.py` | **exe 入口**。按参数分流到工作室 / 跑脚本 / 配置；GUI 分支会藏掉控制台 | 很少动 |
 | `jolt.cmd` | **Windows 启动器**。找 Python、转发参数。`jolt x.jol` 就是它 | 很少动 |
@@ -39,6 +40,8 @@
 | `jolt config` | `jolt.py` | 打印当前配置和配置文件位置 |
 | `python joltcc.py x.jol` | `joltcc.py` | 编译成机器码跑（算法子集） |
 | `python tools\build_vsix.py` | 打包脚本 | 生成 VS Code 扩展 |
+| `jolt plugin list` | `jolt.py` → `jolt_plugin.py` | 看 / 装 / 停用插件（头文件、拓展） |
+| `jolt blocks` | 拓展插件 `plugins/blocks/` | 打开编程拼图（装好插件才有） |
 
 ---
 
@@ -64,6 +67,17 @@
 | `bottles.jol` | 瓶子题（用 `map`） |
 | `gems.jol` | 能量宝石（用 `sort`） |
 | `subseq.jol` | 位与子序列（用位运算） |
+
+---
+
+## plugins/ —— 插件
+
+| 目录 | 类型 | 是什么 |
+|---|---|---|
+| `plugins/ai-preview/` | 头文件插件 | 让 `.ai` / `.pdf` 能在 Studio 输出框里显示第一页 |
+| `plugins/blocks/` | 拓展插件 | 编程拼图（积木编辑器），`jolt blocks` 打开 |
+
+详见 `docs/plugins.md`。
 
 ---
 

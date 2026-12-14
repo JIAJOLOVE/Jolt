@@ -1261,6 +1261,7 @@ class Studio:
         self._pending = ""
         self._media_shown = set()
         self._out_photos = []
+        self._media_re_c = None
 
     def _out_write(self, s):
         self.out.config(state="normal")
@@ -1508,6 +1509,23 @@ class Studio:
                 return None
         return tmp if os.path.isfile(tmp) else None
 
+    def _media_re(self):
+        """图片 / 视频 / 头文件插件声明的扩展名，一起认出来。"""
+        c = getattr(self, "_media_re_c", None)
+        if c is not None:
+            return c
+        exts = list(self.IMG_EXT) + list(self.VID_EXT)
+        try:
+            import jolt_plugin
+            exts += jolt_plugin.header_exts()
+        except Exception:
+            pass
+        pat = r"[A-Za-z]:[\\/][^\r\n\"'<>|]*?\.(?:" + "|".join(
+            re.escape(e.lstrip(".")) for e in exts) + ")"
+        c = re.compile(pat, re.I)
+        self._media_re_c = c
+        return c
+
     def _out_media(self, s):
         """输出文本里出现存在的图片/视频路径 → 在输出框里直接画出来"""
         self._pending = getattr(self, "_pending", "") + s
@@ -1519,7 +1537,7 @@ class Studio:
             photos = self._out_photos = []
         while "\n" in self._pending:
             line, self._pending = self._pending.split("\n", 1)
-            for m in self.MEDIA_RE.finditer(line):
+            for m in self._media_re().finditer(line):
                 p = m.group(0).rstrip("，。、；：)")
                 if os.path.isfile(p):
                     self._media_inline(p, shown, photos)
@@ -1569,6 +1587,29 @@ class Studio:
             self.out.image_create("end", image=ph)
             self.out.tag_add(tag, i0, self.out.index("end-1c"))
             self.out.insert("end", "  " + os.path.basename(path) + "\n", (tag,))
+            self.out.tag_bind(tag, "<Button-1>", lambda e, p=path: self.preview_path(p))
+            return
+
+        # 头文件插件：.ai / .pdf 之类交给插件渲染成图
+        try:
+            import jolt_plugin
+            png = jolt_plugin.preview(path)
+        except Exception:
+            png = None
+        if png:
+            try:
+                from PIL import Image, ImageTk
+                im = Image.open(png)
+                im.thumbnail((520, 300))
+                ph = ImageTk.PhotoImage(im)
+            except Exception:
+                return
+            photos.append(ph)
+            i0 = self.out.index("end-1c")
+            self.out.image_create("end", image=ph)
+            self.out.tag_add(tag, i0, self.out.index("end-1c"))
+            self.out.insert("end", "  " + os.path.basename(path) + "（插件预览）\n", (tag,))
+            self.out.tag_config(tag, foreground=ACCENT)
             self.out.tag_bind(tag, "<Button-1>", lambda e, p=path: self.preview_path(p))
 
     def preview_path(self, path):
@@ -1622,6 +1663,30 @@ class Studio:
             self.lbl_state.config(text="预览：" + os.path.basename(path), fg=ACCENT)
             return
 
+        # 头文件插件：不认识的扩展名（.ai / .pdf …）交给插件渲染
+        try:
+            import jolt_plugin
+            png = jolt_plugin.preview(path)
+        except Exception:
+            png = None
+        if png:
+            try:
+                from PIL import Image, ImageTk
+                im = Image.open(png)
+            except Exception:
+                im = None
+            if im is not None:
+                w = max(self.out.winfo_width(), 400) - 24
+                h = max(self.out.winfo_height(), 200) - 16
+                im.thumbnail((w, h))
+                self._preview_photo = ImageTk.PhotoImage(im)
+                self.out.pack_forget()
+                self.out_img_wrap.pack(side="left", fill="both", expand=True, padx=12, pady=8)
+                self.out_img.config(image=self._preview_photo,
+                                    text=f"{os.path.basename(path)}（插件渲染）  {im.width}×{im.height}",
+                                    compound="top", fg=MUTED, font=(self.ui, 9))
+                self.lbl_state.config(text="预览：" + os.path.basename(path), fg=ACCENT)
+                return
         try:
             with open(path, "r", encoding="utf-8-sig") as f:
                 lines = f.readlines()[:300]

@@ -1,0 +1,9 @@
+{
+  "name": "blocks",
+  "title": "编程拼图（积木编辑器）",
+  "type": "extension",
+  "version": "0.1.0",
+  "entry": "jolt_blocks.py",
+  "commands": ["blocks"],
+  "description": "积木式编辑器：点积木拼顺序，右边实时出代码。装好后 jolt blocks 打开。"
+}

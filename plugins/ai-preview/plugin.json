@@ -1,0 +1,9 @@
+{
+  "name": "ai-preview",
+  "title": "Adobe Illustrator / PDF 预览",
+  "type": "header",
+  "version": "0.1.0",
+  "entry": "preview.py",
+  "exts": [".ai", ".pdf"],
+  "description": "让 Studio 输出框能直接显示 .ai / .pdf 文件的第一页（用 Windows 自带的 PDF 渲染器）"
+}

@@ -568,9 +568,17 @@ class App:
 
 def main(argv):
     here = os.path.dirname(os.path.abspath(__file__))
-    jolt_path = os.path.join(here, "jolt.py")
-    if not os.path.isfile(jolt_path):
-        jolt_path = os.path.join(os.path.dirname(here), "jolt.py")
+    # 作为插件放在 plugins/blocks/ 下：从当前目录往上找 jolt.py
+    jolt_path = None
+    probe = here
+    for _ in range(4):
+        cand = os.path.join(probe, "jolt.py")
+        if os.path.isfile(cand):
+            jolt_path = cand
+            break
+        probe = os.path.dirname(probe)
+    if not jolt_path:
+        jolt_path = os.path.join(here, "jolt.py")
     root = tk.Tk()
     App(root, jolt_path)
     root.mainloop()

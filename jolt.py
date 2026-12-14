@@ -3217,7 +3217,8 @@ USAGE = """Jolt v{ver}
 用法:
     jolt <脚本.jol>            跑脚本
     jolt studio [文件]         打开工作室
-    jolt blocks               积木编辑器（不用记语法）
+    jolt blocks               积木编辑器（拓展插件，装好可用）
+    jolt plugin list          插件管理（头文件 / 拓展）
     jolt setup                配置模型
     jolt config               看当前模型与来源
     jolt use <配置名>          切换模型
@@ -3326,6 +3327,10 @@ def main(argv):
         import jolt_studio
         return jolt_studio.main(argv[2:]) or 0
 
+    if len(argv) >= 2 and argv[1] == "plugin":
+        import jolt_plugin
+        return jolt_plugin.main(argv[2:]) or 0
+
     if len(argv) >= 2 and argv[1] == "use":
         profiles, active = jolt_ai.load_profiles()
         if len(argv) < 3:
@@ -3345,9 +3350,15 @@ def main(argv):
         import jolt_server
         return jolt_server.main(argv[2:])
 
-    if len(argv) >= 2 and argv[1] == "blocks":
-        import jolt_blocks
-        return jolt_blocks.main([])
+    # 拓展插件：命令名由插件的 plugin.json 声明（如 blocks）
+    if len(argv) >= 2:
+        try:
+            import jolt_plugin
+            _plug = jolt_plugin.command(argv[1])
+        except Exception:
+            _plug = None
+        if _plug is not None:
+            return jolt_plugin.run_extension(_plug, argv[2:]) or 0
 
     if len(argv) >= 2 and argv[1] == "cache":
         return cache_command(argv[2:])
